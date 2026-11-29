@@ -67,14 +67,6 @@ RSpec.describe Role, type: :model do
   end
 
   describe 'cohort access' do
-    it 'lets a user with only can_create_cohorts reach the cohort index' do
-      user = create(:user, permission_context: 'acls')
-      role = create(:role, can_create_cohorts: true)
-      setup_access_control(user, role, create(:collection))
-
-      expect(user.can_access_some_cohorts).to eq(true)
-    end
-
     it 'does not grant cohort access to a user with an unrelated role' do
       user = create(:user, permission_context: 'acls')
       role = create(:role, can_view_clients: true)

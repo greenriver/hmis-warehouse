@@ -46,6 +46,7 @@ Each cohort has three user lists on its Edit form: Participants, Viewers and Man
 - A Manager who is not also a Participant or Viewer can configure the cohort but not view it.
 - Managers can change the Participants and Viewers, including adding themselves to either list.
 - The Participants, Viewers and Managers pickers list only active, non-system users. Saving the Edit form rewrites each submitted list from the picker, so an inactive user in a list is removed from it. A list absent from the submission is left alone.
+- The New and Edit forms show these pickers only when at least one user is on Access Controls (`User.anyone_using_acls?`). Otherwise the lists are not submitted, so a create or update builds or changes no access controls.
 
 ### What a configure-only user sees
 
@@ -53,7 +54,7 @@ A user who can configure a cohort but not view it sees the Edit page and nothing
 
 ### Listing
 
-The index lists cohorts through `User#can_access_some_cohorts` and `GrdaWarehouse::Cohort.listable_by`. It includes a cohort when the user has a view, participate, manage-data or configure permission on it. A cohort the user can configure but not view links to Edit instead of the cohort page; the index decides this per cohort with `can_view?` and `can_configure?`. The set of cohorts behind the index is cached per user for five minutes, while the per-request checks are live, so a change to a user's access can take up to five minutes to show in the list.
+The index is open to users with `User#can_access_some_cohorts` or `can_create_cohorts`, so a user who can only create cohorts can reach the New button. `can_create_cohorts` is left out of `can_access_some_cohorts` because the legacy branch of `Cohort.viewable_by` treats that as view access to every cohort in the user's access groups. The index lists cohorts through `GrdaWarehouse::Cohort.listable_by`. It includes a cohort when the user has a view, participate, manage-data or configure permission on it. A cohort the user can configure but not view links to Edit instead of the cohort page; the index decides this per cohort with `can_view?` and `can_configure?`. The set of cohorts behind the index is cached per user for five minutes, while the per-request checks are live, so a change to a user's access can take up to five minutes to show in the list.
 
 ### Per-cohort checks
 

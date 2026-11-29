@@ -34,8 +34,8 @@
           %p The following are the new mechanism for adding access to cohorts.  During the transition period, please assign both methods of access.
         -# END_ACL
 
-        -# if no one is using Access Controls, hide this section, but keep it in the form
-        %div{ class: (!User.anyone_using_acls? && 'd-none') }
+        -# Without these fields the update leaves the cohort's access controls untouched
+        - if User.anyone_using_acls?
           = f.input :manager_ids, collection: @users, as: :select_two, selected: @manager_ids, input_html: {multiple: :multiple, style: 'width: 100%;'}, label: 'Managers', hint: 'Managers can edit this cohort\'s settings and access, including adding themselves as Participants or Viewers. They need Participant or Viewer access to see its clients.'
           - users = @cohort.users_with_access(access_type: :edit)
           - if users.count > 0
@@ -66,7 +66,7 @@
             = f.input :automation_hoh_only, as: :pretty_boolean, label: 'Only include Heads of Household', input_html: { disabled: automation_disabled }
             %p.form-text.text-muted Client membership is refreshed daily. Filters are applied together (e.g. project group AND sub-population).
           - if @cohort.auto_maintained? && cohort_policy.can_configure?
-            = link_to 'Queue Refresh Now', maintain_cohort_path(@cohort), method: :post, class: 'btn btn-secondary btn-sm'
+            = link_to 'Queue Refresh Now', maintain_cohort_path(@cohort), method: :post, class: 'btn btn-secondary btn-sm', data: { confirm: 'Refresh uses the saved settings. Unsaved changes on this page will be lost.' }
       %h3 Integrations
       .well
         = f.input :show_on_client_dashboard, as: :pretty_boolean, label: 'Show cohort in client dashboard?'

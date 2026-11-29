@@ -156,7 +156,7 @@ class Menu::Menu
     menu.add_child(
       Menu::Item.new(
         user: user,
-        visible: ->(user) { user.can_access_some_cohorts? }, # rubocop:disable Style/SymbolProc
+        visible: ->(user) { user.can_access_some_cohorts? || user.can_create_cohorts? },
         path: cohorts_path,
         title: Translation.translate('Cohorts'),
       ),

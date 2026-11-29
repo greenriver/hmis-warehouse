@@ -12,7 +12,7 @@ class CohortsController < ApplicationControllerV2
   include CohortClients
   include Search
   before_action :load_cohort, only: [:show, :edit, :update, :destroy, :maintain]
-  authorize_with(only: :index) { current_user.can_access_some_cohorts }
+  authorize_with(only: :index) { current_user.can_access_some_cohorts || current_user.can_create_cohorts? }
   authorize_with(only: [:new, :create]) { current_user.can_create_cohorts? }
   authorize_with(only: :show) { cohort_policy.can_view? }
   authorize_with(only: [:edit, :update, :destroy, :maintain]) { cohort_policy.can_configure? }
@@ -166,7 +166,7 @@ class CohortsController < ApplicationControllerV2
     end
     # Search the list so you can see the newly created cohort
     redirect_to cohorts_path('search_form[q]' => @cohort.name)
-  rescue Exception => e
+  rescue ActiveRecord::RecordInvalid => e
     flash[:error] = e.message
     redirect_to cohorts_path
   end

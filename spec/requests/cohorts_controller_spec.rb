@@ -188,6 +188,17 @@ RSpec.describe CohortsController, type: :request do
     shared_examples 'cohort access by mode' do
       before { sign_in user }
 
+      it 'lets a create-only user reach the index without listing or viewing cohorts granted to them' do
+        grant(user, [:can_create_cohorts], cohort)
+
+        get cohorts_path
+
+        expect(response).to have_http_status(:ok)
+        expect(response.body).not_to include(cohort.name)
+        expect(GrdaWarehouse::Cohort.viewable_by(user)).to be_empty
+        expect(GrdaWarehouse::Cohort.editable_by(user)).to be_empty
+      end
+
       it 'lets a manager-only user edit, update, maintain and destroy but not show' do
         grant(user, [:can_configure_cohorts], cohort)
 
@@ -437,6 +448,24 @@ RSpec.describe CohortsController, type: :request do
 
           expect(GrdaWarehouse::Cohort.find_by!(name: 'Ignoring ids').manager_user_ids).to be_empty
         end
+
+        it 'reports a validation failure without creating a cohort' do
+          expect do
+            post cohorts_path, params: { cohort: { name: '' } }
+          end.not_to change(GrdaWarehouse::Cohort, :count)
+
+          expect(response).to redirect_to(cohorts_path)
+          expect(flash[:error]).to eq("Validation failed: Name can't be blank")
+        end
+
+        it 'lets errors other than validation failures propagate' do
+          allow(AccessGroup).to receive(:maintain_system_groups).and_raise(RuntimeError, 'access setup failed')
+
+          expect do
+            post cohorts_path, params: { cohort: { name: 'Broken setup' } }
+          end.to raise_error(RuntimeError, 'access setup failed')
+          expect(GrdaWarehouse::Cohort.where(name: 'Broken setup')).to be_empty
+        end
       end
 
       describe 'user pickers' do
@@ -615,6 +644,34 @@ RSpec.describe CohortsController, type: :request do
       def grant(...) = grant_legacy(...)
 
       include_examples 'cohort access by mode'
+
+      describe 'access pickers when no one uses access controls' do
+        let(:picker_selectors) { [:manager_ids, :participant_ids, :viewer_ids].map { |field| "select[name='cohort[#{field}][]']" } }
+
+        before { sign_in user }
+
+        it 'omits the pickers from the new and edit forms' do
+          grant_legacy(user, [:can_create_cohorts, :can_configure_cohorts, :can_view_cohorts], cohort)
+
+          get new_cohort_path
+          expect(response).to have_http_status(:ok)
+          expect(Nokogiri::HTML(response.body).css(picker_selectors.join(', '))).to be_empty
+
+          get edit_cohort_path(cohort)
+          expect(response).to have_http_status(:ok)
+          expect(response.body).to include(cohort.name)
+          expect(Nokogiri::HTML(response.body).css(picker_selectors.join(', '))).to be_empty
+        end
+
+        it 'renders the pickers once a user is using access controls' do
+          grant_legacy(user, [:can_create_cohorts, :can_configure_cohorts, :can_view_cohorts], cohort)
+          create(:acl_user)
+
+          get edit_cohort_path(cohort)
+
+          expect(Nokogiri::HTML(response.body).css(picker_selectors.join(', ')).size).to eq(3)
+        end
+      end
 
       describe 'POST /cohorts project group' do
         before do
