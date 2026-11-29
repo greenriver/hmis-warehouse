@@ -191,6 +191,7 @@ module HudReports
     end
 
     def build_contexts_for_household(hh_id:, data_source_id:, service_history_enrollments:, unclaimed_enrollment_ids:)
+      service_history_enrollments = newest_row_per_enrollment(service_history_enrollments)
       hh_member_hashes = precalculate_member_data(service_history_enrollments)
 
       # For household composition and veteran stats, only consider SHEs active during the report period.
@@ -207,10 +208,7 @@ module HudReports
       # but we only persist contexts for SHEs that are part of the report universe.
       # Removing the id on match keeps it to one context per enrollment, even if a rebuild during the run
       # moves the enrollment into a household that is processed later.
-      # Newest row first: a rebuild after a client merge can leave the old entry row behind under the
-      # previous client_id, and the row the rebuild inserted is always the newer one.
-      newest_first = service_history_enrollments.sort_by { |m| -m.id }
-      newest_first.filter_map do |m|
+      service_history_enrollments.filter_map do |m|
         next unless unclaimed_enrollment_ids.delete?(m.enrollment.id)
 
         member_hash = hh_member_hashes.detect { |mh| mh[:she_id] == m.id }
@@ -223,6 +221,14 @@ module HudReports
                                  active_hh_she_hashes: active_hh_she_hashes,
                                  hh_stats: hh_stats)
       end
+    end
+
+    # A client split can leave an enrollment's old entry row behind under the original destination client:
+    # the rebuild only deletes rows under the enrollment's current destination client. The stale row has
+    # outdated dates, so drop it before HoH selection and household stats. The rebuilt row is always newer.
+    def newest_row_per_enrollment(service_history_enrollments)
+      rows_by_enrollment = service_history_enrollments.group_by { |m| m.enrollment.id }
+      rows_by_enrollment.values.map { |rows| rows.max_by(&:id) }
     end
 
     def precalculate_member_data(service_history_enrollments)

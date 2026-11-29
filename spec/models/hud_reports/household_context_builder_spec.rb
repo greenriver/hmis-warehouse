@@ -856,11 +856,11 @@ RSpec.describe HudReports::HouseholdContextBuilder, type: :model do
         end
       end
 
-      context 'when a stale entry row from a client merge is left behind' do
+      context 'when a stale entry row from a client split is left behind' do
         let(:previous_destination_client) { create(:hud_client, data_source: data_source) }
 
         # The rebuild only deletes rows under the enrollment's current destination client, so a row
-        # filed under the pre-merge client survives next to the newly inserted one.
+        # filed under the pre-split destination client survives next to the newly inserted one.
         def leave_stale_child_row
           enrollment_child.update!(client_id: previous_destination_client.id)
           rebuild_child_service_history
@@ -879,6 +879,35 @@ RSpec.describe HudReports::HouseholdContextBuilder, type: :model do
           expect(child_entry_row_ids.size).to eq(2)
           expect(child_contexts.count).to eq(1)
           expect(child_contexts.first.service_history_enrollment_id).to eq((child_entry_row_ids - [stale_row_id]).first)
+        end
+
+        context 'when the stale row belongs to the head of household' do
+          def rebuild_hoh_service_history
+            GrdaWarehouse::Tasks::ServiceHistory::Enrollment.find(hud_enrollment_hoh.id).create_service_history!(true)
+          end
+
+          # The HoH move-in date is corrected after the split, so the stale row still has the old date.
+          def leave_stale_hoh_row_with_old_move_in_date
+            project.update!(ProjectType: 3) # PH, so move-in dates apply
+            hud_enrollment_hoh.update!(MoveInDate: '2020-03-01')
+            rebuild_hoh_service_history
+            enrollment_hoh.update!(client_id: previous_destination_client.id)
+            hud_enrollment_hoh.update!(MoveInDate: '2020-05-01')
+            rebuild_hoh_service_history
+          end
+
+          it 'inherits the move-in date from the newest HoH entry row' do
+            leave_stale_hoh_row_with_old_move_in_date
+
+            builder.call
+
+            hoh_move_in_dates = GrdaWarehouse::ServiceHistoryEnrollment.entry.
+              where(enrollment_group_id: hud_enrollment_hoh.EnrollmentID).
+              pluck(:move_in_date)
+            # Guard: both HoH rows exist, with different move-in dates
+            expect(hoh_move_in_dates).to contain_exactly(Date.parse('2020-03-01'), Date.parse('2020-05-01'))
+            expect(child_contexts.first.inherited_move_in_date).to eq(Date.parse('2020-05-01'))
+          end
         end
       end
     end
