@@ -5,6 +5,10 @@ sources:
   - app/models/grda_warehouse/auth_policies/user_legacy_context.rb
   - app/models/grda_warehouse/auth_policies/organization_policy.rb
   - app/models/grda_warehouse/auth_policies/hud_report_policy.rb
+  - app/models/hud_reports/report_instance.rb
+  - app/models/grda_warehouse/auth_policies/hopwa_caper_report_policy.rb
+  - app/models/grda_warehouse/auth_policies/hmis_data_quality_tool_report_policy.rb
+  - app/controllers/hud_reports/base_controller.rb
   - app/models/grda_warehouse/auth_policies/cohort_pii_policy.rb
   - app/models/grda_warehouse/auth_policies/cohort_policy.rb
   - app/models/grda_warehouse/pii_provider.rb
@@ -65,11 +69,17 @@ Both contexts expose the same methods, so policies don't branch on user type. Tw
 4. In the controller, use `authorize_with` (see [Controller authorization](warehouse-permissions.md#controller-authorization)).
 5. Spec with a user on each `permission_context`.
 
+A policy for a subset of a model's records (`HopwaCaperReportPolicy`) is obtained with `policy_for(record, policy_class:)`. The memo key includes `policy_class`, and `validate_resource!` rejects records outside the subset.
+
+`HudReportPolicy#can_view?` is `can_view_definition?` (the run's definition, from `ReportInstance#report_definition_url`, is viewable) and `run_visible?` (the run is in `ReportInstance.viewable_by(user)`). `HmisDataQualityToolReportPolicy` overrides both halves with the tool's own definition and `visible_to`.
+
 Get policies from `user.policy_for` and `user.policy_context`, which are memoized for the request. Don't construct a context per check.
 
 ### Controller authorization gotchas
 
 `authorize_with` blocks run as `before_action`s in controller instance scope, so any instance variable they read must be set by an earlier `before_action` (for example `set_project`).
+
+When an action loads its record in the action body, or a subclass re-declares the loader `before_action` (Rails moves it to the end of the chain), the `authorize_with` block can't rely on the loader having run. Load the record in a memoized method that the block calls. `HudReports::BaseController#report_for_authorization` is the example. An `authorize_with` block must return `true` or `false`; coerce predicates that can return `nil`.
 
 ## Usage
 
@@ -167,7 +177,7 @@ When there's no client record at all (plucked columns or a hash row), use `GrdaW
 
 `GrdaWarehouse::PiiProvider` mediates display of a client's name, SSN, DOB, photo, and HIV status. It takes any policy object that answers the `can_view_*?` PII questions and asks them before showing each value. The client dashboard, HUD report drilldowns and exports, cohort grids, and most warehouse reports display PII through it.
 
-PII policies are duck-typed: anything answering the `can_view_*?` questions works. `CohortPiiPolicy` allows everything except the full SSN, which follows `user.can_view_full_ssn?`. `HudReportPolicy#can_view_checkpoints?` reads `user.can_*?` flags directly because report instances have no Collection relationship; don't copy that for resources that do. PII policies decide display, not query scope: use `Model.viewable_by(user)` to limit which records load.
+PII policies are duck-typed: anything answering the `can_view_*?` questions works. `CohortPiiPolicy` allows everything except the full SSN, which follows `user.can_view_full_ssn?`. In `HudReportPolicy`, only `can_view_checkpoints?` reads `user.can_*?` flags directly, because report instances have no Collection relationship; don't copy that for resources that do. PII policies decide display, not query scope: use `Model.viewable_by(user)` to limit which records load.
 
 `PiiProvider#ssn` returns `nil` for a blank value, `Redacted` when a value exists but the policy denies it, and a masked or full string otherwise. `#dob` returns `nil` both when the value is blank and when the policy denies it, so presence checks can't tell a redacted DOB from an empty one.
 
@@ -181,7 +191,7 @@ Three states hide a client's PII in the warehouse:
 - A destination client marked restricted in the warehouse by a user with `can_mark_clients_as_restricted` (`DestinationClientRestriction`, stored as an `Hmis::RestrictedRecord` on the destination id).
 - A client whose warehouse identity has aged out under [Client Data Retention](client-data-retention.md).
 
-Any of these blocks PII for every warehouse user, regardless of role or permissions; there is no warehouse-side override. `can_mark_clients_as_restricted` marks and unmarks a client. It never grants viewing, so a user with it sees the same redacted PII as everyone else while the client is restricted, with one exception: the removal confirmation shows the last name the user would see once the warehouse row is gone, subject to their name permission, an HMIS restriction, and an inactive identity. The name lets the user confirm they are unrestricting the right client, and it is a name they will see anyway once the restriction is removed. The warehouse has no equivalent of the HMIS `can_view_restricted_clients` permission; that parity was deferred on purpose and may be added as follow-up work. `current_user.policy_context.client_restricted?(client_id)` answers for all states. Visibility returns when every restriction on the identity is removed, or when the identity has new activity and the next retention run clears it. The warehouse removes only its own destination row. HMIS rows are removed in HMIS.
+Any of these blocks PII for every warehouse user, regardless of role or permissions; there is no warehouse-side override, except where listed under [Known limitations](#known-limitations). `can_mark_clients_as_restricted` marks and unmarks a client. It never grants viewing, so a user with it sees the same redacted PII as everyone else while the client is restricted, with one exception: the removal confirmation shows the last name the user would see once the warehouse row is gone, subject to their name permission, an HMIS restriction, and an inactive identity. The name lets the user confirm they are unrestricting the right client, and it is a name they will see anyway once the restriction is removed. The warehouse has no equivalent of the HMIS `can_view_restricted_clients` permission; that parity was deferred on purpose and may be added as follow-up work. `current_user.policy_context.client_restricted?(client_id)` answers for all states. Visibility returns when every restriction on the identity is removed, or when the identity has new activity and the next retention run clears it. The warehouse removes only its own destination row. HMIS rows are removed in HMIS.
 
 Restriction applies to the whole warehouse identity. HMIS restriction is limited to a single data source on the HMIS front end, but in the warehouse a restriction on any source client hides the destination and every other source merged into it.
 
@@ -235,6 +245,7 @@ Redaction only covers code that goes through `PiiProvider` or the `reporting_pol
 - Ad hoc upload review, for rows that haven't been matched — staff need the real name, SSN, and DOB to match a row by hand. The possible matches listed for those rows (warehouse clients sharing the row's name, SSN, or DOB) also show their real name and id.
 - Aggregate HIV-status permission checks in reports and filters — they gate counts, not a named client's row. The per-client disability views and CAS readiness forms do honor restriction.
 - The CAS non-HMIS clients report — its rows come from a CAS import and aren't linked to a warehouse client yet, so there's no restriction to check.
+- HOPWA CAPER drilldowns — by design, restricted clients' rows keep HIV status and other client-level fields; only identifiers, links, name, and date of birth are redacted (see [HOPWA CAPER access and drilldowns](hopwa-caper.md#access-and-drilldowns)).
 
 ### Report detail rows
 
