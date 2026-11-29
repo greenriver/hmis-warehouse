@@ -66,7 +66,7 @@
             = f.input :automation_hoh_only, as: :pretty_boolean, label: 'Only include Heads of Household', input_html: { disabled: automation_disabled }
             %p.form-text.text-muted Client membership is refreshed daily. Filters are applied together (e.g. project group AND sub-population).
           - if @cohort.auto_maintained? && cohort_policy.can_configure?
-            = link_to 'Queue Refresh Now', maintain_cohort_path(@cohort), method: :post, class: 'btn btn-secondary btn-sm', data: { confirm: 'Refresh uses the saved settings. Unsaved changes on this page will be lost.' }
+            = link_to 'Queue Refresh Now', maintain_cohort_path(@cohort), method: :post, class: 'btn btn-secondary btn-sm js-queue-refresh'
       %h3 Integrations
       .well
         = f.input :show_on_client_dashboard, as: :pretty_boolean, label: 'Show cohort in client dashboard?'
@@ -151,4 +151,15 @@
 
         toggleAutomationOptions();
         $projectGroup.on('change', toggleAutomationOptions);
+
+        // jquery_ujs posts the refresh in its own form, so it only asks when this form has unsaved edits
+        var $form = $('form.edit_cohort');
+        var savedState = $form.serialize();
+        $('.js-queue-refresh').on('click', function() {
+          if ($form.serialize() === savedState) {
+            $(this).removeData('confirm');
+          } else {
+            $(this).data('confirm', 'Refresh uses the saved settings. Unsaved changes on this page will be lost.');
+          }
+        });
       });

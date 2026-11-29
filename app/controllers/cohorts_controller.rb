@@ -12,7 +12,7 @@ class CohortsController < ApplicationControllerV2
   include CohortClients
   include Search
   before_action :load_cohort, only: [:show, :edit, :update, :destroy, :maintain]
-  authorize_with(only: :index) { current_user.can_access_some_cohorts || current_user.can_create_cohorts? }
+  authorize_with(only: :index) { current_user.can_access_cohort_index? }
   authorize_with(only: [:new, :create]) { current_user.can_create_cohorts? }
   authorize_with(only: :show) { cohort_policy.can_view? }
   authorize_with(only: [:edit, :update, :destroy, :maintain]) { cohort_policy.can_configure? }
