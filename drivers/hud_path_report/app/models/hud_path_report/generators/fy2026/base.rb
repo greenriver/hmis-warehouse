@@ -270,7 +270,17 @@ module HudPathReport::Generators::Fy2026
 
     delegate :client_scope, to: :@generator
 
+    # The client's PATH enrollments that can be reported: in the report's projects and project types,
+    # and passing the Enrollment CoC rule client_scope applies (the PATH spec's only geographic
+    # filter is the enrollment's 3.16)
     private def enrollments(client)
+      enrollment_cocs = Filters::Criteria::FilterForEnrollmentCocs.new(input: @filter)
+      enrollments_in_any_enrollment_coc(client).merge(enrollment_cocs.enrollment_scope)
+    end
+
+    # The client's PATH enrollments in the report's projects and project types, whatever their
+    # Enrollment CoC
+    private def enrollments_in_any_enrollment_coc(client)
       scope = client.source_enrollments.
         joins(project: :funders).
         open_during_range(@report.start_date..@report.end_date).
@@ -279,10 +289,7 @@ module HudPathReport::Generators::Fy2026
         order(EntryDate: :desc, DateUpdated: :desc)
       scope = scope.with_project_type(@filter.project_type_ids) if @filter.project_type_ids.present?
       scope = scope.in_project(@report.project_ids) if @report.project_ids.present? # for consistency with client_scope
-      # Same Enrollment CoC rule client_scope applies, so the reported enrollment is one that put
-      # the client in the report. The PATH spec's only geographic filter is the enrollment's 3.16.
-      enrollment_cocs = Filters::Criteria::FilterForEnrollmentCocs.new(input: @filter)
-      scope.merge(enrollment_cocs.enrollment_scope)
+      scope
     end
 
     # Per HUD: Per discussions with SAMSHA and as discussed in the last vendor call, we're asking vendors to filter down to only the active enrollments first and then to keep only the most recent enrollment. This is intended to include clients in situations where, for instance, they were active for the first six months before being exited and then returned the day before the report end date and have no services yet.
@@ -305,10 +312,14 @@ module HudPathReport::Generators::Fy2026
     #
     # so we'll find any enrollments that overlap the reporting range that started before the report start
     # that aren't the "last" enrollment, and we'll look to see if any are active
+    #
+    # Earlier enrollments in any Enrollment CoC count. The spec doesn't say whether "any enrollment"
+    # includes stays the Enrollment CoC filter leaves out, so this keeps the report's earlier behavior.
     private def no_earlier_active_enrollments?(client, enrollment)
-      earlier_enrollments = path_enrollments_for(client).select do |en|
-        en.EntryDate < @report.start_date && en.id != enrollment.id
-      end
+      earlier_enrollments = enrollments_in_any_enrollment_coc(client).
+        where(e_t[:EntryDate].lt(@report.start_date)).
+        where.not(id: enrollment.id).
+        preload(:exit)
       earlier_enrollments.none? { |en| active_in_path(en) }
     end
 

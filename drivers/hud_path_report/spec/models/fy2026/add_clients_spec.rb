@@ -127,11 +127,12 @@ RSpec.describe HudPathReport::Generators::Fy2026::QuestionEightToSixteen, type: 
       queries_to_add_clients
     end
 
-    # Measured with this fixture: 25 queries per PATH client before item 2, 12 after (income
-    # benefits 3, disabilities 2, and one each for enrollments, exits, PATH services and referrals,
-    # current living situations, health/DV, project and client). The budget is the measured count,
-    # so it can't grow back.
-    let(:queries_per_path_client_budget) { 12 }
+    # Measured with this fixture: 25 queries per PATH client before item 2, 13 after (income
+    # benefits 3, disabilities 2, and one each for enrollments, earlier enrollments in any
+    # Enrollment CoC (new clients only), exits, PATH services and referrals, current living
+    # situations, health/DV, project and client). The budget is the measured count, so it can't
+    # grow back.
+    let(:queries_per_path_client_budget) { 13 }
 
     it 'adds each PATH client within a fixed query budget' do
       2.times { create_path_client }
@@ -205,6 +206,45 @@ RSpec.describe HudPathReport::Generators::Fy2026::QuestionEightToSixteen, type: 
       question_for(report).run_question!
 
       expect(client_row).to be_nil
+    end
+
+    # The spec doesn't say whether an earlier stay the Enrollment CoC filter leaves out counts, so
+    # the report keeps its earlier behavior: an earlier active stay in any Enrollment CoC means the
+    # client is not new.
+    it 'does not count a client as new when they have an earlier active PATH enrollment in another CoC' do
+      create_path_enrollment(
+        client: client,
+        entry_date: Date.new(2025, 9, 1),
+        contact_date: Date.new(2025, 10, 15),
+        enrollment_coc: 'MA-502',
+      )
+      create_path_enrollment(client: client, entry_date: Date.new(2025, 11, 1), contact_date: Date.new(2025, 12, 1))
+      build_service_history
+
+      question_for(report).run_question!
+
+      expect(client_row.first_date_in_program).to eq(Date.new(2025, 11, 1))
+      expect(client_row.new_client).to be(false)
+    end
+
+    # Open during the report range but with no contact, PATH status or exit in it
+    it 'counts a client as new when their only earlier PATH enrollment was not active in the report range' do
+      create_enrollment(
+        client: client,
+        project: path_project,
+        entry_date: Date.new(2025, 6, 1),
+        ClientEnrolledInPATH: 0,
+        DateOfPATHStatus: nil,
+        DateOfEngagement: nil,
+        enrollment_coc: 'MA-502',
+      )
+      create_path_enrollment(client: client, entry_date: Date.new(2025, 11, 1), contact_date: Date.new(2025, 12, 1))
+      build_service_history
+
+      question_for(report).run_question!
+
+      expect(client_row.first_date_in_program).to eq(Date.new(2025, 11, 1))
+      expect(client_row.new_client).to be(true)
     end
   end
 
