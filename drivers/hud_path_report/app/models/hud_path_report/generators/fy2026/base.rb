@@ -193,6 +193,7 @@ module HudPathReport::Generators::Fy2026
           health_and_dv_latest = enrollment.health_and_dvs.detect { |d| d.InformationDate == max_health_and_dv_date }
 
           new_client = enrollment.EntryDate >= @report.start_date && no_earlier_active_enrollments?(client, enrollment)
+          activity = enrollment_activity(enrollment)
           income_at_report_end = last_income_in_period(enrollment.income_benefits)
 
           pending_associations[client] = report_client_universe.new(
@@ -225,11 +226,11 @@ module HudPathReport::Generators::Fy2026
             project_id: enrollment.project.id,
             first_date_in_program: enrollment.EntryDate,
             last_date_in_program: enrollment.exit&.ExitDate,
-            contacts: path_contact_dates(enrollment),
-            services: path_services(enrollment),
-            referrals: path_referrals(enrollment),
-            cmh_service_provided: cmh_service_provided(enrollment),
-            cmh_referral_provided_and_attained: cmh_referral_provided_and_attained(enrollment),
+            contacts: activity.contact_dates,
+            services: activity.services_by_date,
+            referrals: activity.referrals_by_date,
+            cmh_service_provided: activity.cmh_service_provided?,
+            cmh_referral_provided_and_attained: activity.cmh_referral_provided_and_attained?,
             income_from_any_source_entry: enrollment.income_benefits_at_entry&.IncomeFromAnySource || 99,
             incomes_at_entry: income_sources(enrollment.income_benefits_at_entry),
             income_from_any_source_exit: enrollment.income_benefits_at_exit&.IncomeFromAnySource || 99,
@@ -296,14 +297,13 @@ module HudPathReport::Generators::Fy2026
     # So we will choose the most-recently started "active" enrollment
     private def last_active_enrollment(client)
       path_enrollments_for(client).detect do |en|
-        active_in_path(en)
+        enrollment_activity(en).active?
       end
     end
 
     # The client's PATH enrollments, read once per client so every value on the client's row comes
     # from the same read, even if an import changes the enrollments during the run
     private def path_enrollments_for(client)
-      @path_enrollments_by_client_id ||= {}
       @path_enrollments_by_client_id[client.id] ||= enrollments(client).preload(:exit).to_a
     end
 
@@ -320,7 +320,7 @@ module HudPathReport::Generators::Fy2026
         where(e_t[:EntryDate].lt(@report.start_date)).
         where.not(id: enrollment.id).
         preload(:exit)
-      earlier_enrollments.none? { |en| active_in_path(en) }
+      earlier_enrollments.none? { |en| enrollment_activity(en).active? }
     end
 
     private def last_income_in_period(income_benefits)
@@ -328,19 +328,6 @@ module HudPathReport::Generators::Fy2026
         where(ib_t[:InformationDate].lteq(@report.end_date)).
         order(InformationDate: :desc).
         first
-    end
-
-    private def active_in_path(enrollment)
-      activity = enrollment_activity(enrollment)
-      return true if activity.cls_dates.any?
-      # engagement date must fall within the report AND the enrollment to be valid
-      return true if enrollment.DateOfEngagement&.between?([@report.start_date, enrollment.EntryDate].max, [@report.end_date, enrollment.exit&.ExitDate].compact.min)
-      # path status date must fall within the report AND the enrollment to be valid
-      return true if enrollment.ClientEnrolledInPATH == 1 && enrollment.DateOfPATHStatus&.between?([@report.start_date, enrollment.EntryDate].max, [@report.end_date, enrollment.exit&.ExitDate].compact.min)
-      return true if activity.path_services.any?
-      return true if enrollment.real_exit_date&.between?(@report.start_date, @report.end_date)
-
-      false
     end
 
     private def enrolled_in_path(enrollment)
@@ -362,62 +349,13 @@ module HudPathReport::Generators::Fy2026
       enrollment.exit&.ExitDate.nil? || enrollment.DateOfPATHStatus <= enrollment.exit.ExitDate
     end
 
-    # According to "Determining Which Clients to Include" instructions - Using use data from each client’s latest
-    # project stay (the stay with the latest 3.10 [project start date]) during the reporting date range.
-    # The caller passes that enrollment (see last_active_enrollment).
-    private def path_contact_dates(enrollment)
-      contacts = []
-
-      min_date = [@report.start_date, enrollment.EntryDate].max
-      max_date = [@report.end_date, enrollment.exit&.ExitDate].compact.min
-
-      activity = enrollment_activity(enrollment)
-      contact_range = min_date..max_date
-
-      contacts += activity.cls_dates_between(contact_range)
-      contacts += [enrollment.DateOfEngagement] if enrollment.DateOfEngagement.present? && enrollment.DateOfEngagement.between?(min_date, max_date) && ! contacts.include?(enrollment.DateOfEngagement)
-      contacts += [enrollment.DateOfPATHStatus] if enrollment.ClientEnrolledInPATH == 1 && enrollment.DateOfPATHStatus&.between?(min_date, max_date) && ! contacts.include?(enrollment.DateOfPATHStatus)
-      contacts += activity.path_service_dates_between(contact_range).uniq.reject { |d| d.in?(contacts) }
-      contacts
-    end
-
-    # Reads the enrollment's PATH activity in the report range once per batch; every check and value
-    # below works from that one read
+    # The enrollment's PATH activity in the report range, read once per batch (add_clients resets
+    # the memo for each batch)
     private def enrollment_activity(enrollment)
-      @activity_by_enrollment_id ||= {}
-      @activity_by_enrollment_id[enrollment.id] ||= EnrollmentActivity.load(
+      @activity_by_enrollment_id[enrollment.id] ||= EnrollmentActivity.for_enrollment(
         enrollment,
         report_range: @report.start_date..@report.end_date,
       )
-    end
-
-    # { '2025-12-01' => [TypeProvided, ...] }, one entry per service, duplicates included
-    private def path_services(enrollment)
-      services_by_date = enrollment_activity(enrollment).path_services.group_by(&:date_provided)
-      # Explicit ISO keys: the jsonb encoder would otherwise use Date#to_s ("Jan 29, 2025")
-      services_by_date.to_h do |date, services|
-        [date.iso8601, services.map(&:type_provided)]
-      end
-    end
-
-    private def cmh_service_provided(enrollment)
-      enrollment_activity(enrollment).path_services.any? { |service| service.type_provided == 4 }
-    end
-
-    # { '2025-12-01' => [[TypeProvided, ReferralOutcome], ...] }, one entry per referral, duplicates included
-    private def path_referrals(enrollment)
-      referrals_by_date = enrollment_activity(enrollment).path_referrals.group_by(&:date_provided)
-      # Explicit ISO keys: the jsonb encoder would otherwise use Date#to_s ("Jan 29, 2025")
-      referrals_by_date.to_h do |date, referrals|
-        type_and_outcome = referrals.map { |referral| [referral.type_provided, referral.referral_outcome] }
-        [date.iso8601, type_and_outcome]
-      end
-    end
-
-    private def cmh_referral_provided_and_attained(enrollment)
-      enrollment_activity(enrollment).path_referrals.any? do |referral|
-        referral.type_provided == 1 && referral.referral_outcome == 1
-      end
     end
 
     private def report_client_universe

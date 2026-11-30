@@ -248,6 +248,187 @@ RSpec.describe HudPathReport::Generators::Fy2026::QuestionEightToSixteen, type: 
     end
   end
 
+  # Pins what the report derives from one enrollment's activity: which date ranges make a stay
+  # active, the contact dates, the services and referrals jsonb, and the CMH flags. Some checks use
+  # the report range alone and others the report range clipped to the stay, so the dates below sit
+  # before entry or after exit, inside the report range, where the two ranges differ.
+  describe 'enrollment activity' do
+    let(:client) { create_client_with_warehouse_link }
+    let(:report) { new_report }
+    let(:entry_date) { Date.new(2025, 11, 1) }
+    let(:before_entry) { Date.new(2025, 10, 15) }
+
+    def client_row
+      path_clients(report).find_by(destination_client_id: client.destination_client.id)
+    end
+
+    # A stay that starts after the report start, with no exit, engagement or PATH status, so only
+    # the activity an example adds can make it active
+    def create_inactive_stay(**enrollment_options)
+      create_enrollment(
+        client: client,
+        project: path_project,
+        entry_date: entry_date,
+        ClientEnrolledInPATH: 0,
+        DateOfPATHStatus: nil,
+        DateOfEngagement: nil,
+        **enrollment_options,
+      )
+    end
+
+    def create_current_living_situation(enrollment:, date:)
+      create(
+        :hud_current_living_situation,
+        data_source_id: data_source.id,
+        EnrollmentID: enrollment.EnrollmentID,
+        PersonalID: enrollment.PersonalID,
+        InformationDate: date,
+      )
+    end
+
+    def create_path_record(enrollment:, date:, record_type:, type_provided:, referral_outcome: nil)
+      create(
+        :hud_service,
+        data_source_id: data_source.id,
+        EnrollmentID: enrollment.EnrollmentID,
+        PersonalID: enrollment.PersonalID,
+        DateProvided: date,
+        RecordType: util.record_type(record_type, true),
+        TypeProvided: type_provided,
+        ReferralOutcome: referral_outcome,
+      )
+    end
+
+    def create_path_service(enrollment:, date:, type_provided: 1)
+      create_path_record(enrollment: enrollment, date: date, record_type: 'PATH Service', type_provided: type_provided)
+    end
+
+    def create_path_referral(enrollment:, date:, type_provided:, referral_outcome:)
+      create_path_record(
+        enrollment: enrollment,
+        date: date,
+        record_type: 'PATH Referral',
+        type_provided: type_provided,
+        referral_outcome: referral_outcome,
+      )
+    end
+
+    def run_report
+      build_service_history
+      question_for(report).run_question!
+    end
+
+    describe 'which dates make a stay active' do
+      it 'reports a stay whose only activity is a Current Living Situation before entry, inside the report range' do
+        enrollment = create_inactive_stay
+        create_current_living_situation(enrollment: enrollment, date: before_entry)
+
+        run_report
+
+        expect(client_row).to be_present
+      end
+
+      it 'reports a stay whose only activity is a PATH service before entry, inside the report range' do
+        enrollment = create_inactive_stay
+        create_path_service(enrollment: enrollment, date: before_entry)
+
+        run_report
+
+        expect(client_row).to be_present
+      end
+
+      it 'does not report a stay whose only activity is an engagement date before entry, inside the report range' do
+        create_inactive_stay(DateOfEngagement: before_entry)
+
+        run_report
+
+        expect(client_row).to be_nil
+      end
+    end
+
+    describe 'row values' do
+      let(:exit_date) { Date.new(2026, 3, 1) }
+      let(:after_exit) { Date.new(2026, 4, 1) }
+      let(:enrollment) do
+        create_enrollment(
+          client: client,
+          project: path_project,
+          entry_date: entry_date,
+          exit_date: exit_date,
+          ClientEnrolledInPATH: 1,
+          DateOfPATHStatus: entry_date,
+          DateOfEngagement: Date.new(2025, 12, 1),
+        )
+      end
+
+      it 'clips contacts to the stay, keeps CLS duplicates, and adds each other date once' do
+        create_current_living_situation(enrollment: enrollment, date: before_entry)
+        2.times { create_current_living_situation(enrollment: enrollment, date: Date.new(2025, 12, 1)) }
+        create_current_living_situation(enrollment: enrollment, date: after_exit)
+        # Same day as the CLS records: not added again
+        create_path_service(enrollment: enrollment, date: Date.new(2025, 12, 1))
+        # Two services on one day count once
+        2.times { create_path_service(enrollment: enrollment, date: Date.new(2026, 1, 10)) }
+        create_path_service(enrollment: enrollment, date: after_exit)
+
+        run_report
+
+        expected_contacts = [
+          entry_date, # PATH status date
+          Date.new(2025, 12, 1),
+          Date.new(2025, 12, 1),
+          Date.new(2026, 1, 10),
+        ]
+        expect(client_row.contacts).to match_array(expected_contacts)
+      end
+
+      it 'stores services and referrals in the report range by ISO date, duplicates included' do
+        create_path_service(enrollment: enrollment, date: before_entry, type_provided: 2)
+        2.times { create_path_service(enrollment: enrollment, date: Date.new(2026, 1, 10)) }
+        create_path_service(enrollment: enrollment, date: after_exit, type_provided: 3)
+        create_path_referral(enrollment: enrollment, date: Date.new(2025, 12, 1), type_provided: 1, referral_outcome: 2)
+        create_path_referral(enrollment: enrollment, date: Date.new(2025, 12, 1), type_provided: 2, referral_outcome: 1)
+
+        run_report
+
+        expected_services = {
+          '2025-10-15' => [2],
+          '2026-01-10' => [1, 1],
+          '2026-04-01' => [3],
+        }
+        expected_referrals = {
+          '2025-12-01' => contain_exactly([1, 2], [2, 1]),
+        }
+        expect(client_row.services).to eq(expected_services)
+        expect(client_row.referrals).to match(expected_referrals)
+      end
+
+      it 'flags a community mental health service' do
+        create_path_service(enrollment: enrollment, date: Date.new(2026, 1, 10), type_provided: 4)
+
+        run_report
+
+        expect(client_row.cmh_service_provided).to be(true)
+      end
+
+      it 'flags a community mental health referral that was attained' do
+        create_path_referral(enrollment: enrollment, date: Date.new(2026, 1, 10), type_provided: 1, referral_outcome: 1)
+
+        run_report
+
+        expect(client_row.cmh_referral_provided_and_attained).to be(true)
+      end
+
+      it 'does not flag a community mental health referral that was not attained' do
+        create_path_referral(enrollment: enrollment, date: Date.new(2026, 1, 10), type_provided: 1, referral_outcome: 2)
+
+        run_report
+
+        expect(client_row.cmh_referral_provided_and_attained).to be(false)
+      end
+    end
+  end
+
   # Seam: the report looks up the client's latest active PATH enrollment more than once. These
   # examples change the client's enrollments right after the first lookup, as an import running
   # alongside the report would.
