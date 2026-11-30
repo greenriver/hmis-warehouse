@@ -1050,17 +1050,42 @@ RSpec.describe GrdaWarehouse::Monitoring::Tasks::MetricSnapshotCollector, type: 
             to receive(:data_stable?).and_return(false)
         end
 
+        # CollectClientMetricsJob retries with only the metric names the previous run skipped.
         it 'reports the unstable metric for retry' do
-          expect(collect(metric_names: both_metrics, entity_ids: [client1.id])).to eq(['test_metric'])
+          expect(collect(metric_names: ['test_metric'], entity_ids: [client1.id])).to eq(['test_metric'])
         end
 
         it 'leaves the run record from the first run unchanged' do
           run = GrdaWarehouse::Monitoring::MetricCalculationRun.find_by!(entity_type: entity_type, calculation_date: calculation_date)
+          expect(run.snapshots_created_count).to eq(1)
 
-          expect { collect(metric_names: both_metrics, entity_ids: [client1.id]) }.not_to(
+          expect { collect(metric_names: ['test_metric'], entity_ids: [client1.id]) }.not_to(
             change { run.reload.attributes.slice('completed_at', 'snapshots_created_count', 'snapshots_updated_count', 'metrics_calculated_count') },
           )
         end
+      end
+    end
+
+    context 'when a client has no value for the metric' do
+      let!(:client3) { create(:grda_warehouse_hud_client) }
+      let!(:processed3) do
+        create(
+          :grda_warehouse_warehouse_clients_processed,
+          client_id: client3.id,
+          routine: 'service_history',
+          days_homeless_last_three_years: nil,
+        )
+      end
+      let(:all_clients) { [client1.id, client2.id, client3.id] }
+
+      it 'leaves the run record from the first run unchanged on a re-run' do
+        collect(entity_ids: all_clients)
+        run = GrdaWarehouse::Monitoring::MetricCalculationRun.find_by!(entity_type: entity_type, calculation_date: calculation_date)
+        expect(run.snapshots_created_count).to eq(2)
+
+        expect { collect(entity_ids: all_clients) }.not_to(
+          change { run.reload.attributes.slice('completed_at', 'snapshots_created_count', 'metrics_calculated_count') },
+        )
       end
     end
 

@@ -84,10 +84,10 @@ module GrdaWarehouse::Monitoring::Tasks
 
       log_skipped_entities
 
-      # A re-run that found everything already collected leaves a completed run record as is;
-      # an unfinished one is completed.
-      nothing_to_collect = stable_metrics.any? && @run_stats[:metrics_calculated].zero? && @skipped_counts.any?
-      return skipped_metric_names if nothing_to_collect && run_record.status == 'completed'
+      # A run that writes nothing leaves a completed run record as is, so the record keeps the
+      # counts of the run that collected the date. An unfinished one is completed.
+      wrote_nothing = @run_stats.values_at(:snapshots_created, :snapshots_updated, :errors).all?(&:zero?)
+      return skipped_metric_names if wrote_nothing && run_record.status == 'completed'
 
       cleanup_old_snapshots
       complete_run_record(run_record, 'completed')
