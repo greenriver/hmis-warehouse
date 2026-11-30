@@ -28,16 +28,7 @@ RSpec.describe HmisCsvImporter::Loader::Loader, type: :model do
       ).tap do |instance|
         instance.instance_variable_set(:@export, { SourceID: file_source_id })
         instance.instance_variable_set(:@loaded_at, Time.current)
-        instance.send(:setup_summary, 'Export.csv')
       end
-    end
-
-    it 'reports a mismatched SourceID by default' do
-      loader = loader_for(source_id_override: false)
-
-      expect(loader.send(:export_file_error)).to eq(
-        "Import stopped: SourceID 'MA-999' in Export.csv does not match SourceID 'MA-500' on the data source. No data was loaded.",
-      )
     end
 
     it 'accepts a mismatched SourceID when the override is set' do
@@ -52,18 +43,6 @@ RSpec.describe HmisCsvImporter::Loader::Loader, type: :model do
       expect(loader).to receive(:log).with(/SourceID check overridden.*MA-999.*MA-500/)
 
       loader.send(:export_file_error)
-    end
-
-    it 'defaults the override to false' do
-      loader = described_class.new(data_source_id: data_source.id, file_path: csv_dir, remove_files: false)
-
-      expect(loader.instance_variable_get(:@source_id_override)).to be false
-    end
-
-    it 'still accepts a matching SourceID without the override' do
-      loader = loader_for(source_id_override: false, file_source_id: 'ma-500')
-
-      expect(loader.send(:export_file_error)).to be_nil
     end
   end
 end

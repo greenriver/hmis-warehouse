@@ -91,8 +91,7 @@ RSpec.describe ImportsController, type: :request do
 
       get imports_path
 
-      cells = Nokogiri::HTML(response.body).css('tbody tr td').map { |node| node.text.squish }
-      expect(cells.last).to eq('failed')
+      expect(Nokogiri::HTML(response.body).at_css('tbody tr td:nth-child(3)').text.squish).to eq('failed')
     end
 
     it 'reports a duration for a loaded import' do
@@ -100,8 +99,7 @@ RSpec.describe ImportsController, type: :request do
 
       get imports_path
 
-      cells = Nokogiri::HTML(response.body).css('tbody tr td').map { |node| node.text.squish }
-      expect(cells.last).to match(/10 minutes/)
+      expect(Nokogiri::HTML(response.body).at_css('tbody tr td:nth-child(3)').text.squish).to match(/10 minutes/)
     end
   end
 end

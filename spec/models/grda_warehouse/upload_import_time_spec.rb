@@ -23,6 +23,13 @@ RSpec.describe GrdaWarehouse::Upload, type: :model do
       expect(upload.reload.import_time).to eq('failed')
     end
 
+    it 'shows the job error with details when the loader failed and the job errored' do
+      attach_import_log(status: :failed)
+      upload.update!(delayed_job: Delayed::Job.create!(handler: '--- {}', last_error: "Boom\nbacktrace line"))
+
+      expect(upload.reload.import_time(details: true)).to eq('Failed with: Boom')
+    end
+
     it 'reports a duration when the loader succeeded' do
       attach_import_log(status: :loaded)
 

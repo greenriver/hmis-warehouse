@@ -398,5 +398,16 @@ RSpec.describe UploadsController, type: :request do
 
       expect(Nokogiri::HTML(response.body).at_css('tbody tr .badge.text-bg-warning').text).to eq('SourceID overridden')
     end
+
+    it 'links a failed loader to its import log' do
+      upload = create(:grda_warehouse_upload, data_source: data_source, percent_complete: 100, completed_at: Time.current)
+      loader_log = HmisCsvImporter::Loader::LoaderLog.create!(data_source_id: data_source.id, status: :failed, summary: {})
+      import_log = HmisCsvImporter::ImportLog.create!(data_source: data_source, upload: upload, loader_log: loader_log, completed_at: Time.current)
+
+      get data_source_uploads_path(data_source)
+
+      row = Nokogiri::HTML(response.body).at_css('tbody tr')
+      expect(row.at_css('a', text: 'failed')['href']).to eq(import_path(id: import_log.id))
+    end
   end
 end

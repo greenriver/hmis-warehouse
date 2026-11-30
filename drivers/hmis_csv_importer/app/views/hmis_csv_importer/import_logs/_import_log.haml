@@ -10,7 +10,7 @@
     - messages = Array(@import.import_errors).map { |e| e['message'] if e.is_a?(Hash) }.compact_blank
     - if messages.any?
       - messages.each do |message|
-        = message
+        %div= message
     - else
       The import failed before any data reached the warehouse.
 = render 'hmis_csv_importer/import_logs/import_threshold_description'

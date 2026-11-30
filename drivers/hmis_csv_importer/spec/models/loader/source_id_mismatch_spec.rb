@@ -25,13 +25,17 @@ RSpec.describe HmisCsvImporter::Loader::Loader, type: :model do
     File.write(path, table.to_csv)
   end
 
-  def run_import(source_id_override: false)
+  def build_loader(source_id_override: false)
     described_class.new(
       data_source_id: data_source.id,
       file_path: csv_dir,
       remove_files: false,
       source_id_override: source_id_override,
-    ).tap { |loader| loader.import!(import_log) }
+    )
+  end
+
+  def run_import(source_id_override: false)
+    build_loader(source_id_override: source_id_override).tap { |loader| loader.import!(import_log) }
   end
 
   def mismatch_message(file_id)
@@ -80,6 +84,29 @@ RSpec.describe HmisCsvImporter::Loader::Loader, type: :model do
       write_export_source_id('ma-500')
 
       loader = run_import
+
+      expect(loader.loader_log.reload.status).to eq('loaded')
+      expect(import_log.reload.import_errors).to eq([])
+      expect(staged_clients.count).to be > 0
+    end
+
+    it 'keeps exception text out of the import errors when loading fails' do
+      write_export_source_id('MA-500')
+      loader = build_loader
+      allow(loader).to receive(:load_source_files!).and_raise(RuntimeError, 'sentinel-internal-detail')
+
+      expect { loader.import!(import_log) }.to raise_error(RuntimeError, 'sentinel-internal-detail')
+
+      expect(loader.loader_log.reload.status).to eq('failed')
+      expect(import_log.reload.import_errors.to_s).not_to include('sentinel-internal-detail')
+    end
+  end
+
+  describe 'Export.csv SourceID that does not match, with the override set' do
+    it 'loads the files and records no import errors' do
+      write_export_source_id('MA-999')
+
+      loader = run_import(source_id_override: true)
 
       expect(loader.loader_log.reload.status).to eq('loaded')
       expect(import_log.reload.import_errors).to eq([])
