@@ -222,21 +222,12 @@ module Sftp
       # Parses the output of 'ls -1' command (one filename per line).
       # Filters files by the glob pattern and creates RemoteFile objects.
       def parse_ls_output(output, pattern)
-        pattern_regex = glob_to_regex(pattern)
-
         output.each_line.filter_map do |line|
           filename = line.strip
           next if filename.empty? || filename.start_with?('sftp>')
 
-          RemoteFile.new(name: filename, longname: filename) if filename.match?(pattern_regex)
+          RemoteFile.new(name: filename, longname: filename) if File.fnmatch?(pattern, filename, File::FNM_CASEFOLD)
         end
-      end
-
-      # Converts a glob pattern (e.g., "*.csv") to a regex for matching filenames.
-      def glob_to_regex(pattern)
-        escaped = Regexp.escape(pattern)
-        regex_str = escaped.gsub('.', '\.').gsub('*', '.*').gsub('?', '.')
-        Regexp.new("^#{regex_str}$", Regexp::IGNORECASE)
       end
     end
 
