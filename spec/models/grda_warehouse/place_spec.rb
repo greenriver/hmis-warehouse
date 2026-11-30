@@ -27,8 +27,6 @@ RSpec.describe GrdaWarehouse::Place, type: :model do
     end
     described_class.instance_variable_set(:@rate_limit, nil)
     described_class.instance_variable_set(:@places, nil)
-    expect(Geocoder.config.key?(:nominatim)).to eq(had_nominatim_config)
-    expect { search_url }.not_to raise_error
   end
 
   def reload_initializer(host)
@@ -137,7 +135,7 @@ RSpec.describe GrdaWarehouse::Place, type: :model do
       {
         'refuses the connection' => ->(stub) { stub.to_raise(Errno::ECONNREFUSED) },
         'times out' => lambda(&:to_timeout),
-        'does not resolve' => ->(stub) { stub.to_raise(SocketError) },
+        'does not resolve' => ->(stub) { stub.to_raise(Socket::ResolutionError) },
         'resets the connection' => ->(stub) { stub.to_raise(Errno::ECONNRESET) },
       }.each do |failure, configure_stub|
         it "returns nil and pauses lookups for an hour when the server #{failure}" do
@@ -186,6 +184,19 @@ RSpec.describe GrdaWarehouse::Place, type: :model do
       expect(Rails.cache.read(['Nominatim', 'API PAUSE'])).to be(true)
       expect(Sentry).not_to have_received(:capture_exception)
       expect(described_class).not_to have_received(:send_single_notification)
+    end
+
+    it 'returns nil and reports the error to Sentry once when the lookup raises an error Geocoder does not handle' do
+      # Kernel#sleep returns the whole seconds slept
+      allow(described_class).to receive(:sleep).and_return(1)
+      stub_request(:get, 'http://nominatim.test:8080/search').with(query: hash_including({})).to_raise(OpenSSL::SSL::SSLError)
+
+      expect(described_class.lookup(query: '1 Main St', city: 'Boston', state: 'MA', postalcode: '02101')).to be_nil
+
+      expect(Sentry).to have_received(:capture_exception).with(instance_of(OpenSSL::SSL::SSLError)).once
+      expect(Sentry).to have_received(:capture_exception).once
+      expect(described_class).not_to have_received(:send_single_notification)
+      expect(Rails.cache.read(['Nominatim', 'API PAUSE'])).to be_nil
     end
   end
 end

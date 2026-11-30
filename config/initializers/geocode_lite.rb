@@ -29,7 +29,8 @@ if ENV['NOMINATIM_HOST'].present?
     host: "#{nominatim_uri.host}:#{nominatim_uri.port}#{nominatim_uri.path.chomp('/')}",
     use_https: nominatim_uri.scheme == 'https',
     timeout: 30,
-    always_raise: [SocketError, Errno::ECONNREFUSED, Geocoder::LookupTimeout, Geocoder::NetworkError],
+    # always_raise matches exact classes, so a DNS failure (Socket::ResolutionError) needs its own entry beside its parent SocketError
+    always_raise: [SocketError, Socket::ResolutionError, Errno::ECONNREFUSED, Geocoder::LookupTimeout, Geocoder::NetworkError],
   }
 end
 

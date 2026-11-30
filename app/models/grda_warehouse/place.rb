@@ -96,6 +96,7 @@ module GrdaWarehouse
       # Just send it along to sentry and take a quick break
       Sentry.capture_exception(e)
       sleep 1
+      nil
     end
     nil
   end
