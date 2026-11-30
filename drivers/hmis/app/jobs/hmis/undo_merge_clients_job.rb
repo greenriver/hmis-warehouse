@@ -159,8 +159,11 @@ module Hmis
           where(**client_scope, EnrollmentID: original_enrollment_id).
           where.not(id: restored_enrollment_ids).
           exists?
+        # Only soft-deleted children can still hold the key: restore_enrollments moves active children back with
+        # their enrollment (FixIncorrectPersonalIdReferences ignores soft-deleted rows). A dry run leaves the active
+        # children in place, so checking them would wrongly report the key as taken.
         original_key_taken ||= Hmis::Hud::Enrollment.hmis_enrollment_related_classes.any? do |model|
-          model.with_deleted.where(**client_scope, EnrollmentID: original_enrollment_id).exists?
+          model.only_deleted.where(**client_scope, EnrollmentID: original_enrollment_id).exists?
         end
         if original_key_taken
           Rails.logger.info "Keeping new EnrollmentID on soft-deleted enrollment #{enrollment_id}; the original is still held on PersonalID #{enrollment.PersonalID}"

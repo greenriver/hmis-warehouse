@@ -235,6 +235,21 @@ RSpec.describe Hmis::MergeClientsJob, type: :model do
             expect(Hmis::Hud::Exit.only_deleted.find(deleted_exit.id).EnrollmentID).to eq(rekeyed.EnrollmentID)
           end
 
+          context 'when the soft-deleted enrollment has an active child' do
+            # Imports can leave an active child under a soft-deleted enrollment
+            let!(:active_service_on_deleted_enrollment) do
+              create(:hmis_hud_service, enrollment: deleted_enrollment, client: client1, data_source: data_source)
+            end
+
+            it 'gives the active child the new EnrollmentID so it does not attach to the moved enrollment' do
+              Hmis::MergeClientsJob.perform_now(client_ids: client_ids, actor_id: actor.id)
+
+              rekeyed = Hmis::Hud::Enrollment.only_deleted.find(deleted_enrollment.id)
+              expect(active_service_on_deleted_enrollment.reload.EnrollmentID).to eq(rekeyed.EnrollmentID)
+              expect(active_enrollment.reload.services).not_to include(active_service_on_deleted_enrollment)
+            end
+          end
+
           context 'when the moving enrollment has children' do
             let!(:active_exit) { create(:hmis_hud_exit, enrollment: active_enrollment, client: client2, data_source: data_source) }
 

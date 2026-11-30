@@ -238,6 +238,31 @@ RSpec.describe Hmis::UndoMergeClientsJob, type: :job do
       expect(Hmis::Hud::Exit.only_deleted.find(rekeyed_exit.id).EnrollmentID).to eq(original_enrollment_id)
     end
 
+    context 'when the re-keyed enrollment has an active child' do
+      # Overrides the outer let! so the active child exists before the merge re-keys it
+      let!(:rekeyed_enrollment) do
+        create(:hmis_hud_enrollment, client: retained_client, project: project, data_source: data_source, EnrollmentID: deleted_client_enrollment.EnrollmentID).tap do |enrollment|
+          create(:hmis_hud_service, client: retained_client, enrollment: enrollment, data_source: data_source)
+          enrollment.update_column(:DateDeleted, Time.current)
+        end
+      end
+      let(:active_service_on_rekeyed_enrollment) do
+        Hmis::Hud::Service.find_by!(PersonalID: retained_client.personal_id, data_source_id: data_source.id)
+      end
+
+      it 'restores the original EnrollmentID on the active child' do
+        new_enrollment_id = Hmis::Hud::Enrollment.only_deleted.find(rekeyed_enrollment.id).EnrollmentID
+        expect(active_service_on_rekeyed_enrollment.EnrollmentID).to eq(new_enrollment_id), 'merge should have re-keyed the active child'
+
+        described_class.perform_now(retained_client_id: retained_client.id, deleted_client_id: deleted_client.id)
+
+        expect(active_service_on_rekeyed_enrollment.reload).to have_attributes(
+          EnrollmentID: deleted_client_enrollment.EnrollmentID,
+          PersonalID: retained_client.personal_id,
+        )
+      end
+    end
+
     context 'when the moved enrollment was soft-deleted after the merge' do
       before { Hmis::Hud::Enrollment.where(id: deleted_client_enrollment.id).update_all(DateDeleted: Time.current) }
 
@@ -251,6 +276,28 @@ RSpec.describe Hmis::UndoMergeClientsJob, type: :job do
 
         expect(Hmis::Hud::Enrollment.only_deleted.find(rekeyed_enrollment.id).EnrollmentID).to eq(new_enrollment_id)
         expect(Hmis::Hud::Exit.only_deleted.find(rekeyed_exit.id).EnrollmentID).to eq(new_enrollment_id)
+      end
+    end
+
+    context 'when the moved enrollment has an active child' do
+      # let! runs after the merge, so this exit is created on the moved enrollment where the merge left it
+      let!(:moved_exit) { create(:hmis_hud_exit, client: retained_client, enrollment: deleted_client_enrollment.reload, data_source: data_source) }
+
+      it 'reports in a dry run that the original EnrollmentID will be restored, without changing it' do
+        new_enrollment_id = Hmis::Hud::Enrollment.only_deleted.find(rekeyed_enrollment.id).EnrollmentID
+        allow(Rails.logger).to receive(:info).and_call_original
+        expect(Rails.logger).to receive(:info).with("Restoring original EnrollmentID on soft-deleted enrollment #{rekeyed_enrollment.id}")
+
+        described_class.perform_now(retained_client_id: retained_client.id, deleted_client_id: deleted_client.id, dry_run: true)
+
+        expect(Hmis::Hud::Enrollment.only_deleted.find(rekeyed_enrollment.id).EnrollmentID).to eq(new_enrollment_id)
+      end
+
+      it 'restores the original EnrollmentID' do
+        described_class.perform_now(retained_client_id: retained_client.id, deleted_client_id: deleted_client.id)
+
+        expect(moved_exit.reload.personal_id).to eq(deleted_client.personal_id)
+        expect(Hmis::Hud::Enrollment.only_deleted.find(rekeyed_enrollment.id).EnrollmentID).to eq(deleted_client_enrollment.EnrollmentID)
       end
     end
 
