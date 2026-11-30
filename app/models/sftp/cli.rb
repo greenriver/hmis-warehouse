@@ -16,8 +16,8 @@ require 'open3'
 #
 # Sample usage:
 #   Sftp::Cli.start('example.com', 'username', password: 'password', skip_verify_host_key: true) do |sftp|
-#     sftp.dir.glob('/path/to/directory', '*.csv').each do |file|
-#       puts file.name
+#     sftp.dir.foreach('/path/to/directory') do |entry|
+#       puts entry.name
 #     end
 #   end
 #
@@ -63,7 +63,7 @@ module Sftp
       @password_file = nil
     end
 
-    # Returns a proxy object for directory operations (e.g., dir.glob).
+    # Returns a proxy object for directory operations (e.g., dir.foreach).
     def dir
       @dir ||= DirProxy.new(self)
     end
@@ -192,14 +192,6 @@ module Sftp
         parse_ls_long_output(output).each { |entry| yield entry }
       end
 
-      # Lists files in the given directory matching the glob pattern.
-      # Returns an array of RemoteFile objects with name attribute.
-      def glob(directory, pattern)
-        escaped_dir = @connection.send(:escape_path, directory)
-        output = @connection.send(:execute_sftp_with_output, "cd #{escaped_dir}\nls -1")
-        parse_ls_output(output, pattern)
-      end
-
       private
 
       # Parses the output of 'ls -la' command, preserving the full line as longname.
@@ -216,17 +208,6 @@ module Sftp
 
           filename = match[2].strip
           RemoteFile.new(name: filename, longname: line)
-        end
-      end
-
-      # Parses the output of 'ls -1' command (one filename per line).
-      # Filters files by the glob pattern and creates RemoteFile objects.
-      def parse_ls_output(output, pattern)
-        output.each_line.filter_map do |line|
-          filename = line.strip
-          next if filename.empty? || filename.start_with?('sftp>')
-
-          RemoteFile.new(name: filename, longname: filename) if File.fnmatch?(pattern, filename, File::FNM_CASEFOLD)
         end
       end
     end
