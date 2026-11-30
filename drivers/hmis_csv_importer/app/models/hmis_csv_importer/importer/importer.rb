@@ -333,7 +333,7 @@ module HmisCsvImporter::Importer
     # Count of warehouse hud_keys not present in the incoming data.
     private def removed_count(klass)
       anti_join_count(
-        existing_data_scope(klass),
+        narrow_deletable_scope(klass, existing_data_scope(klass)),
         klass.incoming_data(importer_log_id: importer_log.id),
         klass.hud_key,
       )
@@ -353,12 +353,11 @@ module HmisCsvImporter::Importer
     end
 
     private def existing_data_scope(klass)
-      scope = klass.existing_data(
+      klass.existing_data(
         data_source_id: data_source.id,
         project_ids: involved_project_ids,
         date_range: date_range,
       )
-      narrow_involved_scope(klass, scope)
     end
 
     # Snapshots the hud_keys already present in the warehouse (within the
@@ -743,11 +742,13 @@ module HmisCsvImporter::Importer
     end
 
     # Lets a data source's cleanups narrow the warehouse rows an import may delete for a file.
-    private def narrow_involved_scope(klass, scope)
+    # Applied only at delete time, so rows outside the narrowed scope still go through the
+    # unchanged, incoming-older, and update checks when the file sends them.
+    private def narrow_deletable_scope(klass, scope)
       Array(cleanups_from_class(klass, data_source)).inject(scope) do |narrowed, cleanup_klass|
-        next narrowed unless cleanup_klass.respond_to?(:narrow_involved_scope)
+        next narrowed unless cleanup_klass.respond_to?(:narrow_deletable_scope)
 
-        cleanup_klass.narrow_involved_scope(narrowed, date_range: date_range)
+        cleanup_klass.narrow_deletable_scope(narrowed, date_range: date_range)
       end
     end
 
@@ -831,7 +832,6 @@ module HmisCsvImporter::Importer
         project_ids: project_ids,
         date_range: date_range,
       )
-      candidates = narrow_involved_scope(klass, candidates)
       candidates = candidates.with_deleted if klass.warehouse_class.paranoid?
       candidates
     end
@@ -1038,7 +1038,7 @@ module HmisCsvImporter::Importer
             end
           end
         else
-          to_delete = existing_destination_data_scope(klass).where(DateDeleted: nil)
+          to_delete = narrow_deletable_scope(klass, existing_destination_data_scope(klass)).where(DateDeleted: nil)
           delete_count = to_delete.count
           batch_soft_delete(klass, to_delete)
           note_processed(file_name, delete_count, 'removed')

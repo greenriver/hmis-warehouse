@@ -75,8 +75,21 @@ RSpec.describe 'HMIS CSV import of current living situations outside the export 
       expect(HmisCsvImporter::Importer::ImporterLog.order(:id).last.summary['CurrentLivingSituation.csv']['removed']).to eq(1)
     end
 
-    it 'counts the new row and the sent pre-range row as added' do
-      expect(HmisCsvImporter::Importer::ImporterLog.order(:id).last.summary['CurrentLivingSituation.csv']['added']).to eq(2)
+    it 'counts only the new row as added, not the sent pre-range row' do
+      expect(HmisCsvImporter::Importer::ImporterLog.order(:id).last.summary['CurrentLivingSituation.csv']['added']).to eq(1)
+    end
+  end
+
+  context 'with the extension enabled, when an older export is imported after a newer one' do
+    before(:all) do
+      import_both(:importer_keep_cls_outside_export_range_ds)
+      import('cls_export_range_stale')
+    end
+
+    it 'keeps the newer warehouse copy of a sent row dated before ExportStartDate' do
+      expect(
+        GrdaWarehouse::Hud::CurrentLivingSituation.where(data_source_id: @data_source.id, CurrentLivingSitID: 'CLS-PRE-SENT').pluck(:LocationDetails),
+      ).to eq(['new'])
     end
   end
 

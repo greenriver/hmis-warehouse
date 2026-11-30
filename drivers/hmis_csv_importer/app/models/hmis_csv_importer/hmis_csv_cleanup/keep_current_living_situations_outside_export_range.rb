@@ -21,11 +21,11 @@ module HmisCsvImporter::HmisCsvCleanup
     end
 
     # The importer's scope already stops at ExportEndDate.
-    def self.narrow_involved_scope(scope, date_range:)
+    def self.narrow_deletable_scope(scope, date_range:)
       scope.where(InformationDate: date_range.start..)
     end
 
-    # This extension acts through narrow_involved_scope; there is nothing to change in staging.
+    # This extension acts through narrow_deletable_scope; there is nothing to change in staging.
     def cleanup!
     end
   end
