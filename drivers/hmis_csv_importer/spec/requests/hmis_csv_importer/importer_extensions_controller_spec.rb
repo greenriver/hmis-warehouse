@@ -85,14 +85,16 @@ RSpec.describe HmisCsvImporter::ImporterExtensionsController, type: :request do
         )
       end
 
-      it 'writes the checked CurrentLivingSituation cleanup into import_cleanups' do
+      it 'stores the checked CurrentLivingSituation cleanup under import_cleanups and reports it as checked' do
         put hmis_csv_importer_importer_extension_path(data_source), params: {
           extensions: { 'HmisCsvImporter::HmisCsvCleanup::KeepCurrentLivingSituationsOutsideExportRange' => '1' },
         }
 
-        expect(data_source.reload.import_cleanups).to eq(
+        data_source.reload
+        expect(data_source.import_cleanups).to eq(
           'CurrentLivingSituation' => ['HmisCsvImporter::HmisCsvCleanup::KeepCurrentLivingSituationsOutsideExportRange'],
         )
+        expect(HmisCsvImporter::HmisCsvCleanup::KeepCurrentLivingSituationsOutsideExportRange.checked?(data_source)).to eq(true)
       end
 
       it 'removes a previously enabled extension once its checkbox is unchecked' do
