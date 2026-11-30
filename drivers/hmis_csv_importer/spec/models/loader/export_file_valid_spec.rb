@@ -9,7 +9,7 @@
 require 'rails_helper'
 
 RSpec.describe HmisCsvImporter::Loader::Loader, type: :model do
-  describe '#export_file_valid?' do
+  describe '#export_file_error' do
     let(:data_source) { create(:grda_warehouse_data_source, source_id: 'MA-500') }
     let(:csv_dir) do
       Dir.mktmpdir('export-file-valid').tap do |dir|
@@ -32,17 +32,18 @@ RSpec.describe HmisCsvImporter::Loader::Loader, type: :model do
       end
     end
 
-    it 'fails a mismatched SourceID by default' do
+    it 'reports a mismatched SourceID by default' do
       loader = loader_for(source_id_override: false)
 
-      expect(loader.send(:export_file_valid?)).to be false
-      expect(loader.loader_log.reload.status).to eq('failed')
+      expect(loader.send(:export_file_error)).to eq(
+        "Import stopped: SourceID 'MA-999' in Export.csv does not match SourceID 'MA-500' on the data source. No data was loaded.",
+      )
     end
 
     it 'accepts a mismatched SourceID when the override is set' do
       loader = loader_for(source_id_override: true)
 
-      expect(loader.send(:export_file_valid?)).to be true
+      expect(loader.send(:export_file_error)).to be_nil
       expect(loader.loader_log.reload.status).to eq('started')
     end
 
@@ -50,7 +51,7 @@ RSpec.describe HmisCsvImporter::Loader::Loader, type: :model do
       loader = loader_for(source_id_override: true)
       expect(loader).to receive(:log).with(/SourceID check overridden.*MA-999.*MA-500/)
 
-      loader.send(:export_file_valid?)
+      loader.send(:export_file_error)
     end
 
     it 'defaults the override to false' do
@@ -62,7 +63,7 @@ RSpec.describe HmisCsvImporter::Loader::Loader, type: :model do
     it 'still accepts a matching SourceID without the override' do
       loader = loader_for(source_id_override: false, file_source_id: 'ma-500')
 
-      expect(loader.send(:export_file_valid?)).to be true
+      expect(loader.send(:export_file_error)).to be_nil
     end
   end
 end
