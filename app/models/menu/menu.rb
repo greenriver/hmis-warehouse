@@ -156,7 +156,7 @@ class Menu::Menu
     menu.add_child(
       Menu::Item.new(
         user: user,
-        visible: ->(user) { user.can_access_some_cohorts? }, # rubocop:disable Style/SymbolProc
+        visible: ->(user) { user.can_access_cohort_index? }, # rubocop:disable Style/SymbolProc
         path: cohorts_path,
         title: Translation.translate('Cohorts'),
       ),
@@ -513,6 +513,7 @@ class Menu::Menu
     menu = Menu::Item.new(
       user: user,
       title: Translation.translate('HMIS Admin'),
+      id: 'hmis-admin',
       icon: 'icon-cog',
       match_pattern_terminator: '.*',
     )
