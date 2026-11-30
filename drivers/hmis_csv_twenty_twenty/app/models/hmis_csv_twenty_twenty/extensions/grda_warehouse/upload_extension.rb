@@ -29,6 +29,8 @@ module HmisCsvTwentyTwenty::GrdaWarehouse
       end
 
       def import_time(details: false)
+        return 'failed' if import_log&.loader_log&.status.to_s == 'failed'
+
         if delayed_job.present?
           return "Failed with: #{delayed_job.last_error.split("\n").first}" if delayed_job.last_error.present? && details
           return 'failed' if delayed_job.failed_at.present? || delayed_job.last_error.present?

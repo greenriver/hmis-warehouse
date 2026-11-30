@@ -12,7 +12,8 @@ class ImportsController < ApplicationController
 
   # GET /imports
   def index
-    @imports = import_scope.select(:id, :data_source_id, :completed_at, :created_at, :updated_at, :upload_id).
+    @imports = import_scope.select(:id, :type, :data_source_id, :loader_log_id, :completed_at, :created_at, :updated_at, :upload_id).
+      preload(:loader_log).
       order(created_at: :desc)
     @pagy, @imports = pagy(@imports)
   end

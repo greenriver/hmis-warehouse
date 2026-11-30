@@ -1,8 +1,18 @@
 = render partial: 'breadcrumbs'
 - status = @import.import_time(details: true)
 - ds_name = @import.data_source.name
+- loader_failed = @import.loader_log&.status.to_s == 'failed'
 
 %h1= Translation.translate("Import Log from #{ds_name}")
+- if loader_failed
+  .alert.alert-danger
+    %strong Import failed.
+    - messages = Array(@import.import_errors).map { |e| e['message'] if e.is_a?(Hash) }.compact_blank
+    - if messages.any?
+      - messages.each do |message|
+        = message
+    - else
+      The import failed before any data reached the warehouse.
 = render 'hmis_csv_importer/import_logs/import_threshold_description'
 .row
   .col
@@ -129,7 +139,7 @@
 
             %td= link_to_if v['total_errors']&.positive?, number_with_delimiter(v['total_errors']), hmis_csv_importer_importer_error_path(@import.importer_log, file: File.basename(filename, '.csv'))
 
-- if @import.import_errors.present? && @import.import_errors.is_a?(Array)
+- if !loader_failed && @import.import_errors.present? && @import.import_errors.is_a?(Array)
   .row
     .col-sm-12
       %h3 Import Errors
