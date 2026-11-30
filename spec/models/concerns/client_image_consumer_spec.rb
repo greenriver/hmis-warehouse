@@ -98,5 +98,16 @@ RSpec.describe ClientImageConsumer, type: :model do
       expect(eto_api).to have_received(:client_image).twice
       expect(cache_files.map { |f| f.client_file.download }).to eq([second_image])
     end
+
+    it 'keeps a fresh cache that another request wrote while this one was fetching from ETO' do
+      render_image
+      original_blob_id = cache_files.sole.client_file.blob.id
+
+      # This request found no cache, fetched from ETO, and now tries to write
+      source.send(:persist_local_client_image_cache, second_image)
+
+      expect(cache_files.sole.client_file.blob.id).to eq(original_blob_id)
+      expect(ActiveStorage::Blob.exists?(original_blob_id)).to be(true)
+    end
   end
 end

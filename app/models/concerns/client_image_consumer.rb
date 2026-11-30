@@ -24,8 +24,6 @@ module ClientImageConsumer
       local_client_image_data || source_client_image_data || self.class.no_image_on_file_image
     end
 
-    # Evaluated once per source client: a repeat call would fetch from ETO again and
-    # purge the cache blob just written, while its ActiveStorage::AnalyzeJob is pending.
     private def source_client_image_data
       source_clients.lazy.map(&:image_for_source_client).detect { |data| (data || '').length > 100 }
     end
@@ -54,9 +52,7 @@ module ClientImageConsumer
 
     private def local_client_image_cache_data
       cache = local_client_image_cache
-      return unless cache
-      # Older cache rows hold the image in the legacy `content` column instead of an attachment
-      return cache.content unless cache.client_file.attached?
+      return unless cache&.client_file&.attached?
 
       begin
         cache.client_file.download
@@ -116,8 +112,12 @@ module ClientImageConsumer
       user = ::User.setup_system_user
       # Concurrent refreshes (e.g. two requests rendering this client's photo at once)
       # would otherwise race: one purges the other's just-created cache blob before its
-      # AnalyzeJob runs, raising Aws::S3::Errors::NoSuchKey.
+      # AnalyzeJob runs, raising Aws::S3::Errors::NoSuchKey. A cache written by another
+      # request while this one fetched from ETO is kept. `uncached` is required because the
+      # query cache still holds this request's earlier empty lookup.
       self.class.with_advisory_lock("client_headshot_cache_#{id}", timeout_seconds: 0) do
+        next if GrdaWarehouse::ClientFile.uncached { local_client_image_cache }
+
         self.class.transaction do
           # Hard-delete ephemeral cache records (no reason to soft-delete or restore).
           # Purge blobs first so S3 objects aren't orphaned.
