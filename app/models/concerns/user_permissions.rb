@@ -41,6 +41,7 @@ module UserPermissions
         :can_manage_an_agency,
         :can_view_hud_reports,
         :can_access_some_cohorts,
+        :can_access_cohort_index,
         :can_edit_some_cohorts,
         :can_update_some_cohort_data,
         :can_access_window_search, # TODO: START_ACL remove after ACL migration is complete
@@ -183,6 +184,12 @@ module UserPermissions
 
     def can_access_some_cohorts
       can_edit_some_cohorts || can_view_cohorts?
+    end
+
+    # can_create_cohorts stays out of can_access_some_cohorts: the legacy branch of
+    # Cohort.viewable_by would treat it as view access to the user's access-group cohorts
+    def can_access_cohort_index
+      can_access_some_cohorts || can_create_cohorts?
     end
 
     def can_edit_some_cohorts

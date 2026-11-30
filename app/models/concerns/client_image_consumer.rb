@@ -21,7 +21,11 @@ module ClientImageConsumer
 
       # Check first for locally uploaded image or a cached ETO image
       # Otherwise, check for an image connected to any source client
-      local_client_image_data || source_clients.detect { |sc| (sc.image_for_source_client || '').length > 100 }&.image_for_source_client || self.class.no_image_on_file_image
+      local_client_image_data || source_client_image_data || self.class.no_image_on_file_image
+    end
+
+    private def source_client_image_data
+      source_clients.lazy.map(&:image_for_source_client).detect { |data| (data || '').length > 100 }
     end
 
     def image_for_source_client
@@ -34,7 +38,7 @@ module ClientImageConsumer
       return image_data || fake_client_image_data unless Rails.env.production?
 
       # In prod only, check the ETO API. This caches its results in the client_files db
-      image_data || eto_source_image_data
+      image_data || local_client_image_cache_data || eto_source_image_data
     end
 
     private def local_client_image_data
@@ -43,7 +47,18 @@ module ClientImageConsumer
       return headshot.as_thumb if headshot
 
       # Otherwise, return any other client image (such as locally cached ETO)
-      local_client_image_cache&.content
+      local_client_image_cache_data
+    end
+
+    private def local_client_image_cache_data
+      cache = local_client_image_cache
+      return unless cache&.client_file&.attached?
+
+      begin
+        cache.client_file.download
+      rescue ActiveStorage::FileNotFoundError
+        nil
+      end
     end
 
     private def fake_client_image_data
@@ -97,8 +112,12 @@ module ClientImageConsumer
       user = ::User.setup_system_user
       # Concurrent refreshes (e.g. two requests rendering this client's photo at once)
       # would otherwise race: one purges the other's just-created cache blob before its
-      # AnalyzeJob runs, raising Aws::S3::Errors::NoSuchKey.
+      # AnalyzeJob runs, raising Aws::S3::Errors::NoSuchKey. A cache written by another
+      # request while this one fetched from ETO is kept. `uncached` is required because the
+      # query cache still holds this request's earlier empty lookup.
       self.class.with_advisory_lock("client_headshot_cache_#{id}", timeout_seconds: 0) do
+        next if GrdaWarehouse::ClientFile.uncached { local_client_image_cache }
+
         self.class.transaction do
           # Hard-delete ephemeral cache records (no reason to soft-delete or restore).
           # Purge blobs first so S3 objects aren't orphaned.
