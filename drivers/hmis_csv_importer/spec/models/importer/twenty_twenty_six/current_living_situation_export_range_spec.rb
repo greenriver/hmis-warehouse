@@ -74,6 +74,10 @@ RSpec.describe 'HMIS CSV import of current living situations outside the export 
     it 'counts only the in-range removal before ingest' do
       expect(HmisCsvImporter::Importer::ImporterLog.order(:id).last.summary['CurrentLivingSituation.csv']['removed']).to eq(1)
     end
+
+    it 'counts the new row and the sent pre-range row as added' do
+      expect(HmisCsvImporter::Importer::ImporterLog.order(:id).last.summary['CurrentLivingSituation.csv']['added']).to eq(2)
+    end
   end
 
   context 'without the extension' do
