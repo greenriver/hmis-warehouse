@@ -12,7 +12,7 @@ RSpec.describe HmisCsvImporter::Loader::Loader, type: :model do
   describe '#export_file_error' do
     let(:data_source) { create(:grda_warehouse_data_source, source_id: 'MA-500') }
     let(:csv_dir) do
-      Dir.mktmpdir('export-file-valid').tap do |dir|
+      Dir.mktmpdir('export-file-error').tap do |dir|
         File.write(File.join(dir, 'Export.csv'), "ExportID,CSVVersion\nEX-1,2026\n")
       end
     end
