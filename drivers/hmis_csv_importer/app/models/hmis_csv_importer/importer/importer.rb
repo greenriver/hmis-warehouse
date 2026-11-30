@@ -353,11 +353,12 @@ module HmisCsvImporter::Importer
     end
 
     private def existing_data_scope(klass)
-      klass.existing_data(
+      scope = klass.existing_data(
         data_source_id: data_source.id,
         project_ids: involved_project_ids,
         date_range: date_range,
       )
+      narrow_involved_scope(klass, scope)
     end
 
     # Snapshots the hud_keys already present in the warehouse (within the
@@ -741,6 +742,15 @@ module HmisCsvImporter::Importer
       cleanups.sort_by.with_index { |cleanup_klass, index| [cleanup_klass.run_order, index] }
     end
 
+    # Lets a data source's cleanups narrow the warehouse rows an import may delete for a file.
+    private def narrow_involved_scope(klass, scope)
+      Array(cleanups_from_class(klass, data_source)).inject(scope) do |narrowed, cleanup_klass|
+        next narrowed unless cleanup_klass.respond_to?(:narrow_involved_scope)
+
+        cleanup_klass.narrow_involved_scope(narrowed, date_range: date_range)
+      end
+    end
+
     # Capture executed sql for debugging.
     # min_duration defaults to 1 minute; override via SQL_LOG_MIN_DURATION_ENV
     def with_sql_log(phase, klass, name: nil, min_duration: self.class.sql_log_min_duration_ms, max_queries: SQL_LOG_MAX_QUERIES)
@@ -821,6 +831,7 @@ module HmisCsvImporter::Importer
         project_ids: project_ids,
         date_range: date_range,
       )
+      candidates = narrow_involved_scope(klass, candidates)
       candidates = candidates.with_deleted if klass.warehouse_class.paranoid?
       candidates
     end
