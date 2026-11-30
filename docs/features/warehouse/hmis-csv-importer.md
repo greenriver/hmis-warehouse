@@ -164,7 +164,7 @@ No separate permission gates the override: anyone with `can_upload_hud_zips` can
 
 An unverifiable archive does not set `source_id_override`. The check could not open it, but the Loader expands the archive before `export_file_error` runs and can read `Export.csv` itself, so its comparison is left in place. The acknowledgment records `check_error` alongside the rest of the audit row, which is how `Upload#source_id_overridden?` tells an unreadable archive from an `Export.csv` whose `SourceID` column is genuinely blank -- the latter does need the override, because the Loader rejects a blank value when the data source has a `source_id` configured.
 
-When the Loader rejects `Export.csv` (mismatch, blank SourceID, or an invalid export), it writes the reason to `import_logs.import_errors`. The import log page shows it in a red alert, and the import and upload lists show "failed".
+When the Loader rejects `Export.csv` for a `SourceID` mismatch (including a blank `SourceID`), it writes the reason to `import_logs.import_errors`. The import log page shows it in a red alert, and the import and upload lists show "failed".
 
 A blank `SourceID` is a legitimate export, not an error. Per the FY2026 HMIS CSV spec, `SourceID` may be null when `SourceType <> 1`, in which case `SourceName` identifies the responsible organization.
 

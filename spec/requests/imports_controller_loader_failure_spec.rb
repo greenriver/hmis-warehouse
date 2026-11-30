@@ -101,5 +101,15 @@ RSpec.describe ImportsController, type: :request do
 
       expect(Nokogiri::HTML(response.body).at_css('tbody tr td:nth-child(3)').text.squish).to match(/10 minutes/)
     end
+
+    it 'lists an import log whose type column names an unknown class' do
+      import_log = create_import_log(status: :loaded)
+      import_log.update_column(:type, 'Missing::ImportLog')
+
+      get imports_path
+
+      expect(response).to have_http_status(:ok)
+      expect(Nokogiri::HTML(response.body).css('tbody tr').size).to eq(1)
+    end
   end
 end
