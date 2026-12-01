@@ -93,7 +93,7 @@ module HmisCsvImporter::Aggregated
     # - On the final enrollment, keep only exit-stage rows, re-pointed to the surviving enrollment.
     # - On any other member, or an enrollment that isn't a known group member, drop.
     # After ingest, a staged exit-stage row on the surviving enrollment replaces any other live exit-stage
-    # row on it in that file (see remove_superseded_exit_stage_records!).
+    # row on it in that file (see after_ingest!).
     # @return [Hash{String => Hash{Symbol => Integer}}] counts keyed by staged class basename
     def reassign_related_records!
       related_classes.each_with_object({}) do |(file_name, klass), results|
@@ -124,12 +124,17 @@ module HmisCsvImporter::Aggregated
       end
     end
 
-    # Run after ingest. When an import lands an exit-stage row on an enrollment, any other live exit-stage
+    def after_ingest!
+      remove_superseded_exit_stage_records!
+    end
+
+    # When an import lands an exit-stage row on an enrollment, any other live exit-stage
     # row on that enrollment in the same file is replaced by it. Joining through the landed rows means the
     # old row is only removed once its replacement is in the warehouse.
+    # Counts are also recorded under the file's `enrollment_aggregation` summary entry as `superseded`.
     # @return [Hash{String => Integer}] soft-deleted row counts keyed by staged class basename
     def remove_superseded_exit_stage_records!
-      related_classes.each_with_object({}) do |(_file_name, klass), results|
+      related_classes.each_with_object({}) do |(file_name, klass), results|
         next unless klass.column_names.include?('DataCollectionStage')
 
         warehouse = klass.warehouse_class
@@ -145,6 +150,8 @@ module HmisCsvImporter::Aggregated
         next if removed.zero?
 
         Rails.logger.info("Enrollment aggregation, #{klass.name.demodulize}: removed #{removed} superseded exit-stage rows")
+        aggregation_summary = importer_log.summary[file_name]['enrollment_aggregation'] ||= {}
+        aggregation_summary['superseded'] = removed
         results[klass.name.demodulize] = removed
       end
     end

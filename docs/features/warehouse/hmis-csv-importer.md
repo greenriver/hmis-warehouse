@@ -124,7 +124,7 @@ Ingestion reconciles staged data with the warehouse in five passes:
 
 **Pass 4 — Remove exits before the export range.** Soft-deletes exits dated before `ExportStartDate` for enrollments in `Enrollment.csv` whose `ExitID` is not in `Exit.csv`. These exits are outside the involved scope, so passes 0-3 can't reach them. The affected enrollments are already flagged for service history rebuild by pass 1, which upserts every enrollment in `Enrollment.csv` that is outside the involved scope with `processed_as = nil`. Runs only when `ExportPeriodType` is Reporting period, the only type that guarantees every enrollment in `Enrollment.csv` is active in the range. `precalculate_change_counts` includes these exits in the `Exit.csv` removed count, so record-count thresholds see them.
 
-**After ingest — Post-ingest hooks.** Staging models may implement `after_ingest!`; the importer calls them for all data sources. Hooks receive `data_source`, and `project_ids` (from `Project.csv`). The FY2026 enrollment importer populates `project_pk` when the data source is an Open Path HMIS installation, setting it on all enrollments in the imported projects regardless of export date range.
+**After ingest — Post-ingest hooks.** Staging models may implement `after_ingest!`; the importer calls them for all data sources. Aggregators (`HmisCsvImporter::Aggregated::Base`) have their own no-op `after_ingest!`, which the importer calls after ingest; `CombineEnrollments` uses it to remove superseded exit-stage rows. Hooks receive `data_source`, and `project_ids` (from `Project.csv`). The FY2026 enrollment importer populates `project_pk` when the data source is an Open Path HMIS installation, setting it on all enrollments in the imported projects regardless of export date range.
 
 ### Post-process
 
@@ -147,7 +147,7 @@ Cleanups are per-data-source fixes applied on every import, instead of console r
 
 **Enabling.** The "Combine contiguous enrollments during import?" checkbox on the project edit page calls `Project#enable_enrollment_aggregation!`. It sets the project flag and adds the extension to the data source's `import_aggregators`, keeping any other aggregators. The checkbox is shown only to users with `can_manage_config?` who can edit the data source, and never for HMIS data sources. `convert_to_aggregated!` (console) does the same and also seeds the aggregate tables immediately. The project page warns when the flag is on but the data source extension has been turned off.
 
-**Seeding.** Enabling does not seed. `CombineEnrollments#prepare!` seeds the aggregate tables from the warehouse's existing enrollments and exits for each flagged, unseeded project at the start of the next import, so later imports merge across earlier ones. Only enrollments inside an import's date range are merged; older split enrollments outside the range stay as they are until a file covering them is imported.
+**Seeding.** Enabling does not seed. `CombineEnrollments#prepare!` seeds the aggregate tables from the warehouse's existing enrollments and exits for each flagged, unseeded project at the start of the next import, so later imports merge across earlier ones. Only enrollments inside an import's date range are merged; older split enrollments outside the range stay as they are until a file covering them is imported. Re-checking the box drops the aggregate rows kept from the earlier run, and the next import re-seeds them from the warehouse, so imports made while the flag was off are picked up.
 
 **Related records.** Within a merged group, S is the first enrollment and F the last. Staged rows in other files that reference a combined-project enrollment follow these rules:
 
@@ -159,7 +159,7 @@ Cleanups are per-data-source fixes applied on every import, instead of console r
 | An enrollment that isn't a known group member | Dropped |
 | An open enrollment | Kept (it is its own group) |
 
-Dropped rows are not imported. The warehouse rows they would have updated are soft-deleted by pass 3 when their enrollment is open during the import's range. After ingest, an exit-stage row imported for S replaces any other live exit-stage row on S in the same file. Services on merged-away enrollments are dropped, so the surviving enrollment carries no bed-night rows from them. Drop and re-point counts are recorded per file in the import log `summary` under `enrollment_aggregation`.
+Dropped rows are not imported. The warehouse rows they would have updated are soft-deleted by pass 3 when their enrollment is open during the import's range. After ingest, an exit-stage row imported for S replaces any other live exit-stage row on S in the same file. Services on merged-away enrollments are dropped, so the surviving enrollment carries no bed-night rows from them. Drop and re-point counts, and the number of superseded exit-stage rows soft-deleted after ingest (`superseded`), are recorded per file in the import log `summary` under `enrollment_aggregation`.
 
 **Turning off.** Unchecking the box only clears the project flag. Aggregate rows, the data source extension, and enrollments already merged stay as they are. Both directions ask for confirmation on the edit page.
 

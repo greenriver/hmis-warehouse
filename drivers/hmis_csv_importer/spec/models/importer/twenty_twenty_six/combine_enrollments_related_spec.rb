@@ -212,10 +212,10 @@ RSpec.describe 'Combine Enrollments exit-stage rows when a stay spans two import
   before(:all) do
     GrdaWarehouse::Utility.clear!
     HmisCsvImporter::Utility.clear!
-    data_source = create(:unversioned_combined_enrollments_ds)
-    create(:unversioned_combined_enrollment_project, data_source_id: data_source.id)
-    import_fixture_from("#{fixture_root}/combine_enrollments_across_range_initial", data_source)
-    import_fixture_from("#{fixture_root}/combine_enrollments_across_range_update", data_source)
+    @data_source = create(:unversioned_combined_enrollments_ds)
+    create(:unversioned_combined_enrollment_project, data_source_id: @data_source.id)
+    import_fixture_from("#{fixture_root}/combine_enrollments_across_range_initial", @data_source)
+    import_fixture_from("#{fixture_root}/combine_enrollments_across_range_update", @data_source)
   end
 
   after(:all) do
@@ -227,5 +227,11 @@ RSpec.describe 'Combine Enrollments exit-stage rows when a stay spans two import
     expect(live_income_benefit_ids('L-1')).to contain_exactly('IB-L1-1', 'IB-L2-3')
     superseded = GrdaWarehouse::Hud::IncomeBenefit.with_deleted.find_by(IncomeBenefitsID: 'IB-L1-3')
     expect(superseded.DateDeleted).not_to be_nil
+  end
+
+  it 'records the soft-deleted count in the import log summary' do
+    summary = HmisCsvImporter::Importer::ImporterLog.where(data_source_id: @data_source.id).order(:id).last.summary
+
+    expect(summary.dig('IncomeBenefits.csv', 'enrollment_aggregation', 'superseded')).to eq(1)
   end
 end

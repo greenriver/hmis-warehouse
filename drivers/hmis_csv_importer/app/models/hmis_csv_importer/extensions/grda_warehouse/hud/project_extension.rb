@@ -35,6 +35,10 @@ module HmisCsvImporter::GrdaWarehouse::Hud
         transaction do
           data_source.update!(import_aggregators: merged)
           update!(combine_enrollments: true)
+          # Drop rows kept from an earlier run so the next import re-seeds from the warehouse.
+          aggregated = HmisCsvImporter::Aggregated::Enrollment.where(data_source_id: data_source_id, ProjectID: self.ProjectID)
+          HmisCsvImporter::Aggregated::Exit.where(data_source_id: data_source_id, EnrollmentID: aggregated.select(:EnrollmentID)).delete_all
+          aggregated.delete_all
         end
       end
 

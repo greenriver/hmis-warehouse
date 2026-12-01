@@ -570,7 +570,7 @@ module HmisCsvImporter::Importer
             date_range: date_range,
             version: @current_version,
           )
-          aggregator.remove_superseded_exit_stage_records!
+          aggregator.after_ingest!
           aggregator.rebuild_warehouse_data
         end
       end
