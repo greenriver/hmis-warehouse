@@ -3,6 +3,8 @@ sources:
   - app/models/hud_reports/generator_base.rb
   - app/models/hud_reports/question_base.rb
   - app/models/hud_reports/report_instance.rb
+  - drivers/hud_lsa/config/initializers/hud_lsa_feature.rb
+  - drivers/hud_data_quality_report/config/initializers/hud_data_quality_report_feature.rb
   - app/models/hud_reports/universe_member.rb
   - app/models/hud_reports/household_context.rb
   - app/models/concerns/hud_report_archival.rb
@@ -205,18 +207,20 @@ Reporting::Hud::RunReportJob.new.perform(generator.name, instance, email: false)
 
 ## Access
 
-Each HUD report controller has a `ReportDefinition` keyed by its index url (`hud_reports/aprs`, `hud_reports/spms`, ...). `HudReports::BaseController` includes `WarehouseReportAuthorization` and resolves the definition from the generator (`HudReports::GeneratorBase.report_definition_url`, which reads the `Rails.application.config.hud_reports` registry). Pages served under a different url than their report (`past_dqs`, `lsa_hics`, the historic PIT/LSA lists, the legacy DQ/SPM result pages) override `related_report` to point at the parent report's definition. Exports check the same definition through `ReportDefinition.url_viewable_by?`.
+Each HUD report controller has a `ReportDefinition` keyed by its index url (`hud_reports/aprs`, `hud_reports/spms`, ...). `HudReports::BaseController` is an `ApplicationControllerV2` with one `authorize_with` covering every action. That rule requires `can_view_any_reports?`, then checks the controller's definition (`related_report`) and, when the request names a run, loads it with the scoped `find` (another user's run is a 404) and checks the run's definition with `HudReportPolicy#can_view_definition?`. A question `create` POST with a non-zero report id the user can't see returns 404; the UI always posts 0. The base controller resolves the definition from the generator (`HudReports::GeneratorBase.report_definition_url`, which reads the `Rails.application.config.hud_reports` registry and then `config.hud_report_definition_aliases`). A run finds its definition with `ReportInstance#report_definition_url`, which matches `report_name` against the titles in `config.hud_reports` and `config.hud_report_definition_aliases`. A run whose title is in neither is denied. Both lookups use `GeneratorBase.definition_url_for_helper`. Pages served under a different url than their report (`lsa_hics`, the historic PIT/LSA lists, the legacy SPM index and show pages (`LegacySpmsController`), legacy DQ (`HudDataQualityReport::LegacyDqsController#related_report`), `HudDataQualityReport::DqsController`) override `related_report` to point at the parent report's definition. `HudSpmReport::LegacyResultsController` doesn't override it: it inherits the base lookup, which resolves to the SPM definition through the first generator in `possible_generator_classes`. The past DQ question controller uses the base `related_report`, which finds the definition through `GeneratorBase.report_definition_url` and the alias registry. The past DQ cell controller denies every request before it looks up a definition. Exports check the same definition through `ReportDefinition.url_viewable_by?`.
+
+Subclasses adjust the rule through private hooks. `hud_report_action_permitted?` runs a check before the run loads, so a denial redirects instead of returning 404 (LSA source data download). `report_for_authorization` loads the run; the legacy SPM pages override it to return `nil` because their `params[:id]` isn't a `ReportInstance` id. `hud_report_policy_class` selects the policy for the run's definition check (HOPWA CAPER uses `GrdaWarehouse::AuthPolicies::HopwaCaperReportPolicy`).
 
 See [Warehouse Permissions](warehouse-permissions.md#hud-report-access) for how access is granted and what the HUD role flags still mean.
 
 ## Fiscal Years and Drivers
 
-A report year is a sibling namespace, not an edit. Each year (`Fy2024`, `Fy2026`, ...) has its own generator and question classes, and old years stay so historical reports still render and drill down. To add a year, copy the newest runnable year into a new namespace, register it in the driver's feature initializer (`config.hud_reports`), and add it to the controller's `possible_generator_classes` and `available_report_versions`. Don't edit a shipped year to meet a new HUD spec.
+A report year is a sibling namespace, not an edit. Each year (`Fy2024`, `Fy2026`, ...) has its own generator and question classes, and old years stay so historical reports still render and drill down. To add a year, copy the newest runnable year into a new namespace, register it in the driver's feature initializer (`config.hud_reports`), and add it to the controller's `possible_generator_classes` and `available_report_versions`. When a year stops being runnable but its runs should stay viewable, move it from `config.hud_reports` to `config.hud_report_definition_aliases`. Don't edit a shipped year to meet a new HUD spec.
 
-Registration has two halves. The initializer hash gates running (`RunReportJob` and `QuestionBase` raise for unregistered generators); the controller gates the UI. The legacy Data Quality driver has only the controller half, so its reports can be opened but never run.
+Registration has two halves. The initializer hash gates running (`RunReportJob` and `QuestionBase` raise for unregistered generators); the controller gates the UI. The legacy Data Quality driver registers only aliases, so its reports can be opened but never run. Its retired years have no cell drilldowns, and `HudReports::BaseController` refuses a `create` unless the submitted version is marked `active` in the controller's `available_report_versions`, so only one version of each report can be queued; for any other version the form shows "This report version can no longer be run." in place of the Queue Report button, with a link per active version that opens a new report on that version with the same settings. A spec fails if a controller serves a generator that is in neither registry.
 
 Years differ in how much code survives:
-- **Inactive**: listed in the controller as inactive. Question code is intact and would run if queued from a console, but the UI does not offer it.
+- **Inactive**: listed in the controller as inactive. Question code is intact and would run if queued from a console, but the UI does not offer it and `create` refuses it.
 - **Stub**: calculation code deleted. Existing reports open, download, and drill down; nothing runs. Examples are APR/CAPER/CE-APR FY2020 (questions have no `run_question!`), SPM FY2020/2023/2024, and HOPWA CAPER FY2024. Never use a stub as the template for a new year.
 
 Each year's default project types should come from `HudHelper.util` for that year's version (see [HUD Utility Versions](hud-utility-versions.md)). PIT FY2025 and HIC FY2022 still pin `'2024'`; don't copy that.
@@ -251,7 +255,7 @@ The framework supports the following HUD reports:
 - **APR** (`/app/drivers/hud_apr`)
 - **CAPER** (`/app/drivers/hopwa_caper`)
 - **Data Quality** (`/app/drivers/hud_data_quality_report`): legacy, kept for past reports. New DQ work goes in `hud_apr`.
-- **HIC** (`/app/drivers/hud_hic`): the tabular version only. A HIC submission is an LSA run with the HIC scope (see [HUD LSA](hud-lsa-report.md)).
+- **HIC** (`/app/drivers/hud_hic`): the tabular version only, kept for viewing and downloading past runs. It has no page for running a new report and no drilldown pages. A HIC submission is an LSA run with the HIC scope (see [HUD LSA](hud-lsa-report.md)).
 - **LSA** (`/app/drivers/hud_lsa`)
 - **PATH** (`/app/drivers/hud_path_report`)
 - **PIT** (`/app/drivers/hud_pit`)

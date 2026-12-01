@@ -100,6 +100,9 @@ jobs:
   determine_matrix:
     if: vars.CI_AUTO_RUN == 'true' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+
     container: ruby:3.4.13-slim-trixie
 
     outputs:
@@ -488,7 +491,7 @@ jobs:
           if [ -n "$FOCUS_PATH" ]; then
             bundle exec rspec "$FOCUS_PATH" -fd --fail-fast=$MAX_FAILURES --color
           else
-            bundle exec rspec spec/system/rails --tag type:rails_system -fd --fail-fast=$MAX_FAILURES --color
+            bundle exec rspec spec/system/rails drivers/*/spec/system/rails --tag type:rails_system -fd --fail-fast=$MAX_FAILURES --color
           fi
 
       - name: Archive artifacts
