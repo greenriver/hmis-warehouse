@@ -7,6 +7,9 @@ sources:
   - drivers/hmis_csv_importer/app/models/hmis_csv_importer/hmis_csv_cleanup/base.rb
   - drivers/hmis_csv_importer/app/models/hmis_csv_importer/hmis_csv_cleanup/keep_current_living_situations_outside_export_range.rb
   - drivers/hmis_csv_importer/app/models/hmis_csv_importer/aggregated/combine_enrollments.rb
+  - drivers/hmis_csv_importer/app/models/hmis_csv_importer/extensions/grda_warehouse/hud/project_extension.rb
+  - app/controllers/projects_controller.rb
+  - app/views/projects/edit.haml
   - drivers/hmis_csv_importer/app/models/hmis_csv_importer/utility.rb
   - app/models/grda_warehouse/data_source.rb
   - docs/adr/0007-hmis-hud-import-cleanups-via-importer-extensions.md
@@ -140,7 +143,25 @@ Cleanups are per-data-source fixes applied on every import, instead of console r
 - A cleanup may define `narrow_deletable_scope(scope, date_range:)` to narrow the warehouse rows the import may delete for its file. It doesn't touch staging.
 - Don't write directly to `GrdaWarehouse::Hud` tables from a pre-ingest cleanup, and don't hard-code a CSV version's module. Resolve staging classes through `importable_file_class`.
 
-`CombineEnrollments` is the one aggregator. It merges back-to-back enrollments (next entry date equals previous exit date) from night-by-night shelter vendors into one enrollment per run. It only acts on projects flagged `enrollments_combined`; enabling it on the data source alone does nothing. Its side tables accumulate across imports. Assessments tied to a merged-away enrollment still import but are unreachable from the surviving enrollment in the UI. Because it emits an enrollment and an exit per run, the `added` count can exceed the file's row count.
+`CombineEnrollments` is the one aggregator. It merges back-to-back enrollments (next entry date equals previous exit date) from night-by-night shelter vendors into one enrollment per run. It only acts on projects flagged `enrollments_combined`. Because it emits an enrollment and an exit per run, the `added` count can exceed the file's row count.
+
+**Enabling.** The "Combine contiguous enrollments during import?" checkbox on the project edit page calls `Project#enable_enrollment_aggregation!`. It sets the project flag and adds the extension to the data source's `import_aggregators`, keeping any other aggregators. The checkbox is shown only to users with `can_manage_config?` who can edit the data source, and never for HMIS data sources. `convert_to_aggregated!` (console) does the same and also seeds the aggregate tables immediately. The project page warns when the flag is on but the data source extension has been turned off.
+
+**Seeding.** Enabling does not seed. `CombineEnrollments#prepare!` seeds the aggregate tables from the warehouse's existing enrollments and exits for each flagged, unseeded project at the start of the next import, so later imports merge across earlier ones. Only enrollments inside an import's date range are merged; older split enrollments outside the range stay as they are until a file covering them is imported.
+
+**Related records.** Within a merged group, S is the first enrollment and F the last. Staged rows in other files that reference a combined-project enrollment follow these rules:
+
+| Row is on | Result |
+|---|---|
+| S | Kept, except `DataCollectionStage` 3 rows when S differs from F, which are dropped |
+| F, when F differs from S | Only `DataCollectionStage` 3 rows are kept, re-pointed to S. Everything else is dropped |
+| Any other group member | Dropped |
+| An enrollment that isn't a known group member | Dropped |
+| An open enrollment | Kept (it is its own group) |
+
+Dropped rows are not imported, and the warehouse rows they would have updated are soft-deleted by pass 3. Services on merged-away enrollments are dropped, so the surviving enrollment carries no bed-night rows from them. Drop and re-point counts are recorded per file in the import log `summary` under `enrollment_aggregation`.
+
+**Turning off.** Unchecking the box only clears the project flag. Aggregate rows, the data source extension, and enrollments already merged stay as they are. Both directions ask for confirmation on the edit page.
 
 ## Manual Upload Source Check
 
