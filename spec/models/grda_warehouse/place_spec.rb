@@ -178,11 +178,12 @@ RSpec.describe GrdaWarehouse::Place, type: :model do
       stub_request(:get, 'http://nominatim.test:8080/search').with(query: hash_including({})).to_raise(Errno::ECONNREFUSED)
     end
 
-    it 'returns nil, pauses lookups and reports no error when the self-hosted server refuses the connection' do
+    it 'returns nil, pauses lookups and reports the error to Sentry once when the self-hosted server refuses the connection' do
       expect(described_class.lookup(query: '1 Main St', city: 'Boston', state: 'MA', postalcode: '02101')).to be_nil
 
       expect(Rails.cache.read(['Nominatim', 'API PAUSE'])).to be(true)
-      expect(Sentry).not_to have_received(:capture_exception)
+      expect(Sentry).to have_received(:capture_exception).with(instance_of(Errno::ECONNREFUSED)).once
+      expect(Sentry).to have_received(:capture_exception).once
       expect(described_class).not_to have_received(:send_single_notification)
     end
 

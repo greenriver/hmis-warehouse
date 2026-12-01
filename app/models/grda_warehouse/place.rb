@@ -87,8 +87,9 @@ module GrdaWarehouse
       @rate_limit = Time.current
 
       return result
-    rescue SocketError, Errno::ECONNREFUSED, Geocoder::LookupTimeout, Geocoder::NetworkError
+    rescue SocketError, Errno::ECONNREFUSED, Geocoder::LookupTimeout, Geocoder::NetworkError => e
       # Geocoder raises these only for the self-hosted server (always_raise in config/initializers/geocode_lite.rb)
+      Sentry.capture_exception(e)
       Rails.cache.write(['Nominatim', 'API PAUSE'], true, expires_in: 1.hours)
       nil
     rescue StandardError => e
