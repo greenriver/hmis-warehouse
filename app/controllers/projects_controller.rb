@@ -33,6 +33,7 @@ class ProjectsController < ApplicationControllerV2
 
   def update
     @project.update(project_params)
+    @project.convert_to_aggregated! if @project.saved_change_to_combine_enrollments? && @project.combine_enrollments?
     respond_with @project, location: project_path(@project, coc_code: params[:coc_code])
   end
 
@@ -44,12 +45,14 @@ class ProjectsController < ApplicationControllerV2
   end
 
   private def project_params
-    params.require(:project).permit(
+    permitted = [
       :confidential,
       :active_homeless_status_override,
       :include_in_days_homeless_override,
       :extrapolate_contacts,
-    )
+    ]
+    permitted << :combine_enrollments if @project.can_set_combine_enrollments?(current_user)
+    params.require(:project).permit(*permitted)
   end
 
   private def set_census_params
