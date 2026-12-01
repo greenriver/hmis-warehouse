@@ -38,7 +38,7 @@ module HmisCsvImporter::Aggregated
     def self.checked?(data_source)
       # NOTE: This assumes an enable contains a single element
       enabled_key = enable[:import_aggregators].keys.first
-      data_source[:import_aggregators][enabled_key.to_s]&.include?(enable[:import_aggregators][enabled_key].first) || false
+      (data_source[:import_aggregators] || {})[enabled_key.to_s]&.include?(enable[:import_aggregators][enabled_key].first) || false
     end
   end
 end

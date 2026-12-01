@@ -27,13 +27,19 @@ module HmisCsvImporter::GrdaWarehouse::Hud
         end
       end
 
-      def convert_to_aggregated!
+      def enable_enrollment_aggregation!
         enable = HmisCsvImporter::Aggregated::CombineEnrollments.enable[:import_aggregators].deep_stringify_keys
         existing = (data_source.import_aggregators || {}).deep_stringify_keys
         merged = existing.merge(enable) { |_key, current, added| Array(current) | Array(added) }
 
-        data_source.update!(import_aggregators: merged)
-        update!(combine_enrollments: true)
+        transaction do
+          data_source.update!(import_aggregators: merged)
+          update!(combine_enrollments: true)
+        end
+      end
+
+      def convert_to_aggregated!
+        enable_enrollment_aggregation!
         seed_aggregated_enrollments!
       end
 

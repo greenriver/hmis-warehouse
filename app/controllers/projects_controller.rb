@@ -33,7 +33,7 @@ class ProjectsController < ApplicationControllerV2
 
   def update
     @project.update(project_params)
-    @project.convert_to_aggregated! if @project.saved_change_to_combine_enrollments? && @project.combine_enrollments?
+    @project.enable_enrollment_aggregation! if @project.saved_change_to_combine_enrollments? && @project.combine_enrollments?
     respond_with @project, location: project_path(@project, coc_code: params[:coc_code])
   end
 

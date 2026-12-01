@@ -7,8 +7,11 @@
 # frozen_string_literal: true
 
 require 'rails_helper'
+require_relative '../shared_contexts/hud_enrollment_builders'
 
 RSpec.describe 'ProjectsController combine_enrollments', type: :request do
+  include_context 'HUD enrollment builders'
+
   let(:extension) { 'HmisCsvImporter::Aggregated::CombineEnrollments' }
   let(:data_source) { create(:source_data_source) }
   let(:organization) { create(:hud_organization, data_source: data_source) }
@@ -45,6 +48,16 @@ RSpec.describe 'ProjectsController combine_enrollments', type: :request do
       version = project.versions.last
       expect(version.whodunnit).to eq(user.id.to_s)
       expect(version.changeset).to have_key('combine_enrollments')
+    end
+
+    it 'leaves seeding of aggregate tables to the next import' do
+      client = create_client_with_warehouse_link(first_name: 'Seed', last_name: 'Check')
+      create_enrollment(client: client, project: project, entry_date: 2.months.ago.to_date)
+
+      patch_project(combine_enrollments: '1')
+
+      expect(project.enrollments.count).to eq(1)
+      expect(HmisCsvImporter::Aggregated::Enrollment.where(data_source_id: data_source.id, ProjectID: project.ProjectID)).to be_empty
     end
 
     it 'turning it off keeps the data source extension' do
