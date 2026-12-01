@@ -253,6 +253,14 @@ RSpec.describe GrdaWarehouse::Tasks::ServiceHistory::Enrollment, type: :model do
       expect(rebuildable?(enrollment)).to be false
       expect(rebuild(enrollment)).to be false
     end
+
+    it 'excludes an enrollment whose destination client is deleted' do
+      enrollment
+      client.destination_client.destroy!
+
+      expect(rebuildable?(enrollment)).to be false
+      expect(rebuild(enrollment)).to be false
+    end
   end
 
   describe '#rebuild_service_history!' do

@@ -53,6 +53,9 @@ module GrdaWarehouse::Tasks::ServiceHistory
         where(record_type: ENROLLMENT_RECORD_TYPES).
         distinct.
         pluck(:data_source_id, :enrollment_group_id, :project_id)
+      # A new client has no rows yet, so skip computing rebuildable keys
+      return if existing_keys.empty?
+
       orphaned_keys = existing_keys - rebuildable_keys
 
       orphaned_keys.each do |data_source_id, enrollment_group_id, project_id|
