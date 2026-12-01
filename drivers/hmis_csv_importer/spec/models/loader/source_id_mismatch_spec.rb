@@ -25,17 +25,19 @@ RSpec.describe HmisCsvImporter::Loader::Loader, type: :model do
     File.write(path, table.to_csv)
   end
 
-  def build_loader(source_id_override: false)
+  # Leaves source_id_override out unless a test passes it, so the mismatch
+  # tests run against the Loader's default.
+  def build_loader(**options)
     described_class.new(
       data_source_id: data_source.id,
       file_path: csv_dir,
       remove_files: false,
-      source_id_override: source_id_override,
+      **options,
     )
   end
 
-  def run_import(source_id_override: false)
-    build_loader(source_id_override: source_id_override).tap { |loader| loader.import!(import_log) }
+  def run_import(**options)
+    build_loader(**options).tap { |loader| loader.import!(import_log) }
   end
 
   def mismatch_message(file_id)
