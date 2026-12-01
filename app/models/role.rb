@@ -225,6 +225,12 @@ class Role < ApplicationRecord
         category: 'Client Access',
         sub_category: 'General Client Access',
       },
+      can_view_restricted_clients: {
+        description: 'Removes client restriction for clients who are or have been enrolled at projects where this permission is assigned. Their name, SSN, date of birth, photo, and HIV status follow the user\'s other client permissions, they can be found by name and SSN in client search, and HMIS CSV exports run by the user include them unredacted. Clients hidden by data retention stay hidden.',
+        administrative: false,
+        category: 'Client Access',
+        sub_category: 'General Client Access',
+      },
       can_view_client_enrollments_with_roi: {
         description: 'When combined with an Entity Group through an Access Control, exposes enrollments at projects in the entity group for clients with an active ROI in a CoC assigned to the user.',
         administrative: false,

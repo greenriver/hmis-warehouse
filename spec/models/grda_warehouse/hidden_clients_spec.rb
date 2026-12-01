@@ -136,5 +136,52 @@ RSpec.describe GrdaWarehouse::HiddenClients, type: :model do
     it 'keeps a row whose correlated column is NULL' do
       expect(GrdaWarehouse::Hud::Client.where(described_class.not_hidden(Arel.sql('NULL::bigint'))).count).to eq(GrdaWarehouse::Hud::Client.count)
     end
+
+    context 'with a user who can view restricted clients' do
+      let!(:p1) { create(:hud_project, data_source: hmis_ds) }
+      let!(:p2) { create(:hud_project, data_source: hmis_ds) }
+      let(:user) { create(:acl_user) }
+      let(:viewer_role) { create(:role, can_view_clients: true, can_view_restricted_clients: true) }
+
+      def enroll(client, project)
+        create(:hud_enrollment, data_source_id: hmis_ds.id, PersonalID: client.PersonalID, ProjectID: project.ProjectID)
+      end
+
+      def visible_ids_for(viewer)
+        GrdaWarehouse::Hud::Client.where(described_class.not_hidden(GrdaWarehouse::Hud::Client.arel_table[:id], user: viewer)).pluck(:id)
+      end
+
+      before do
+        enroll(restricted_source, p1)
+        enroll(source_under_restricted_destination, p1)
+        enroll(unmerged_restricted, p2)
+        inactive_source.mark_as_restricted!(user: hmis_user)
+        enroll(inactive_source, p1)
+        grant_project_access(user, viewer_role, [p1], mode: :acl)
+      end
+
+      it 'keeps restricted identities enrolled at a permitted project, and still drops inactive ones and those enrolled elsewhere' do
+        expect(visible_ids_for(user)).to contain_exactly(
+          open_client.id,
+          restricted_source.id,
+          restricted_destination.id,
+          sibling_source.id,
+          directly_restricted_destination.id,
+          source_under_restricted_destination.id,
+        )
+      end
+
+      it 'agrees with the policy context for every client in the table' do
+        all_ids = GrdaWarehouse::Hud::Client.pluck(:id)
+        context = user.policy_context
+        context.preload_client_dependencies(all_ids)
+
+        expect(visible_ids_for(user)).to match_array(all_ids.reject { |id| context.client_restricted?(id) })
+      end
+
+      it 'matches the default predicate for a user without the permission' do
+        expect(visible_ids_for(create(:acl_user))).to contain_exactly(open_client.id)
+      end
+    end
   end
 end

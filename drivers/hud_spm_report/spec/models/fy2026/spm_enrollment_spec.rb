@@ -143,5 +143,29 @@ RSpec.describe HudSpmReport::Fy2026::SpmEnrollment, type: :model, exclude_fixpoi
       results = HudSpmReport::Fy2026::SpmEnrollment.search_clients(HudSpmReport::Fy2026::SpmEnrollment.all, restricted_enrollment.personal_id)
       expect(results).to include(restricted_enrollment)
     end
+
+    context 'when the viewer can view restricted clients' do
+      let!(:p1) { create(:hud_project, data_source: hmis_ds) }
+      let!(:p2) { create(:hud_project, data_source: hmis_ds) }
+      let(:viewer_role) { create(:role, can_view_clients: true, can_view_restricted_clients: true) }
+
+      before { create(:hud_enrollment, data_source_id: hmis_ds.id, PersonalID: restricted_client.PersonalID, ProjectID: p1.ProjectID) }
+
+      it 'returns the restricted client from a name search when the permission is at its project' do
+        viewer = create(:acl_user)
+        grant_project_access(viewer, viewer_role, [p1], mode: :acl)
+
+        results = HudSpmReport::Fy2026::SpmEnrollment.search_clients(HudSpmReport::Fy2026::SpmEnrollment.all, 'Restrictedlast', user: viewer)
+        expect(results).to contain_exactly(restricted_enrollment)
+      end
+
+      it 'excludes it when the permission is only at another project' do
+        viewer = create(:acl_user)
+        grant_project_access(viewer, viewer_role, [p2], mode: :acl)
+
+        results = HudSpmReport::Fy2026::SpmEnrollment.search_clients(HudSpmReport::Fy2026::SpmEnrollment.all, 'Restrictedlast', user: viewer)
+        expect(results).to be_empty
+      end
+    end
   end
 end

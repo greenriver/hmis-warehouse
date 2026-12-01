@@ -29,7 +29,7 @@ module HudReports
       nil
     end
 
-    def self.search_clients(scope, search_term)
+    def self.search_clients(scope, search_term, user: nil)
       return scope if search_term.blank?
       return scope unless searchable?
 
@@ -38,7 +38,7 @@ module HudReports
       return scope if columns.empty?
 
       sanitized_term = sanitize_sql_like(search_term).downcase
-      not_restricted = restricted_condition
+      not_restricted = restricted_condition(user: user)
 
       conditions = columns.map do |col|
         condition = Arel::Nodes::NamedFunction.new('LOWER', [col]).matches("%#{sanitized_term}%")
@@ -51,11 +51,11 @@ module HudReports
 
     # A hidden client (HMIS-restricted or retention-inactive) must not be discoverable via
     # name/SSN matches (see app/models/concerns/client_search.rb), even though exact-ID matches
-    # remain allowed.
-    def self.restricted_condition
+    # remain allowed. With +user+, restricted clients that user can view stay discoverable.
+    def self.restricted_condition(user: nil)
       return nil if pii_search_columns.empty? || restricted_client_id_columns.empty?
 
-      restricted_client_id_columns.map { |col| GrdaWarehouse::HiddenClients.not_hidden(col) }.inject(:and)
+      restricted_client_id_columns.map { |col| GrdaWarehouse::HiddenClients.not_hidden(col, user: user) }.inject(:and)
     end
 
     def self.searchable?

@@ -32,6 +32,7 @@ module ServiceScanning
         text_search(
           query,
           client_scope: client_search_scope,
+          restricted_viewer: current_user,
         ).
         order(LastName: :asc, FirstName: :asc)
       @pagy, @search_results = pagy(@search_results)

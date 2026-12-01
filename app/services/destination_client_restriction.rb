@@ -66,11 +66,12 @@ class DestinationClientRestriction
   end
 
   # The client's PII as the user would see it with the warehouse row removed. Name permissions,
-  # an HMIS restriction, and an inactive identity still hide it.
+  # an HMIS restriction the user can't view, and an inactive identity still hide it.
   # @param user [User]
   # @return [GrdaWarehouse::PiiProvider]
   def pii_provider_without_warehouse_restriction(user:)
-    hidden = restricted_in_hmis? || GrdaWarehouse::HiddenClients.inactive_subset([@client.id]).any?
+    hmis_hidden = restricted_in_hmis? && !user.policy_context.can_view_restricted_client?(@client.id)
+    hidden = hmis_hidden || GrdaWarehouse::HiddenClients.inactive_subset([@client.id]).any?
     policy = GrdaWarehouse::PiiProvider.restrict(user.policy_for(@client), restricted: hidden)
     GrdaWarehouse::PiiProvider.new(@client, policy: policy)
   end

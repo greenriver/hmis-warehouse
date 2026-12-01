@@ -111,7 +111,7 @@ module ClientController
     end
 
     def look_for_existing_match(attr)
-      not_hidden = GrdaWarehouse::HiddenClients.not_hidden(c_t[:id])
+      not_hidden = GrdaWarehouse::HiddenClients.not_hidden(c_t[:id], user: current_user)
 
       name_matches = client_search_scope.
         where(
