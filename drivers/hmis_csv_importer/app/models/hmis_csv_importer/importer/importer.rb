@@ -28,7 +28,8 @@
 #      b. mark_incoming_older  — staging DateUpdated < warehouse → remove from the PendingSet
 #      c. apply_updates        — everything still pending → overwrite warehouse from staging
 #   3. remove_pending_deletes — soft-delete anything still in the PendingSet that
-#                            is not already soft-deleted
+#                            is not already soft-deleted; Enrollment.csv goes last
+#                            so rows depending on a removed enrollment are deleted too
 #   4. remove_exits_before_export_range — soft-delete exits dated before
 #                            ExportStartDate for enrollments in Enrollment.csv
 #                            whose ExitID is not in Exit.csv (outside the
@@ -1008,8 +1009,12 @@ module HmisCsvImporter::Importer
     #   prevent_import_deletions? — some file types opt out of deletions entirely;
     #   Client (PersonalID) — partial data sources may not include all clients;
     #   Everything else — batched soft-delete (set DateDeleted).
+    #
+    # Enrollment.csv is processed last. A dependent file's scope inner-joins live
+    # enrollments, so once an enrollment is soft-deleted its dependents no longer
+    # match and would stay live.
     def remove_pending_deletes
-      importable_files.each do |file_name, klass|
+      importable_files.partition { |file_name, _| file_name != 'Enrollment.csv' }.flatten(1).each do |file_name, klass|
         # Never delete Exports
         next if klass.hud_key == :ExportID
         # Augmented data should never delete records since it should only update existing records

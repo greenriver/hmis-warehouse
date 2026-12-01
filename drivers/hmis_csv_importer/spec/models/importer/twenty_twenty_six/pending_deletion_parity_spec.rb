@@ -52,8 +52,7 @@ RSpec.describe 'HUD CSV import pending deletions', type: :model do
     end
   end
 
-  # Pins what main does today: children drop out of the live involved scope once the enrollment
-  # is soft-deleted, so the sweep never reaches them.
+  # Enrollment.csv is swept last, so children are still in the live involved scope when the sweep reaches them.
   describe 'children of an enrollment removed by the import' do
     before(:all) do
       reset_warehouse
@@ -65,12 +64,14 @@ RSpec.describe 'HUD CSV import pending deletions', type: :model do
       expect(GrdaWarehouse::Hud::Enrollment.only_deleted.pluck(:EnrollmentID)).to eq(['559123'])
     end
 
-    it 'currently leaves its Services row live (existing behavior, not a requirement)' do
-      expect(GrdaWarehouse::Hud::Service.where(ServicesID: '90000001').count).to eq(1)
+    it 'soft-deletes its Services row' do
+      expect(GrdaWarehouse::Hud::Service.where(ServicesID: '90000001').count).to eq(0)
+      expect(GrdaWarehouse::Hud::Service.only_deleted.where(ServicesID: '90000001').count).to eq(1)
     end
 
-    it 'currently leaves its CurrentLivingSituation row live (existing behavior, not a requirement)' do
-      expect(GrdaWarehouse::Hud::CurrentLivingSituation.where(CurrentLivingSitID: '90000002').count).to eq(1)
+    it 'soft-deletes its CurrentLivingSituation row' do
+      expect(GrdaWarehouse::Hud::CurrentLivingSituation.where(CurrentLivingSitID: '90000002').count).to eq(0)
+      expect(GrdaWarehouse::Hud::CurrentLivingSituation.only_deleted.where(CurrentLivingSitID: '90000002').count).to eq(1)
     end
   end
 
