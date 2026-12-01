@@ -201,17 +201,6 @@ module HmisExternalApis::TcHmis::Importers::Loaders
       return unless zipcode
 
       # 2/13/24 -- TC decided they didn't need address information except zipcode
-      # TODO: before enabling, address cleaning confirm that there are no privacy issues associated with exposing the data to Nominatim/OpenStreetMap
-      #
-      # query = [line1, line2].compact.join(' ') || zipcode # send zipcode if we don't have anything else
-      # query = [query, zipcode].compact.join(' ') unless query.match(/\d+$/) # Add the zip if we don't see a number
-      # result = nominatim_lookup(query)
-      # return unless result.present?
-      #
-      # line1 = [result.house_number, result.street].join(' ')
-      # city = result.city
-      # # Need to store 2 letter codes, which is not what Nominatim returns as state
-      # state = result.data.dig('address', 'ISO3166-2-lvl4')[-2..]
 
       # Don't duplicate zipcodes
       return if @stored_postal_codes[personal_id]&.include?(zipcode)
@@ -228,30 +217,6 @@ module HmisExternalApis::TcHmis::Importers::Loaders
         DateCreated: timestamp,
         DateUpdated: timestamp,
       }
-    end
-
-    private def nominatim_lookup(query)
-      return if SandboxMode.enabled?
-      return if Rails.cache.read(['Nominatim', 'API PAUSE'])
-
-      address = [query, 'US'].compact.join(',')
-      n = Geocoder.search(address)
-
-      # Limit calls to 1 per second (we are defaulting to using Nominatim, and this is their policy)
-      @rate_limit ||= Time.new(0)
-      sleep 1 if (Time.current - @rate_limit) < 1
-      result = n.first
-      @rate_limit = Time.current
-
-      return result
-    rescue Faraday::ConnectionFailed
-      # we've probably been banned, let the API cool off
-      Rails.cache.write(['Nominatim', 'API PAUSE'], true, expires_in: 1.hours)
-    rescue StandardError => e
-      # The API returns various errors which we don't want to prevent continuing with other attempts.
-      # Just send it along to sentry and take a quick break
-      Sentry.capture_exception(e)
-      sleep 1
     end
 
     private def cca_source

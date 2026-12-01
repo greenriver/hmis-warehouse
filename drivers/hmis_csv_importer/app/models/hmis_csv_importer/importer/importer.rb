@@ -333,7 +333,7 @@ module HmisCsvImporter::Importer
     # Count of warehouse hud_keys not present in the incoming data.
     private def removed_count(klass)
       anti_join_count(
-        existing_data_scope(klass),
+        narrow_deletable_scope(klass, existing_data_scope(klass)),
         klass.incoming_data(importer_log_id: importer_log.id),
         klass.hud_key,
       )
@@ -741,6 +741,17 @@ module HmisCsvImporter::Importer
       cleanups.sort_by.with_index { |cleanup_klass, index| [cleanup_klass.run_order, index] }
     end
 
+    # Lets a data source's cleanups narrow the warehouse rows an import may delete for a file.
+    # Applied only at delete time, so rows outside the narrowed scope still go through the
+    # unchanged, incoming-older, and update checks when the file sends them.
+    private def narrow_deletable_scope(klass, scope)
+      Array(cleanups_from_class(klass, data_source)).inject(scope) do |narrowed, cleanup_klass|
+        next narrowed unless cleanup_klass.respond_to?(:narrow_deletable_scope)
+
+        cleanup_klass.narrow_deletable_scope(narrowed, date_range: date_range)
+      end
+    end
+
     # Capture executed sql for debugging.
     # min_duration defaults to 1 minute; override via SQL_LOG_MIN_DURATION_ENV
     def with_sql_log(phase, klass, name: nil, min_duration: self.class.sql_log_min_duration_ms, max_queries: SQL_LOG_MAX_QUERIES)
@@ -1027,7 +1038,7 @@ module HmisCsvImporter::Importer
             end
           end
         else
-          to_delete = existing_destination_data_scope(klass).where(DateDeleted: nil)
+          to_delete = narrow_deletable_scope(klass, existing_destination_data_scope(klass)).where(DateDeleted: nil)
           delete_count = to_delete.count
           batch_soft_delete(klass, to_delete)
           note_processed(file_name, delete_count, 'removed')
