@@ -12,8 +12,12 @@ module CombineEnrollmentsRelatedHelpers
   FIXTURE = 'drivers/hmis_csv_importer/spec/fixtures/files/twenty_twenty_six/combine_enrollments_related'
 
   def import_fixture(data_source)
+    import_fixture_from(FIXTURE, data_source)
+  end
+
+  def import_fixture_from(path, data_source)
     import_hmis_csv_fixture(
-      FIXTURE,
+      path,
       data_source: data_source,
       version: 'AutoMigrate',
       run_jobs: false,
@@ -137,5 +141,41 @@ RSpec.describe 'Combine Enrollments related records when aggregation is turned o
     live_on_merged_away = GrdaWarehouse::Hud::IncomeBenefit.where(PersonalID: 'C-1', EnrollmentID: ['E-2', 'E-3'])
     expect(live_on_merged_away).to be_empty
     expect(GrdaWarehouse::Hud::IncomeBenefit.with_deleted.find_by(IncomeBenefitsID: 'IB-2-1').DateDeleted).not_to be_nil
+  end
+end
+
+RSpec.describe 'Combine Enrollments related records when an earlier night arrives in a later import', type: :model do
+  include CombineEnrollmentsRelatedHelpers
+
+  before(:all) do
+    GrdaWarehouse::Utility.clear!
+    HmisCsvImporter::Utility.clear!
+    data_source = create(:unversioned_combined_enrollments_ds)
+    create(:unversioned_combined_enrollment_project, data_source_id: data_source.id, ProjectID: 'P-1')
+
+    # First file lacks E-1, so E-1 is stored after E-2 and E-3 despite the earliest EntryDate.
+    Dir.mktmpdir do |dir|
+      FileUtils.cp_r(File.join(CombineEnrollmentsRelatedHelpers::FIXTURE, 'source'), File.join(dir, 'source'))
+      Dir.glob(File.join(dir, 'source', '*.csv')).each do |file|
+        kept = File.readlines(file).reject { |line| line.match?(/\A(E-1,|X-E-1,|IB-1-|S-1,)/) }
+        File.write(file, kept.join)
+      end
+      import_fixture_from(dir, data_source)
+    end
+    import_fixture(data_source)
+  end
+
+  after(:all) do
+    GrdaWarehouse::Utility.clear!
+    HmisCsvImporter::Utility.clear!
+  end
+
+  it 'makes the earliest enrollment the surviving enrollment' do
+    expect(GrdaWarehouse::Hud::Enrollment.where(ProjectID: 'P-1', PersonalID: 'C-1').pluck(:EnrollmentID)).to eq(['E-1'])
+  end
+
+  it 'keeps the entry record and the final exit record on the earliest enrollment' do
+    expect(live_income_benefit_ids('E-1')).to contain_exactly('IB-1-1', 'IB-3-3')
+    expect(GrdaWarehouse::Hud::IncomeBenefit.where(PersonalID: 'C-1', EnrollmentID: ['E-2', 'E-3'])).to be_empty
   end
 end

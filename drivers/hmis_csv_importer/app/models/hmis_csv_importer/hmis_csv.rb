@@ -61,6 +61,13 @@ module HmisCsvImporter::HmisCsv
       self.class.data_lake_file_class(module_name: module_name, phase: 'Importer', name: name)
     end
 
+    # If the table has been partitioned, it needs a compound key
+    def conflict_target(source_class)
+      return [:id, :importer_log_id] if GrdaWarehouseBase.partitioned?(source_class.table_name)
+
+      [:id]
+    end
+
     def log(message, attachment = nil)
       Rails.logger.info message
       if attachment.present?

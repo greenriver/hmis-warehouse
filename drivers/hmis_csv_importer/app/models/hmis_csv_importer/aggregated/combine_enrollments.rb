@@ -38,14 +38,14 @@ module HmisCsvImporter::Aggregated
         # Process the clients in the project
         personal_ids = enrollment_scope(project_id: project_id).distinct.pluck(:PersonalID)
         personal_ids.each do |personal_id|
-          last_enrollment = nil # The enrollment from the previous iteration of the find_each (or nil for the first)
+          last_enrollment = nil # The enrollment from the previous iteration (or nil for the first)
           active_enrollment = nil # The first enrollment in the current set pf contiguous enrollments
           group_members = [] # Every enrollment in the current set of contiguous enrollments
           enrollment_scope(project_id: project_id).
             where(PersonalID: personal_id).
             preload(:exit).
-            order(EntryDate: :asc).
-            find_each do |enrollment|
+            order(EntryDate: :asc, id: :asc).
+            each do |enrollment|
               if enrollment.exit.blank?
                 # Pass through any open enrollments
                 enrollment_batch << new_enrollment_from_enrollment(enrollment) if enrollment_during_date_range?(enrollment.EntryDate)
@@ -169,13 +169,6 @@ module HmisCsvImporter::Aggregated
           columns: [:EnrollmentID, :source_hash],
         },
       )
-    end
-
-    # If the table has been partitioned, it needs a compound key
-    private def conflict_target(klass)
-      return [:id, :importer_log_id] if GrdaWarehouseBase.partitioned?(klass.table_name)
-
-      [:id]
     end
 
     # Only send back the aggregated enrollments that overlap with the range specified
