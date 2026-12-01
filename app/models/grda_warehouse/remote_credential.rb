@@ -13,12 +13,7 @@ module GrdaWarehouse
     attr_encrypted :password, key: ENV['ENCRYPTION_KEY'][0..31]
 
     scope :active, -> do
-      SandboxMode.filter(where(active: true))
-    end
-
-    # Credentials that may be used for an outbound call: every row, except in sandbox mode
-    scope :outbound_allowed, -> do
-      SandboxMode.filter(all)
+      where(active: true)
     end
 
     def self.for_active_slug(slug)

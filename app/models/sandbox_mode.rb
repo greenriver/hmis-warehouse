@@ -6,32 +6,19 @@
 
 # frozen_string_literal: true
 
-# Switch for running a production snapshot without contacting external partners.
+# Marks an install running from a production snapshot. Integrations are
+# disabled by SandboxMode::Scrubber and by network/IAM limits, not by checks here.
 # Only the exact value "true" turns it on; ENV is read on every call.
 module SandboxMode
-  class IntegrationDisabled < StandardError; end
-
   def self.enabled?
     ENV['SANDBOX_MODE'] == 'true'
-  end
-
-  # Use in `active` scopes: `SandboxMode.filter(where(active: true))`
-  def self.filter(relation)
-    enabled? ? relation.none : relation
-  end
-
-  # Use at an outbound call that has no config lookup to scope.
-  def self.guard!(integration_name)
-    raise IntegrationDisabled, "#{integration_name} is disabled in sandbox mode" if enabled?
-
-    nil
   end
 
   def self.config_warnings
     warnings = []
     mode = ENV['SANDBOX_MODE']
     if enabled?
-      warnings << 'SANDBOX_MODE is on: external integrations are disabled and required training is skipped'
+      warnings << 'SANDBOX_MODE is on: sandbox:scrub may run and the HMIS simulation schedule is off unless ENABLE_HMIS_SIMULATION=true'
     elsif mode.present?
       warnings << "SANDBOX_MODE is set to #{mode.inspect} and is ignored; only \"true\" enables sandbox mode"
     end

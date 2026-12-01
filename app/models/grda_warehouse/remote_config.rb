@@ -12,7 +12,7 @@ module GrdaWarehouse
 
     belongs_to :remote_credential
     scope :active, -> do
-      SandboxMode.filter(where(active: true))
+      where(active: true)
     end
   end
 end

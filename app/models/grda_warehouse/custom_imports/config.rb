@@ -22,7 +22,7 @@ module GrdaWarehouse::CustomImports
     end
 
     scope :active, -> do
-      SandboxMode.filter(where(active: true))
+      where(active: true)
     end
 
     def self.available_import_types

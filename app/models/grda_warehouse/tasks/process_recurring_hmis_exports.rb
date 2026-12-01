@@ -22,7 +22,7 @@ module GrdaWarehouse::Tasks
     end
 
     def recurring_exports_scope
-      GrdaWarehouse::RecurringHmisExport.active
+      GrdaWarehouse::RecurringHmisExport.all
     end
   end
 end

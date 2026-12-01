@@ -19,12 +19,12 @@ class HmisImportConfigsController < ApplicationController
 
   def edit
     @bucket_objects_list = []
-    @error = false
+    @error = @config.s3_bucket_name.blank?
+    return if @error
+
     begin
-      SandboxMode.guard!('HMIS import S3')
       @bucket_objects_list = @config.relevant_object_list(25)
-    rescue SandboxMode::IntegrationDisabled,
-           Aws::S3::Errors::InvalidAccessKeyId,
+    rescue Aws::S3::Errors::InvalidAccessKeyId,
            Aws::S3::Errors::AccessDenied,
            Aws::S3::Errors::SignatureDoesNotMatch,
            Aws::S3::Errors::NoSuchBucket,
@@ -36,8 +36,6 @@ class HmisImportConfigsController < ApplicationController
   end
 
   def download
-    SandboxMode.guard!('HMIS import S3')
-
     object = @config.s3.list_objects(prefix: @config.s3_path).detect { |o| o.key == params[:key] }
 
     if object.nil?

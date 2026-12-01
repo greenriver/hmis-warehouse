@@ -31,34 +31,6 @@ RSpec.describe SandboxMode do
     end
   end
 
-  describe '.filter' do
-    let!(:credential) { create(:grda_remote_s3) }
-
-    it 'returns the relation unchanged when disabled' do
-      expect(described_class.filter(GrdaWarehouse::RemoteCredential.all)).to contain_exactly(credential)
-    end
-
-    it 'returns an empty relation when enabled' do
-      with_sandbox_mode do
-        expect(described_class.filter(GrdaWarehouse::RemoteCredential.all).null_relation?).to eq(true)
-      end
-    end
-  end
-
-  describe '.guard!' do
-    it 'raises IntegrationDisabled naming the integration when enabled' do
-      with_sandbox_mode do
-        expect { described_class.guard!('CSG Engage') }.
-          to raise_error(SandboxMode::IntegrationDisabled, 'CSG Engage is disabled in sandbox mode')
-      end
-    end
-
-    it 'returns nil when disabled' do
-      ENV['SANDBOX_MODE'] = nil
-      expect(described_class.guard!('CSG Engage')).to be_nil
-    end
-  end
-
   describe '.config_warnings' do
     it 'is empty when neither variable is set' do
       ENV['SANDBOX_MODE'] = nil
@@ -69,7 +41,7 @@ RSpec.describe SandboxMode do
     it 'reports sandbox mode on' do
       ENV['SANDBOX_MODE'] = 'true'
       ENV['SANDBOX_EMAIL_ALLOWED_DOMAINS'] = nil
-      expect(described_class.config_warnings).to eq(['SANDBOX_MODE is on: external integrations are disabled and required training is skipped'])
+      expect(described_class.config_warnings).to eq(['SANDBOX_MODE is on: sandbox:scrub may run and the HMIS simulation schedule is off unless ENABLE_HMIS_SIMULATION=true'])
     end
 
     ['1', 'TRUE', 'yes'].each do |value|

@@ -16,6 +16,12 @@ class SandboxMode::Scrubber
   SECRET = 'sandbox-scrubbed'
   UNREACHABLE_HOST = 'sandbox.invalid'
   SKIPPED = 'skipped'
+  # Their callers select rows without checking active, so deactivating them is not enough.
+  DISCARDED_CREDENTIAL_TYPES = [
+    'MaReports::CsgEngage::Credential',
+    'BuiltForZeroReport::Credential',
+    'EccoviaData::Credential',
+  ].freeze
 
   def self.authorize!(env:, confirm:, sandbox_mode:)
     raise Refused, 'sandbox:scrub never runs in production' if env == 'production'
@@ -28,10 +34,11 @@ class SandboxMode::Scrubber
   # @return [Hash{String => Integer, String}] table name => rows changed, or 'skipped'
   def run!
     log_databases
+    health = health_database_configured?
     result = {}
     GrdaWarehouseBase.transaction { scrub_warehouse(result) }
     ApplicationRecord.transaction { scrub_app(result) }
-    if health_database_configured?
+    if health
       HealthBase.transaction { scrub_health(result) }
     else
       result['import_configs'] = SKIPPED
@@ -48,7 +55,7 @@ class SandboxMode::Scrubber
     scrub(
       result, 'remote_credentials', GrdaWarehouse::RemoteCredential,
       secrets: [:password],
-      active: false, endpoint: nil, bucket: 'disabled', path: nil, region: nil, additional_headers: {}, username: SECRET
+      active: false, endpoint: nil, bucket: nil, path: nil, region: nil, additional_headers: {}, username: SECRET
     )
     scrub(result, 'remote_configs', GrdaWarehouse::RemoteConfig, active: false)
     scrub(
@@ -62,11 +69,10 @@ class SandboxMode::Scrubber
       active: false, s3_bucket: nil
     )
     scrub(result, 'eto_api_configs', GrdaWarehouse::EtoApiConfig, secrets: [:password], active: false, email: nil)
-    scrub(result, 'eccovia_fetches', EccoviaData::Fetch, active: false)
     scrub(result, 'bo_configs', Bo::Config, secrets: [:pass], url: nil, server: nil, user: nil)
     scrub(result, 'hmis_supplemental_data_sets', HmisSupplemental::DataSet, sync_enabled: false)
     scrub(result, 'external_hmis_configurations', GrdaWarehouse::ExternalHmisConfiguration, base_url: nil)
-    scrub(result, 'talentlms_configs', Talentlms::Config, secrets: [:api_key], subdomain: UNREACHABLE_HOST)
+    scrub(result, 'talentlms_configs', Talentlms::Config, secrets: [:api_key], subdomain: nil)
     scrub(result, 'public_report_settings', PublicReports::Setting, secrets: [:s3_access_key_id, :s3_secret], s3_bucket: nil)
     scrub(result, 'talentlms_logins', Talentlms::Login, secrets: [:password])
     scrub(result, 'text_message_topics', TextMessage::Topic, active_topic: false, arn: nil)
@@ -78,6 +84,23 @@ class SandboxMode::Scrubber
     )
     scrub(result, 'data_sources', GrdaWarehouse::DataSource, import_paused: true)
     scrub(result, 'configs', GrdaWarehouse::Config, eto_api_available: false, send_sms_for_covid_reminders: false, rds_s3_integration_role_arn: nil)
+    discard_scheduled_work(result)
+  end
+
+  # Runs after the secret scrubs, so discarded rows also hold placeholder secrets.
+  def discard_scheduled_work(result)
+    courses = Talentlms::Course.arel_table
+    result['talentlms_courses'] = Talentlms::Course.
+      where(courses[:end_date].eq(nil).or(courses[:end_date].gteq(Date.current))).
+      update_all(end_date: Date.yesterday)
+    result['discarded_remote_credentials'] = soft_delete(GrdaWarehouse::RemoteCredential.where(type: DISCARDED_CREDENTIAL_TYPES))
+    result['discarded_recurring_hmis_exports'] = soft_delete(GrdaWarehouse::RecurringHmisExport.all)
+    result['discarded_lftp_s3_syncs'] = soft_delete(GrdaWarehouse::LftpS3Sync.all)
+    result['deleted_eccovia_fetches'] = EccoviaData::Fetch.unscoped.delete_all
+  end
+
+  def soft_delete(scope)
+    scope.where(deleted_at: nil).update_all(deleted_at: Time.current)
   end
 
   def scrub_app(result)
@@ -117,10 +140,14 @@ class SandboxMode::Scrubber
     end
   end
 
+  # A configured but unreachable health database would keep its production
+  # Medicaid SFTP/SOAP credentials if attached later, so it stops the scrub.
   def health_database_configured?
-    HealthDbBase.connection_db_config.database.present? && HealthBase.connection.table_exists?('import_configs')
+    return false if HealthDbBase.connection_db_config.database.blank?
+
+    HealthBase.connection.table_exists?('import_configs')
   rescue ActiveRecord::NoDatabaseError, ActiveRecord::ConnectionNotEstablished
-    false
+    raise Refused, 'sandbox:scrub could not reach the configured health database'
   end
 
   def log_databases

@@ -45,7 +45,7 @@ RSpec.describe SandboxMode::Scrubber do
       expect(credential).to have_attributes(
         active: false,
         endpoint: nil,
-        bucket: 'disabled',
+        bucket: nil,
         path: nil,
         region: nil,
         additional_headers: {},
@@ -70,14 +70,58 @@ RSpec.describe SandboxMode::Scrubber do
       expect(result['remote_credentials']).to eq(2)
     end
 
-    it 'is idempotent' do
+    it 'is idempotent, including for discarded credentials' do
+      csg = MaReports::CsgEngage::Credential.create!(username: '', active: true, endpoint: 'https://csg.example', slug: 'csg_engage_endpoint', password: 'live')
       described_class.new.run!
       first = credential.reload.attributes.except('updated_at', 'encrypted_password', 'encrypted_password_iv')
+      first_deleted_at = GrdaWarehouse::RemoteCredential.with_deleted.find(csg.id).deleted_at
 
-      described_class.new.run!
+      second = described_class.new.run!
 
       expect(credential.reload.attributes.except('updated_at', 'encrypted_password', 'encrypted_password_iv')).to eq(first)
       expect(credential.password).to eq('sandbox-scrubbed')
+      expect(GrdaWarehouse::RemoteCredential.with_deleted.find(csg.id).deleted_at).to eq(first_deleted_at)
+      expect(second['discarded_remote_credentials']).to eq(0)
+    end
+
+    it 'soft-deletes credentials whose callers ignore active, and leaves other credentials in place' do
+      csg = MaReports::CsgEngage::Credential.create!(username: '', active: true, endpoint: 'https://csg.example', slug: 'csg_engage_endpoint', password: 'live')
+      bfz = BuiltForZeroReport::Credential.create!(username: 'u', password: 'live', active: true)
+      eccovia = EccoviaData::Credential.create!(username: 'u', password: 'live', active: true)
+
+      result
+
+      expect(GrdaWarehouse::RemoteCredential.where(id: [csg.id, bfz.id, eccovia.id, credential.id]).pluck(:id)).to contain_exactly(credential.id)
+      expect(GrdaWarehouse::RemoteCredential.with_deleted.find(csg.id).password).to eq('sandbox-scrubbed')
+      expect(result['discarded_remote_credentials']).to eq(3)
+    end
+
+    it 'soft-deletes recurring exports and LFTP syncs, and deletes Eccovia fetches' do
+      export = create(:recurring_hmis_export)
+      sync = GrdaWarehouse::LftpS3Sync.create!(ftp_host: 'ftp.partner.example', ftp_user: 'someone', ftp_pass: 'live', ftp_path: '/in', data_source: create(:source_data_source))
+      fetch = EccoviaData::Fetch.create!(credentials: EccoviaData::Credential.create!(username: 'u', password: 'p', active: true), active: true)
+
+      result
+
+      expect(GrdaWarehouse::RecurringHmisExport.where(id: export.id)).to be_empty
+      expect(GrdaWarehouse::RecurringHmisExport.with_deleted.find(export.id).deleted_at).not_to be_nil
+      expect(GrdaWarehouse::LftpS3Sync.where(id: sync.id)).to be_empty
+      expect(EccoviaData::Fetch.unscoped.where(id: fetch.id)).to be_empty
+      expect(result).to include('discarded_recurring_hmis_exports' => 1, 'discarded_lftp_s3_syncs' => 1, 'deleted_eccovia_fetches' => 1)
+    end
+
+    it 'ends TalentLMS courses that are still running and leaves past end dates unchanged' do
+      lms = Talentlms::Config.new(subdomain: 'partner', api_key: 'live').tap { |config| config.save!(validate: false) }
+      open_ended = Talentlms::Course.new(config: lms, courseid: 1, name: 'a', default: true).tap { |c| c.save!(validate: false) }
+      future_end = Talentlms::Course.new(config: lms, courseid: 2, name: 'b', end_date: 1.year.from_now.to_date).tap { |c| c.save!(validate: false) }
+      ended = Talentlms::Course.new(config: lms, courseid: 3, name: 'c', end_date: Date.new(2020, 1, 1)).tap { |c| c.save!(validate: false) }
+
+      result
+
+      expect(Talentlms::Course.active_on_date(Date.current)).to be_empty
+      expect([open_ended, future_end].map { |c| c.reload.end_date }).to all(eq(Date.yesterday))
+      expect(ended.reload.end_date).to eq(Date.new(2020, 1, 1))
+      expect(result['talentlms_courses']).to eq(2)
     end
 
     it 'deletes every delayed job' do
@@ -106,8 +150,8 @@ RSpec.describe SandboxMode::Scrubber do
 
       result
 
-      expect(export.reload).to have_attributes(s3_bucket: nil, s3_access_key_id: 'sandbox-scrubbed', s3_secret_access_key: 'sandbox-scrubbed', zip_password: 'sandbox-scrubbed')
-      expect(sync.reload).to have_attributes(ftp_host: 'sandbox.invalid', ftp_user: 'sandbox-scrubbed', ftp_pass: 'sandbox-scrubbed')
+      expect(GrdaWarehouse::RecurringHmisExport.with_deleted.find(export.id)).to have_attributes(s3_bucket: nil, s3_access_key_id: 'sandbox-scrubbed', s3_secret_access_key: 'sandbox-scrubbed', zip_password: 'sandbox-scrubbed')
+      expect(GrdaWarehouse::LftpS3Sync.with_deleted.find(sync.id)).to have_attributes(ftp_host: 'sandbox.invalid', ftp_user: 'sandbox-scrubbed', ftp_pass: 'sandbox-scrubbed')
     end
 
     it 'blanks the remaining warehouse integration tables' do
@@ -121,7 +165,7 @@ RSpec.describe SandboxMode::Scrubber do
 
       expect(eto.reload).to have_attributes(active: false, email: nil, password: 'sandbox-scrubbed')
       expect(bo.reload).to have_attributes(url: nil, server: nil, user: nil, pass: 'sandbox-scrubbed')
-      expect(lms.reload).to have_attributes(subdomain: 'sandbox.invalid', api_key: 'sandbox-scrubbed')
+      expect(lms.reload).to have_attributes(subdomain: nil, api_key: 'sandbox-scrubbed')
       expect(topic.reload).to have_attributes(active_topic: false, arn: nil)
       expect(hmis.reload.base_url).to be_nil
     end
@@ -138,18 +182,16 @@ RSpec.describe SandboxMode::Scrubber do
       expect(result).to include('public_report_settings' => 1, 'talentlms_logins' => 1)
     end
 
-    it 'turns off remote configs, custom imports, supplemental syncs, and Eccovia fetches' do
+    it 'turns off remote configs, custom imports, and supplemental syncs' do
       remote_config = GrdaWarehouse::RemoteConfig.create!(type: 'GrdaWarehouse::RemoteConfig', active: true, remote_credential: credential)
       custom = GrdaWarehouse::CustomImports::Config.create!(user: create(:user), active: true, s3_bucket: 'b', s3_access_key_id: 'live', s3_secret_access_key: 'live', data_source: create(:source_data_source))
       supplemental = create(:hmis_supplemental_data_set, sync_enabled: true, data_source: create(:source_data_source), remote_credential: credential)
-      fetch = EccoviaData::Fetch.create!(credentials: EccoviaData::Credential.create!(username: 'u', password: 'p', active: true), active: true)
 
       result
 
       expect(remote_config.reload.active).to be(false)
       expect(custom.reload).to have_attributes(active: false, s3_bucket: nil, s3_access_key_id: 'sandbox-scrubbed', s3_secret_access_key: 'sandbox-scrubbed')
       expect(supplemental.reload.sync_enabled).to be(false)
-      expect(fetch.reload.active).to be(false)
     end
 
     it 'turns off integration flags in configs, keeps the CAS URL, and drops the cached config' do
@@ -232,21 +274,21 @@ RSpec.describe SandboxMode::Scrubber do
       end
     end
 
-    context 'when the health database does not exist' do
+    context 'when the configured health database does not exist' do
       before { allow(HealthBase).to receive(:connection).and_raise(ActiveRecord::NoDatabaseError) }
 
-      it 'reports the health tables as skipped and still scrubs the warehouse' do
-        expect(result).to include('import_configs' => 'skipped', 'soap_configs' => 'skipped')
-        expect(credential.reload.active).to be(false)
+      it 'refuses before scrubbing the warehouse' do
+        expect { result }.to raise_error(described_class::Refused, /health database/)
+        expect(credential.reload.active).to be(true)
       end
     end
 
-    context 'when the health connection is not established' do
+    context 'when the configured health database cannot be reached' do
       before { allow(HealthBase).to receive(:connection).and_raise(ActiveRecord::ConnectionNotEstablished) }
 
-      it 'reports the health tables as skipped and still scrubs the warehouse' do
-        expect(result).to include('import_configs' => 'skipped', 'soap_configs' => 'skipped')
-        expect(credential.reload.active).to be(false)
+      it 'refuses before scrubbing the warehouse' do
+        expect { result }.to raise_error(described_class::Refused, /health database/)
+        expect(credential.reload.active).to be(true)
       end
     end
 
