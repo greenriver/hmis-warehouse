@@ -141,6 +141,11 @@ RSpec.configure do |config|
         FileUtils.rm(filename)
       end
       GrdaWarehouse::WarehouseReports::ReportDefinition.maintain_report_definitions
+      # maintain_report_definitions reaches Config.get outside a test transaction, which
+      # commits a default Config row for the whole run. Remove it so every example starts
+      # with an empty Config table and the config factories don't inherit its values.
+      GrdaWarehouse::Config.delete_all
+      GrdaWarehouse::Config.invalidate_cache
     end
 
     # Load HMIS form definitions and system form instances if we're testing the HMIS system tests.
@@ -159,6 +164,10 @@ RSpec.configure do |config|
     # Ensure we have all the cohort columns
     GrdaWarehouse::Cohorts::CohortColumn.maintain!
   end
+
+  # Config.get caches the settings row in a class variable for 30 seconds. A row
+  # changed inside a rolled-back example would otherwise leak into the next one.
+  config.before(:each) { GrdaWarehouse::Config.invalidate_cache }
 end
 
 # Drivers
