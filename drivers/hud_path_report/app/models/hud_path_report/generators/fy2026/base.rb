@@ -173,8 +173,7 @@ module HudPathReport::Generators::Fy2026
 
     private def add_clients
       client_scope.find_in_batches(batch_size: 100) do |batch|
-        # Per-client reads are kept for one batch only, so nothing is held for the whole run
-        @path_enrollments_by_client_id = {}
+        # Enrollment activity is kept for one batch only, so nothing is held for the whole run
         @activity_by_enrollment_id = {}
         pending_associations = {}
         batch.each do |client|
@@ -296,15 +295,9 @@ module HudPathReport::Generators::Fy2026
     # Per HUD: Per discussions with SAMSHA and as discussed in the last vendor call, we're asking vendors to filter down to only the active enrollments first and then to keep only the most recent enrollment. This is intended to include clients in situations where, for instance, they were active for the first six months before being exited and then returned the day before the report end date and have no services yet.
     # So we will choose the most-recently started "active" enrollment
     private def last_active_enrollment(client)
-      path_enrollments_for(client).detect do |en|
+      enrollments(client).preload(:exit).to_a.detect do |en|
         enrollment_activity(en).active?
       end
-    end
-
-    # The client's PATH enrollments, read once per client so every value on the client's row comes
-    # from the same read, even if an import changes the enrollments during the run
-    private def path_enrollments_for(client)
-      @path_enrollments_by_client_id[client.id] ||= enrollments(client).preload(:exit).to_a
     end
 
     # Part of the definition of New & Active is:

@@ -8,7 +8,7 @@
 
 module HudPathReport::Generators::Fy2026
   # Answers the PATH report's per-enrollment questions: is the stay active, and what are its
-  # contacts, services, referrals and CMH flags. The enrollment's Current Living Situations and
+  # contacts, services, referrals and CMH flags? The enrollment's Current Living Situations and
   # PATH services and referrals in the report range are read once per table (CLS, Services), so
   # every value derived from a table comes from the same read of it. The two reads are separate
   # queries, not one snapshot.

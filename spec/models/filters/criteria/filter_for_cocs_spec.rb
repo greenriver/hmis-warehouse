@@ -46,6 +46,30 @@ RSpec.describe Filters::Criteria::FilterForCocs do
       expect(criteria.apply(scope).pluck(:id)).to contain_exactly(selected_enrollment.id)
     end
 
+    it 'applies the Enrollment CoC rule to enrollments in a project in the selected CoCs' do
+      other_coc_enrollment = create_enrollment_for_client(
+        create(:hud_client),
+        enrollment_attributes: { EnrollmentCoC: 'CA-500' },
+      )
+      blank_coc_enrollment = create_enrollment_for_client(
+        create(:hud_client),
+        enrollment_attributes: { EnrollmentCoC: nil },
+      )
+      invalid_coc_enrollment = create_enrollment_for_client(
+        create(:hud_client),
+        enrollment_attributes: { EnrollmentCoC: 'invalid-coc' },
+      )
+
+      filtered_ids = criteria.apply(scope).pluck(:id)
+
+      expect(filtered_ids).to contain_exactly(
+        selected_enrollment.id,
+        blank_coc_enrollment.id,
+        invalid_coc_enrollment.id,
+      )
+      expect(filtered_ids).not_to include(other_coc_enrollment.id)
+    end
+
     it 'keeps the CoC restriction when a project filter is applied afterward' do
       project_filter = ::Filters::FilterBase.new(user_id: user.id, coc_codes: ['MA-500'], project_ids: [other_project.id])
       projects_criteria = Filters::Criteria::FilterForProjects.new(input: project_filter, config: config)
