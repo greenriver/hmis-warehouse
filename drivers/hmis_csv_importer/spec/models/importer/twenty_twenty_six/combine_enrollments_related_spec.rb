@@ -249,7 +249,7 @@ module CombineEnrollmentsToggleHelpers
             exit_id, new_exit_date = exit_changes.find { |id, _| line.start_with?("#{id},") }
             next line unless exit_id
 
-            line.sub('2025-01-05', new_exit_date).sub(',2024-12-01 00:00:00,user', ',2025-01-20 00:00:00,user')
+            line.sub(/\A(#{exit_id},[^,]*,[^,]*,)\d{4}-\d{2}-\d{2}/, "\\1#{new_exit_date}").sub(',2024-12-01 00:00:00,user', ',2025-01-20 00:00:00,user')
           end
         end
         File.write(file, lines.join)
@@ -339,12 +339,43 @@ RSpec.describe 'Combine Enrollments when an enrollment is deleted while aggregat
     expect(@aggregate_ids_while_off.map(&:first).uniq).to eq(['P-1'])
   end
 
-  it 'does not bring back the deleted enrollment after re-enabling' do
+  it 'keeps E-51 closed on its own exit after re-enabling' do
     exit_dates = GrdaWarehouse::Hud::Exit.where(EnrollmentID: 'E-51').pluck(:ExitID, :ExitDate)
 
     aggregate_failures do
       expect(GrdaWarehouse::Hud::Enrollment.where(EnrollmentID: 'E-52')).to be_empty
       expect(exit_dates).to eq([['X-E-51', Date.new(2025, 1, 4)]])
     end
+  end
+end
+
+RSpec.describe 'Combine Enrollments when an exit is edited while aggregation is off', type: :model do
+  include CombineEnrollmentsRelatedHelpers
+  include CombineEnrollmentsToggleHelpers
+
+  before(:all) do
+    GrdaWarehouse::Utility.clear!
+    HmisCsvImporter::Utility.clear!
+    data_source = create(:unversioned_combined_enrollments_ds)
+    project = create(:unversioned_combined_enrollment_project, data_source_id: data_source.id, ProjectID: 'P-1')
+    import_fixture(data_source)
+    @aggregate_exit_before = HmisCsvImporter::Aggregated::Exit.where(ExitID: 'X-E-51').pluck(:ExitDate)
+
+    project.update!(combine_enrollments: false)
+    import_filtered_fixture(data_source, drop: /\Ano-row-matches/, exit_changes: { 'X-E-51' => '2025-01-03' })
+    @aggregate_exit_while_off = HmisCsvImporter::Aggregated::Exit.where(ExitID: 'X-E-51').pluck(:ExitDate)
+  end
+
+  after(:all) do
+    GrdaWarehouse::Utility.clear!
+    HmisCsvImporter::Utility.clear!
+  end
+
+  it 'holds the original exit date in the aggregate table before the edit' do
+    expect(@aggregate_exit_before).to eq([Date.new(2025, 1, 4)])
+  end
+
+  it 'updates the aggregate row with the edited exit date while off' do
+    expect(@aggregate_exit_while_off).to eq([Date.new(2025, 1, 3)])
   end
 end
