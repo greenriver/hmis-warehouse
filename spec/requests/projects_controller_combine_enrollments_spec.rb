@@ -117,6 +117,15 @@ RSpec.describe 'ProjectsController combine_enrollments', type: :request do
       expect(project.extrapolate_contacts).to eq(true)
     end
 
+    it 'keeps the flag on when a user who can edit projects but not manage config submits it off' do
+      project.update!(combine_enrollments: true)
+
+      patch_project(combine_enrollments: '0', extrapolate_contacts: '1')
+
+      expect(project.reload.combine_enrollments).to eq(true)
+      expect(project.extrapolate_contacts).to eq(true)
+    end
+
     it 'shows the checkbox only to users allowed to set it' do
       get edit_project_path(project)
 
