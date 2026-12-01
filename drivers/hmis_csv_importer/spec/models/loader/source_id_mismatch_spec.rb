@@ -79,6 +79,21 @@ RSpec.describe HmisCsvImporter::Loader::Loader, type: :model do
     end
   end
 
+  # Loader#initialize reads Export.csv to detect the CSV version, so the file can
+  # only be missing at load time if it disappears after the loader is built.
+  describe 'Export.csv removed after the loader is built' do
+    it 'records the failure on the import log and loads nothing' do
+      loader = build_loader
+      FileUtils.rm(File.join(csv_dir, 'Export.csv'))
+
+      loader.import!(import_log)
+
+      expect(loader.loader_log.reload.status).to eq('failed')
+      expect(import_log.reload.import_errors).to eq([{ 'message' => 'Import stopped: Export.csv was missing or invalid. No data was loaded.' }])
+      expect(staged_clients.count).to eq(0)
+    end
+  end
+
   describe 'Export.csv SourceID that matches the data source' do
     it 'loads the files and records no import errors' do
       write_export_source_id('ma-500')

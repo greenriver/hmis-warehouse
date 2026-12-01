@@ -102,6 +102,16 @@ RSpec.describe ImportsController, type: :request do
       expect(Nokogiri::HTML(response.body).at_css('tbody tr td:nth-child(3)').text.squish).to match(/10 minutes/)
     end
 
+    it 'reports an import paused for review' do
+      import_log = create_import_log(status: :loaded, created_at: 10.minutes.ago)
+      importer_log = HmisCsvImporter::Importer::ImporterLog.create!(data_source: data_source, status: :paused, summary: {})
+      import_log.update!(importer_log: importer_log)
+
+      get imports_path
+
+      expect(Nokogiri::HTML(response.body).at_css('tbody tr td:nth-child(3)').text.squish).to eq('Paused for review')
+    end
+
     it 'lists an import log whose type column names an unknown class' do
       import_log = create_import_log(status: :loaded)
       import_log.update_column(:type, 'Missing::ImportLog')
