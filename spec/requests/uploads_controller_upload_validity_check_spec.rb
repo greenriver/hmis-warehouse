@@ -398,5 +398,47 @@ RSpec.describe UploadsController, type: :request do
 
       expect(Nokogiri::HTML(response.body).at_css('tbody tr .badge.text-bg-warning').text).to eq('SourceID overridden')
     end
+
+    it 'links a failed loader to its import log' do
+      upload = create(:grda_warehouse_upload, data_source: data_source, percent_complete: 100, completed_at: Time.current)
+      loader_log = HmisCsvImporter::Loader::LoaderLog.create!(data_source_id: data_source.id, status: :failed, summary: {})
+      import_log = HmisCsvImporter::ImportLog.create!(data_source: data_source, upload: upload, loader_log: loader_log, completed_at: Time.current)
+
+      get data_source_uploads_path(data_source)
+
+      row = Nokogiri::HTML(response.body).at_css('tbody tr')
+      expect(row.at_css('a', text: 'failed')['href']).to eq(import_path(id: import_log.id))
+    end
+
+    describe 'query count' do
+      # A finished upload keeps its delayed_job_id after the job row is deleted,
+      # so each row points at a job that no longer exists.
+      def create_finished_upload(job_id:)
+        upload = create(:grda_warehouse_upload, data_source: data_source, percent_complete: 100, completed_at: Time.current, delayed_job_id: job_id)
+        loader_log = HmisCsvImporter::Loader::LoaderLog.create!(data_source_id: data_source.id, status: :loaded, summary: {})
+        importer_log = HmisCsvImporter::Importer::ImporterLog.create!(data_source: data_source, status: :completed, summary: {})
+        HmisCsvImporter::ImportLog.create!(data_source: data_source, upload: upload, loader_log: loader_log, importer_log: importer_log, completed_at: Time.current)
+      end
+
+      def index_query_count
+        count = 0
+        counter = ->(*, payload) { count += 1 unless payload[:name].in?(['SCHEMA', 'TRANSACTION']) || payload[:cached] }
+        ActiveSupport::Notifications.subscribed(counter, 'sql.active_record') { get data_source_uploads_path(data_source) }
+        count
+      end
+
+      it 'runs the same number of queries for three uploads as for one' do
+        create_finished_upload(job_id: 999_001)
+        get data_source_uploads_path(data_source) # warm per-request caches outside the count
+        one_row = index_query_count
+
+        create_finished_upload(job_id: 999_002)
+        create_finished_upload(job_id: 999_003)
+        three_rows = index_query_count
+
+        expect(Nokogiri::HTML(response.body).css('tbody tr').size).to eq(3)
+        expect(three_rows).to eq(one_row)
+      end
+    end
   end
 end

@@ -9,7 +9,7 @@
 require 'rails_helper'
 
 RSpec.describe GrdaWarehouse::Upload, type: :model do
-  # This decides whether HmisCsvImporter::Loader::Loader#export_file_valid? skips
+  # This decides whether HmisCsvImporter::Loader::Loader#export_file_error skips
   # its own SourceID comparison, so each arm is covered directly.
   describe '#source_id_overridden?' do
     let(:upload) { create(:grda_warehouse_upload) }
