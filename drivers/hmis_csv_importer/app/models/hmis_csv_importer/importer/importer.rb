@@ -586,6 +586,7 @@ module HmisCsvImporter::Importer
             date_range: date_range,
             version: @current_version,
           )
+          aggregator.prepare!
           aggregator.remove_deleted_overlapping_data!
           aggregator.copy_incoming_data!
           aggregator.aggregate!

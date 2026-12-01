@@ -18,6 +18,10 @@ module HmisCsvImporter::Aggregated
       @current_version = version
     end
 
+    # Hook run before any aggregator step; override to set up aggregate tables.
+    def prepare!
+    end
+
     def aggregate!
       raise 'aggregate! must be implemented'
     end

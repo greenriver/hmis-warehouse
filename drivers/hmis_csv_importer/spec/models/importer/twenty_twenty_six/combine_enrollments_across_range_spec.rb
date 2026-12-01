@@ -74,3 +74,51 @@ RSpec.describe 'Combine Enrollments across the export range start', type: :model
     end
   end
 end
+
+RSpec.describe 'Combine Enrollments enabled after the earlier nights were imported', type: :model do
+  fixture_root = 'drivers/hmis_csv_importer/spec/fixtures/files/twenty_twenty_six'
+
+  before(:all) do
+    GrdaWarehouse::Utility.clear!
+    HmisCsvImporter::Utility.clear!
+    @data_source = create(:unversioned_combined_enrollments_ds)
+    @project = create(:unversioned_combined_enrollment_project, data_source_id: @data_source.id, combine_enrollments: false)
+    import_hmis_csv_fixture(
+      "#{fixture_root}/combine_enrollments_across_range_initial",
+      data_source: @data_source,
+      version: 'AutoMigrate',
+      run_jobs: false,
+      stop_version: '2026',
+    )
+    @project.update!(combine_enrollments: true)
+    import_hmis_csv_fixture(
+      "#{fixture_root}/combine_enrollments_across_range_update",
+      data_source: @data_source,
+      version: 'AutoMigrate',
+      run_jobs: false,
+      stop_version: '2026',
+    )
+  end
+
+  after(:all) do
+    GrdaWarehouse::Utility.clear!
+    HmisCsvImporter::Utility.clear!
+  end
+
+  # The L stay is L-1 (initial file) then L-2 (update file); only seeding at import time
+  # puts L-1 in the aggregate tables when the update file is processed.
+  it 'merges the stay that spans both files into the first enrollment' do
+    stay = GrdaWarehouse::Hud::Enrollment.where(data_source_id: @data_source.id, PersonalID: 'C-3')
+
+    expect(stay.pluck(:EnrollmentID)).to eq(['L-1'])
+    expect(stay.first.EntryDate).to eq(Date.new(2022, 12, 30))
+    expect(stay.first.exit.ExitDate).to eq(Date.new(2023, 1, 5))
+  end
+
+  it 'leaves no live enrollment for the members that arrived in the update file' do
+    live_ids = GrdaWarehouse::Hud::Enrollment.where(data_source_id: @data_source.id).pluck(:EnrollmentID)
+
+    expect(live_ids).to include('L-1', 'N-1', 'N-4')
+    expect(live_ids).not_to include('L-2', 'N-3')
+  end
+end

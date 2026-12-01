@@ -21,8 +21,10 @@ module HmisCsvImporter::GrdaWarehouse::Hud
       def seed_aggregated_enrollments!
         return if aggregated_enrollments_seeded?
 
-        copy_data_to_aggregates(enrollments, HmisCsvImporter::Aggregated::Enrollment)
-        copy_data_to_aggregates(exits, HmisCsvImporter::Aggregated::Exit)
+        HmisCsvImporter::Aggregated::Enrollment.transaction do
+          copy_data_to_aggregates(enrollments, HmisCsvImporter::Aggregated::Enrollment)
+          copy_data_to_aggregates(exits, HmisCsvImporter::Aggregated::Exit)
+        end
       end
 
       def convert_to_aggregated!

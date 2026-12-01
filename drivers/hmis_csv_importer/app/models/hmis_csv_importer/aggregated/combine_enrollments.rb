@@ -10,6 +10,14 @@ module HmisCsvImporter::Aggregated
   class CombineEnrollments < Base
     INSERT_BATCH_SIZE = 2_000
 
+    # Seeds the aggregate tables for any combined project that hasn't been seeded yet, so
+    # enrolling a project after earlier nights were imported still merges across imports.
+    def prepare!
+      project_source.enrollments_combined.
+        where(data_source_id: importer_log.data_source_id, ProjectID: combined_project_ids).
+        find_each(&:seed_aggregated_enrollments!)
+    end
+
     def aggregate!
       project_ids = combined_project_ids
       return unless project_ids.any?
@@ -17,25 +25,10 @@ module HmisCsvImporter::Aggregated
       mark_incoming_data_as_do_not_import
 
       # Combine enrollments from the import data source
-      # TLDR:
-      # This has to be setup in two places before it works.
-      # 1. Make sure you have the projects you want to aggregate in the data source.  You can upload a file without any enrollment or client data to get them in quickly if you don't have them already.
-      # 2. Enable the import "Cleanup Routine" called "Replace multiple contiguous enrollments..."
-      # 3. From the console, call `GrdaWarehouse::Hud::Project.find(id).convert_to_aggregated!` for each project that needs aggregation
       #
       # NOTE: this operates on a single client at a single project, so there should be no overlapping enrollments
       # This will loop through all enrollments for a client and send back to the import tables any that overlap the import range
       # in an aggregated form.
-      #
-      # NOTE: Enabling this in the UI is not sufficient for this to begin working.  You also need to indicate which projects should be allowed to aggregate enrollments.
-      # You can enable aggregated enrollments for a project by calling `convert_to_aggregated!` on the project.
-      # Generally you'll want to do this for Night-by-Night ES projects.  To convert all
-      # Night-by-Night ES projects, you can use the following code:
-      #
-      # GrdaWarehouse::Hud::Project.es_nbn.find_each do |p|
-      #   puts "Converting project #{p.id} to aggregated"
-      #   p.convert_to_aggregated!
-      # end
       #
       # NOTE: associated assessments (HealthAndDV, IncomeBenefit, etc.) will be imported for all enrollments
       # but won't be accessible via the UI.  The Exit assessment associated data will be from the initial exit
@@ -255,7 +248,7 @@ module HmisCsvImporter::Aggregated
     end
 
     def self.description
-      'Replace multiple contiguous enrollments (the next entry falls immediately after the previous exit) with a single enrollment. NOTE: before enrollments will be aggregated, the projects must be setup to aggregate enrollments. At the moment, this must be done by your support team.'
+      'Replace multiple contiguous enrollments (the next entry falls immediately after the previous exit) with a single enrollment. NOTE: enrollments are only combined for projects that have been enabled from the project edit page.'
     end
 
     def self.enable
