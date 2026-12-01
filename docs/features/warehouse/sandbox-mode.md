@@ -1,9 +1,7 @@
 ---
 sources:
-  - app/models/sandbox_mode.rb
   - app/models/sandbox_mode/scrubber.rb
   - app/mail_interceptors/sandbox_email_interceptor.rb
-  - config/initializers/sandbox_mode.rb
   - config/initializers/sandbox_email_interceptor.rb
   - lib/tasks/sandbox.rake
   - config/schedule.rb
@@ -11,17 +9,17 @@ sources:
 
 # Sandbox Mode
 
-Sandbox mode lets an environment built from a production snapshot run without contacting external partners. The application has no runtime integration checks. Partner traffic is stopped in two places: the scrub removes credentials and the rows that drive scheduled work, and the deployment's egress firewall and sandbox-only IAM role block whatever the database does not control. It has three parts: the `SANDBOX_MODE` switch (`SandboxMode`), the `sandbox:scrub` rake task (`SandboxMode::Scrubber`), and an email domain allow-list (`SandboxEmailInterceptor`). This doc does not cover the training-site email banner that `SandboxEmailInterceptor` also adds when `Rails.configuration.sandbox_email_mode` is on.
+Sandbox mode lets an environment built from a production snapshot run without contacting external partners. The application has no runtime integration checks. Partner traffic is stopped in two places: the scrub removes credentials and the rows that drive scheduled work, and the deployment's egress firewall and sandbox-only IAM role block whatever the database does not control. It has three parts: the `SANDBOX_MODE` switch, the `sandbox:scrub` rake task (`SandboxMode::Scrubber`), and an email domain allow-list (`SandboxEmailInterceptor`). This doc does not cover the training-site email banner that `SandboxEmailInterceptor` also adds when `Rails.configuration.sandbox_email_mode` is on.
 
 ## The three switches
 
 | Switch | What it does |
 |---|---|
-| `SANDBOX_MODE=true` | `SandboxMode.enabled?` is true only for the exact value `true`. Any other value, such as `1` or `TRUE`, is ignored and logged. |
+| `SANDBOX_MODE=true` | On only for the exact value `true`. Any other value, such as `1` or `TRUE`, is treated as off. |
 | `SANDBOX_EMAIL_ALLOWED_DOMAINS` | Turns on the email domain filter when the variable is set at all. The value is a comma-separated list of domains. Set but empty means no domain is allowed, so all mail is dropped. |
 | `rails sandbox:scrub` | Blanks credentials in the database and empties `delayed_jobs`. |
 
-The switches are independent. `SANDBOX_MODE` does not turn on the email filter, and the email filter does not depend on `RAILS_ENV`. `SANDBOX_MODE` is read in three places: the scrub's precondition, the HMIS simulation schedule entry, and the boot log. On boot, `config/initializers/sandbox_mode.rb` logs a warning for each state: sandbox mode on, `SANDBOX_MODE` set to an ignored value, and the number of allowed email domains (never the domains).
+The switches are independent. `SANDBOX_MODE` does not turn on the email filter, and the email filter does not depend on `RAILS_ENV`. `SANDBOX_MODE` is read in two places: the scrub's precondition in `lib/tasks/sandbox.rake` and the HMIS simulation schedule entry.
 
 ## What goes dark, and what stops it
 

@@ -20,10 +20,11 @@ RSpec.describe 'sandbox:scrub', type: :task do
   end
 
   around do |example|
-    original = ENV.fetch('SANDBOX_SCRUB_CONFIRM', nil)
+    original = ENV.to_h.slice('SANDBOX_SCRUB_CONFIRM', 'SANDBOX_MODE')
     example.run
   ensure
-    ENV['SANDBOX_SCRUB_CONFIRM'] = original
+    ENV['SANDBOX_SCRUB_CONFIRM'] = original['SANDBOX_SCRUB_CONFIRM']
+    ENV['SANDBOX_MODE'] = original['SANDBOX_MODE']
   end
 
   before { Rake::Task[task_name].reenable }
@@ -43,6 +44,14 @@ RSpec.describe 'sandbox:scrub', type: :task do
 
   it 'aborts when sandbox mode is off even if confirmed' do
     ENV['SANDBOX_SCRUB_CONFIRM'] = Rails.env
+
+    expect { run_task }.to raise_error(SystemExit).and output(/SANDBOX_MODE/).to_stderr
+    expect(credential.reload.active).to be(true)
+  end
+
+  it 'aborts when SANDBOX_MODE is set to a value other than true' do
+    ENV['SANDBOX_SCRUB_CONFIRM'] = Rails.env
+    ENV['SANDBOX_MODE'] = 'TRUE'
 
     expect { run_task }.to raise_error(SystemExit).and output(/SANDBOX_MODE/).to_stderr
     expect(credential.reload.active).to be(true)
