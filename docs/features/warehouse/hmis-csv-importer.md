@@ -6,10 +6,13 @@ sources:
   - drivers/hmis_csv_importer/app/models/hmis_csv_importer/importer/pending_set.rb
   - drivers/hmis_csv_importer/app/models/hmis_csv_importer/hmis_csv_cleanup/base.rb
   - drivers/hmis_csv_importer/app/models/hmis_csv_importer/hmis_csv_cleanup/keep_current_living_situations_outside_export_range.rb
+  - drivers/hmis_csv_importer/app/models/hmis_csv_importer/aggregated/base.rb
   - drivers/hmis_csv_importer/app/models/hmis_csv_importer/aggregated/combine_enrollments.rb
   - drivers/hmis_csv_importer/app/models/hmis_csv_importer/extensions/grda_warehouse/hud/project_extension.rb
   - app/controllers/projects_controller.rb
   - app/views/projects/edit.haml
+  - app/models/grda_warehouse/hud/project.rb
+  - app/javascript/controllers/confirm_change_controller.js
   - drivers/hmis_csv_importer/app/models/hmis_csv_importer/utility.rb
   - app/models/grda_warehouse/data_source.rb
   - docs/adr/0007-hmis-hud-import-cleanups-via-importer-extensions.md
