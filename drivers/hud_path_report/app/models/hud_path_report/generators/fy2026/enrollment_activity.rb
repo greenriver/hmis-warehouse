@@ -92,12 +92,15 @@ module HudPathReport::Generators::Fy2026
     end
 
     def cmh_service_provided?
-      path_services.any? { |service| service.type_provided == 4 }
+      cmh_service = HudHelper.util.path_services('Community mental health', true, raise_on_missing: true)
+      path_services.any? { |service| service.type_provided == cmh_service }
     end
 
     def cmh_referral_provided_and_attained?
+      cmh_referral = HudHelper.util.path_referral('Community mental health', true, raise_on_missing: true)
+      attained = HudHelper.util.path_referral_outcome('Attained', true, raise_on_missing: true)
       path_referrals.any? do |referral|
-        referral.type_provided == 1 && referral.referral_outcome == 1
+        referral.type_provided == cmh_referral && referral.referral_outcome == attained
       end
     end
 
@@ -116,7 +119,8 @@ module HudPathReport::Generators::Fy2026
     end
 
     private def path_status_date_in_stay
-      return unless @enrollment.ClientEnrolledInPATH == 1
+      enrolled_yes = HudHelper.util.no_yes('Yes', true, raise_on_missing: true)
+      return unless @enrollment.ClientEnrolledInPATH == enrolled_yes
 
       date = @enrollment.DateOfPATHStatus
       date if stay_window.cover?(date)

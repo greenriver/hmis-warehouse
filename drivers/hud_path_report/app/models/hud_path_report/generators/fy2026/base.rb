@@ -331,7 +331,8 @@ module HudPathReport::Generators::Fy2026
     end
 
     private def enrolled_in_path(enrollment)
-      return false unless enrollment.ClientEnrolledInPATH == 1
+      enrolled_yes = HudHelper.util.no_yes('Yes', true, raise_on_missing: true)
+      return false unless enrollment.ClientEnrolledInPATH == enrolled_yes
       return false unless enrollment.DateOfPATHStatus.present?
       return false unless enrollment.DateOfPATHStatus <= @report.end_date
       return false unless enrollment.DateOfPATHStatus >= enrollment.EntryDate
@@ -340,7 +341,8 @@ module HudPathReport::Generators::Fy2026
     end
 
     private def newly_enrolled_in_path(enrollment)
-      return false unless enrollment.ClientEnrolledInPATH == 1
+      enrolled_yes = HudHelper.util.no_yes('Yes', true, raise_on_missing: true)
+      return false unless enrollment.ClientEnrolledInPATH == enrolled_yes
       return false unless enrollment.DateOfPATHStatus.present?
       return false unless enrollment.DateOfPATHStatus <= @report.end_date
       return false unless enrollment.DateOfPATHStatus >= @report.start_date
