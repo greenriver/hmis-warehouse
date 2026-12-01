@@ -67,14 +67,13 @@ module GrdaWarehouse::Tasks::ServiceHistory
       end
     end
 
-    # Keys of the client's source enrollments that Enrollment#rebuild_service_history! will rebuild:
-    # it refuses enrollments without a project or data source, or entered before EARLIEST_ALLOWED_DATE
+    # Keys of the client's source enrollments that Enrollment#rebuild_service_history! will rebuild
     private def rebuildable_keys
-      earliest_allowed_date = GrdaWarehouse::Tasks::ServiceHistory::Enrollment::EARLIEST_ALLOWED_DATE
+      source_enrollment_ids = client.source_enrollments.select(:id)
 
-      client.source_enrollments.
-        joins(:project, :data_source).
-        where(e_t[:EntryDate].gteq(earliest_allowed_date)).
+      GrdaWarehouse::Tasks::ServiceHistory::Enrollment.
+        rebuildable.
+        where(id: source_enrollment_ids).
         distinct.
         pluck(e_t[:data_source_id], e_t[:EnrollmentID], e_t[:ProjectID])
     end

@@ -126,6 +126,62 @@ RSpec.describe GrdaWarehouse::Tasks::ServiceHistory::InvalidateClientInPlace, ty
     end
   end
 
+  context 'when a source enrollment now starts before EARLIEST_ALLOWED_DATE' do
+    let!(:early_enrollment) do
+      create_enrollment(client: client, project: project, entry_date: 20.days.ago.to_date)
+    end
+
+    before do
+      GrdaWarehouse::Tasks::ServiceHistory::Enrollment.find(early_enrollment.id).rebuild_service_history!
+      early_enrollment.update_column(:EntryDate, '1969-12-31')
+    end
+
+    it "deletes the enrollment's rows, which the rebuild would refuse to replace" do
+      expect(service_history_for(early_enrollment)).to exist
+
+      invalidate_in_place
+
+      expect(service_history_for(early_enrollment)).not_to exist
+      expect(record_types_for(valid_enrollment)).to eq(['entry', 'exit'])
+    end
+  end
+
+  context "when a source enrollment's data source has been deleted" do
+    let!(:other_data_source) { create(:source_data_source) }
+    let!(:other_source_client) { create(:hud_client, data_source: other_data_source) }
+    let!(:other_warehouse_client) do
+      create(:warehouse_client, destination_id: destination_client.id, source_id: other_source_client.id)
+    end
+    let!(:other_organization) { create(:hud_organization, data_source: other_data_source) }
+    let!(:other_project) do
+      create(:hud_project, project_type: es_entry_exit, organization: other_organization, data_source: other_data_source)
+    end
+    let!(:other_enrollment) do
+      create(
+        :hud_enrollment,
+        client: other_source_client,
+        project: other_project,
+        ProjectID: other_project.ProjectID,
+        data_source: other_data_source,
+        entry_date: 20.days.ago.to_date,
+      )
+    end
+
+    before do
+      GrdaWarehouse::Tasks::ServiceHistory::Enrollment.find(other_enrollment.id).rebuild_service_history!
+      other_data_source.update_column(:deleted_at, Time.current)
+    end
+
+    it "deletes the enrollment's rows" do
+      expect(service_history_for(other_enrollment)).to exist
+
+      invalidate_in_place
+
+      expect(service_history_for(other_enrollment)).not_to exist
+      expect(record_types_for(valid_enrollment)).to eq(['entry', 'exit'])
+    end
+  end
+
   context 'when a source client has moved to another destination (split, unmerge)' do
     let!(:moved_source_client) { create(:hud_client, data_source: data_source) }
     let!(:moved_warehouse_client) do

@@ -21,6 +21,15 @@ module GrdaWarehouse::Tasks::ServiceHistory
     TH_PROJECT_TYPES = HudHelper.util.residential_project_type_numbers_by_code[:th]
     EARLIEST_ALLOWED_DATE = '1970-01-01'.to_date
 
+    # Enrollments rebuild_service_history! will build: those it doesn't refuse for an early
+    # EntryDate or a structural_issue?. Keep the two in sync; InvalidateClientInPlace keeps an
+    # invalidated client's rows only for these enrollments, so a row for an enrollment this scope
+    # includes but the rebuild refuses would never be replaced.
+    scope :rebuildable, -> do
+      joins(:project, :data_source, :destination_client).
+        where(arel_table[:EntryDate].gteq(EARLIEST_ALLOWED_DATE))
+    end
+
     def self.batch_job_ids
       builder_batch_job_scope.pluck(:id)
     end
@@ -120,6 +129,7 @@ module GrdaWarehouse::Tasks::ServiceHistory
     # use patch_service_history! or create_service_history! directly
     def rebuild_service_history!
       reset_service_history_memos!
+      # A new refusal here must also be applied to the rebuildable scope
       return false if self.EntryDate < EARLIEST_ALLOWED_DATE
       return false if structural_issue?
       return false if already_processed?

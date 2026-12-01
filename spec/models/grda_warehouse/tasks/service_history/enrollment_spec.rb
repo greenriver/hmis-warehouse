@@ -201,6 +201,60 @@ RSpec.describe GrdaWarehouse::Tasks::ServiceHistory::Enrollment, type: :model do
     end
   end
 
+  # InvalidateClientInPlace keeps rows only for enrollments in this scope, so it must exclude exactly
+  # the enrollments rebuild_service_history! refuses. Each case uses real data, not stubs.
+  describe '.rebuildable' do
+    let(:project) { create :grda_warehouse_hud_project, data_source: data_source, organization: organization, project_type: 0 } # ES-EE
+    let!(:client) { create_client_with_warehouse_link(dob: '2000-01-01') }
+    let(:enrollment) do
+      en = create :grda_warehouse_hud_enrollment, data_source: data_source, project: project, client: client, entry_date: '2023-01-01'
+      GrdaWarehouse::Tasks::ServiceHistory::Enrollment.find(en.id)
+    end
+
+    def rebuildable?(enrollment)
+      described_class.rebuildable.where(id: enrollment.id).exists?
+    end
+
+    def rebuild(enrollment)
+      described_class.find(enrollment.id).rebuild_service_history!
+    end
+
+    it 'includes an enrollment the rebuild builds' do
+      expect(rebuildable?(enrollment)).to be true
+      expect(rebuild(enrollment)).to eq(:update)
+    end
+
+    it 'excludes an enrollment entered before EARLIEST_ALLOWED_DATE' do
+      enrollment.update_column(:EntryDate, '1969-12-31')
+
+      expect(rebuildable?(enrollment)).to be false
+      expect(rebuild(enrollment)).to be false
+    end
+
+    it 'excludes an enrollment whose project is deleted' do
+      enrollment
+      project.destroy!
+
+      expect(rebuildable?(enrollment)).to be false
+      expect(rebuild(enrollment)).to be false
+    end
+
+    it 'excludes an enrollment whose data source is deleted' do
+      enrollment
+      data_source.update_column(:deleted_at, Time.current)
+
+      expect(rebuildable?(enrollment)).to be false
+      expect(rebuild(enrollment)).to be false
+    end
+
+    it 'excludes an enrollment whose client has no destination' do
+      GrdaWarehouse::WarehouseClient.where(source_id: client.id).delete_all
+
+      expect(rebuildable?(enrollment)).to be false
+      expect(rebuild(enrollment)).to be false
+    end
+  end
+
   describe '#rebuild_service_history!' do
     let(:project) { create :grda_warehouse_hud_project, data_source: data_source, organization: organization, project_type: 0 } # ES-EE
     let!(:client) { create_client_with_warehouse_link(dob: '2000-01-01') }
