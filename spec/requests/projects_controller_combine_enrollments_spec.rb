@@ -126,8 +126,10 @@ RSpec.describe 'ProjectsController combine_enrollments', type: :request do
   end
 
   context 'with config rights but no access to the data source' do
+    let(:other_data_source) { create(:source_data_source) }
+
     before do
-      grant(config_role, { projects: [project.id] })
+      grant(config_role, { projects: [project.id], data_sources: [other_data_source.id] })
       sign_in user
     end
 
