@@ -5,6 +5,7 @@ sources:
   - drivers/hmis_csv_importer/app/models/hmis_csv_importer/importer/importer.rb
   - drivers/hmis_csv_importer/app/models/hmis_csv_importer/importer/pending_set.rb
   - drivers/hmis_csv_importer/app/models/hmis_csv_importer/hmis_csv_cleanup/base.rb
+  - drivers/hmis_csv_importer/app/models/hmis_csv_importer/hmis_csv_cleanup/keep_current_living_situations_outside_export_range.rb
   - drivers/hmis_csv_importer/app/models/hmis_csv_importer/aggregated/combine_enrollments.rb
   - drivers/hmis_csv_importer/app/models/hmis_csv_importer/utility.rb
   - app/models/grda_warehouse/data_source.rb
@@ -71,6 +72,12 @@ These define which warehouse rows the import is "authoritative" for. The `involv
 
 Exits dated after `ExportEndDate` are outside the scope, because reporting-period exports don't send them.
 
+Current Living Situations (CLS) dated after `ExportEndDate` are outside the scope too. `KeepCurrentLivingSituationsOutsideExportRange` is for vendors whose exports send only the CLS dated inside the range: with it enabled, the import never deletes a CLS dated before `ExportStartDate`. Those rows stay in the scope. The importer applies the extension's `narrow_deletable_scope` only to the final soft-delete and to the precalculated `removed` count, so a pre-range CLS the file sends still goes through the unchanged, incoming-older, and update checks.
+
+Because no import deletes CLS dated before `ExportStartDate`, one deleted in the source HMIS stays live in the warehouse. Turning the extension off makes the next import soft-delete every pre-range CLS the file doesn't send.
+
+With `CurrentLivingSitIdRegenerator` on, editing a field in the ID's digest (`EnrollmentID`, `PersonalID`, `InformationDate`, `CurrentLivingSituation`, `DateCreated`) changes the ID. An edit that moves `InformationDate` from before `ExportStartDate` into the range, or that changes a digest field on a pre-range row the file sends, leaves the old row live next to the new one. An edit that moves it from inside the range to before it soft-deletes the old row, and the new one is never sent.
+
 ### Pending set — The Central State Machine
 
 The ingestion algorithm uses a "guilty until proven innocent" approach. At the start of ingestion, the ids of every in-scope warehouse row, soft-deleted rows included, go into a `PendingSet`, a session temp table per warehouse table. Each subsequent step either **removes** ids from the set (proving the row should survive) or leaves them. At the end, any row still in the set that is not already soft-deleted is soft-deleted.
@@ -130,6 +137,7 @@ Cleanups are per-data-source fixes applied on every import, instead of console r
 
 - A pre-ingest cleanup works on the staging tables, scoped to the current `importer_log_id`, and must call `set_source_hash` after rewriting a row. Otherwise the warehouse row looks unchanged on the next import.
 - A post-ingest cleanup works on warehouse rows after ingest. A failing post-ingest cleanup is reported to Sentry and does not fail the import.
+- A cleanup may define `narrow_deletable_scope(scope, date_range:)` to narrow the warehouse rows the import may delete for its file. It doesn't touch staging.
 - Don't write directly to `GrdaWarehouse::Hud` tables from a pre-ingest cleanup, and don't hard-code a CSV version's module. Resolve staging classes through `importable_file_class`.
 
 `CombineEnrollments` is the one aggregator. It merges back-to-back enrollments (next entry date equals previous exit date) from night-by-night shelter vendors into one enrollment per run. It only acts on projects flagged `enrollments_combined`; enabling it on the data source alone does nothing. Its side tables accumulate across imports. Assessments tied to a merged-away enrollment still import but are unreachable from the surviving enrollment in the UI. Because it emits an enrollment and an exit per run, the `added` count can exceed the file's row count.
