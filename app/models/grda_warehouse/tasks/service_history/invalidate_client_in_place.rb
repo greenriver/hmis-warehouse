@@ -13,7 +13,9 @@
 # enrollment's entry and exit rows in one transaction, so the client's valid service history stays
 # readable until it is replaced. Rows the rebuild will never replace (the enrollment was deleted,
 # its project or data source is gone, or its source client now belongs to another destination) are
-# deleted here, so the end state after the rebuild matches a full delete-and-rebuild.
+# deleted here, so once every enrollment's rebuild succeeds the end state matches a full
+# delete-and-rebuild. An enrollment whose rebuild fails (see processing_error) keeps the rows it
+# had before the client was invalidated; a full delete-and-rebuild would have left it with none.
 #
 # Does not touch WarehouseClientsProcessed; the caller has already invalidated the client.
 module GrdaWarehouse::Tasks::ServiceHistory

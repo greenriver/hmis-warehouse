@@ -85,6 +85,8 @@ module GrdaWarehouse::Tasks::ServiceHistory
       source_data_changed?
     end
 
+    # Makes rebuild_service_history! a no-op for an exited entry/exit enrollment whose exit date is
+    # later than its last build date. Clear processed_as to force work on it.
     def already_processed?
       return false if processed_as.blank?
       return false if history_generated_on.blank?
