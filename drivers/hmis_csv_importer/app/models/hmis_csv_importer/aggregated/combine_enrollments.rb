@@ -264,7 +264,7 @@ module HmisCsvImporter::Aggregated
 
     # Remove any existing data that is covered by this import, but not included in the incoming data
     def remove_deleted_overlapping_data!
-      project_ids = combined_project_ids
+      project_ids = mirrored_project_ids
 
       ex_t = exit_source.arel_table
 
@@ -308,7 +308,7 @@ module HmisCsvImporter::Aggregated
     end
 
     def copy_incoming_data!
-      project_ids = combined_project_ids
+      project_ids = mirrored_project_ids
       enrollment_destination.where(ProjectID: project_ids, importer_log_id: importer_log.id).
         find_in_batches do |batch|
           enrollments_batch = []
@@ -349,6 +349,13 @@ module HmisCsvImporter::Aggregated
         where(data_source_id: importer_log.data_source_id).
         where(ProjectID: enrollment_destination.where(importer_log_id: importer_log.id).select(:ProjectID)).
         pluck(:ProjectID)
+    end
+
+    # Projects whose aggregate rows track incoming data: combined projects, plus projects turned off
+    # after an earlier run, so their rows are current if combining is turned back on.
+    private def mirrored_project_ids
+      incoming = enrollment_destination.where(importer_log_id: importer_log.id).select(:ProjectID)
+      combined_project_ids | enrollment_source.where(data_source_id: importer_log.data_source_id, ProjectID: incoming).distinct.pluck(:ProjectID)
     end
 
     def project_source

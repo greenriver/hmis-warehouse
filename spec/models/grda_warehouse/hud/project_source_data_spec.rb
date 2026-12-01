@@ -213,27 +213,18 @@ RSpec.describe GrdaWarehouse::Hud::Project, 'project CSV driver extensions' do
       expect(project.aggregated_enrollments_seeded?).to be false
     end
 
-    it 'replaces aggregate rows kept from an earlier run with the warehouse\'s current enrollments' do
-      kept = project.enrollments.first
-      vendor_deleted = create(:hud_enrollment, data_source: data_source, ProjectID: project.ProjectID, PersonalID: client.PersonalID)
-      other_project = create(:hud_project, data_source: data_source, organization: organization)
-      other_enrollment = create(:hud_enrollment, data_source: data_source, ProjectID: other_project.ProjectID, PersonalID: client.PersonalID)
-      other_project.convert_to_aggregated!
-
+    it 'keeps aggregate rows from an earlier run when re-enabled' do
       project.convert_to_aggregated!
       project.update!(combine_enrollments: false)
-      vendor_deleted.destroy
-      added_during_gap = create(:hud_enrollment, data_source: data_source, ProjectID: project.ProjectID, PersonalID: client.PersonalID)
+      seeded_ids = HmisCsvImporter::Aggregated::Enrollment.where(ProjectID: project.ProjectID).pluck(:id)
 
       project.enable_enrollment_aggregation!
-      project.seed_aggregated_enrollments!
 
-      aggregate = HmisCsvImporter::Aggregated::Enrollment
+      aggregate = HmisCsvImporter::Aggregated::Enrollment.where(ProjectID: project.ProjectID)
       aggregate_failures do
-        expect(aggregate.where(ProjectID: project.ProjectID).pluck(:EnrollmentID)).
-          to contain_exactly(kept.EnrollmentID, added_during_gap.EnrollmentID)
-        expect(aggregate.where(ProjectID: other_project.ProjectID).pluck(:EnrollmentID)).
-          to contain_exactly(other_enrollment.EnrollmentID)
+        expect(seeded_ids).not_to be_empty
+        expect(aggregate.pluck(:id)).to match_array(seeded_ids)
+        expect(project.aggregated_enrollments_seeded?).to be true
       end
     end
   end

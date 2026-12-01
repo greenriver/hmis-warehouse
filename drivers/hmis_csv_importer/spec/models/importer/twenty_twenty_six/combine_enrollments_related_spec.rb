@@ -235,3 +235,116 @@ RSpec.describe 'Combine Enrollments exit-stage rows when a stay spans two import
     expect(summary.dig('IncomeBenefits.csv', 'enrollment_aggregation', 'superseded')).to eq(1)
   end
 end
+
+module CombineEnrollmentsToggleHelpers
+  # Imports a copy of the fixture with the given rows removed and the export range start moved.
+  def import_filtered_fixture(data_source, drop:, range_start: nil, exit_changes: {})
+    Dir.mktmpdir do |dir|
+      FileUtils.cp_r(File.join(CombineEnrollmentsRelatedHelpers::FIXTURE, 'source'), File.join(dir, 'source'))
+      Dir.glob(File.join(dir, 'source', '*.csv')).each do |file|
+        lines = File.readlines(file).reject { |line| line.match?(drop) }
+        lines = lines.map { |line| line.sub('2025-01-01,2025-01-31', "#{range_start},2025-01-31") } if range_start && File.basename(file) == 'Export.csv'
+        if File.basename(file) == 'Exit.csv'
+          lines = lines.map do |line|
+            exit_id, new_exit_date = exit_changes.find { |id, _| line.start_with?("#{id},") }
+            next line unless exit_id
+
+            line.sub('2025-01-05', new_exit_date).sub(',2024-12-01 00:00:00,user', ',2025-01-20 00:00:00,user')
+          end
+        end
+        File.write(file, lines.join)
+      end
+      import_fixture_from(dir, data_source)
+    end
+  end
+end
+
+RSpec.describe 'Combine Enrollments related records when aggregation is turned off and on again', type: :model do
+  include CombineEnrollmentsRelatedHelpers
+  include CombineEnrollmentsToggleHelpers
+
+  before(:all) do
+    GrdaWarehouse::Utility.clear!
+    HmisCsvImporter::Utility.clear!
+    data_source = create(:unversioned_combined_enrollments_ds)
+    project = create(:unversioned_combined_enrollment_project, data_source_id: data_source.id, ProjectID: 'P-1')
+    import_fixture(data_source)
+
+    project.update!(combine_enrollments: false)
+    project.reload.enable_enrollment_aggregation!
+
+    # The range starts on E-1's exit date, so raw E-1 is not open during it but E-2 and E-3 are resent.
+    import_filtered_fixture(
+      data_source,
+      drop: /\A(E-1,|X-E-1,|IB-1-|S-1,)/,
+      range_start: '2025-01-02',
+      exit_changes: { 'X-E-3' => '2025-01-06' },
+    )
+  end
+
+  after(:all) do
+    GrdaWarehouse::Utility.clear!
+    HmisCsvImporter::Utility.clear!
+  end
+
+  it 'keeps the earliest night on the surviving enrollment' do
+    live = GrdaWarehouse::Hud::Enrollment.where(ProjectID: 'P-1', PersonalID: 'C-1')
+
+    expect(live.pluck(:EnrollmentID, :EntryDate)).to eq([['E-1', Date.new(2025, 1, 1)]])
+  end
+
+  it 'moves the new final exit onto the surviving enrollment' do
+    exits = GrdaWarehouse::Hud::Exit.where(PersonalID: 'C-1', EnrollmentID: ['E-1', 'E-2', 'E-3'])
+
+    expect(exits.pluck(:ExitID, :EnrollmentID, :ExitDate)).to eq([['X-E-3', 'E-1', Date.new(2025, 1, 6)]])
+  end
+
+  it 'does not bring back merged-away enrollments' do
+    expect(GrdaWarehouse::Hud::Enrollment.where(EnrollmentID: ['E-2', 'E-3'])).to be_empty
+  end
+end
+
+RSpec.describe 'Combine Enrollments when an enrollment is deleted while aggregation is off', type: :model do
+  include CombineEnrollmentsRelatedHelpers
+  include CombineEnrollmentsToggleHelpers
+
+  before(:all) do
+    GrdaWarehouse::Utility.clear!
+    HmisCsvImporter::Utility.clear!
+    data_source = create(:unversioned_combined_enrollments_ds)
+    project = create(:unversioned_combined_enrollment_project, data_source_id: data_source.id, ProjectID: 'P-1')
+    import_fixture(data_source)
+
+    project.update!(combine_enrollments: false)
+    import_filtered_fixture(data_source, drop: /\A(E-52,|X-E-52,)/)
+    @aggregate_ids_while_off = HmisCsvImporter::Aggregated::Enrollment.pluck(:ProjectID, :EnrollmentID)
+
+    project.reload.enable_enrollment_aggregation!
+    import_filtered_fixture(data_source, drop: /\A(E-52,|X-E-52,)/)
+  end
+
+  after(:all) do
+    GrdaWarehouse::Utility.clear!
+    HmisCsvImporter::Utility.clear!
+  end
+
+  it 'removes the deleted enrollment from the aggregate table while off' do
+    aggregate_failures do
+      expect(@aggregate_ids_while_off).not_to include(['P-1', 'E-52'])
+      expect(@aggregate_ids_while_off).to include(['P-1', 'E-51'])
+    end
+  end
+
+  it 'does not mirror projects that have no aggregate rows' do
+    expect(@aggregate_ids_while_off.map(&:first).uniq).to eq(['P-1'])
+  end
+
+  it 'does not bring back the deleted enrollment after re-enabling' do
+    exit_dates = GrdaWarehouse::Hud::Exit.where(EnrollmentID: 'E-51').pluck(:ExitID, :ExitDate)
+
+    aggregate_failures do
+      expect(GrdaWarehouse::Hud::Enrollment.where(EnrollmentID: 'E-52')).to be_empty
+      expect(exit_dates).to eq([['X-E-51', Date.new(2025, 1, 4)]])
+    end
+  end
+end
