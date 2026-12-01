@@ -28,7 +28,10 @@ RSpec.describe 'performance_measurement/warehouse_reports/reports/_projects', ty
   before do
     assign(:report, report)
     allow(hud_project).to receive(:name).with(anything, include_project_type: true).and_return('Project A')
-    allow(view).to receive(:current_user).and_return(build_stubbed(:user))
+    # current_user is a controller helper_method, absent from the view verifying double.
+    without_partial_double_verification do
+      allow(view).to receive(:current_user).and_return(build_stubbed(:user))
+    end
     allow(view).to receive(:render).and_call_original
     allow(view).to receive(:render).with('performance_measurement/warehouse_reports/reports/static_spm_warning').and_return('')
     allow(view).to receive(:render).with(
