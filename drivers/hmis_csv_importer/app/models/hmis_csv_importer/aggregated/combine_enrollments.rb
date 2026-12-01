@@ -9,6 +9,7 @@
 module HmisCsvImporter::Aggregated
   class CombineEnrollments < Base
     INSERT_BATCH_SIZE = 2_000
+    EXIT_STAGE = 3
 
     # Seeds the aggregate tables for any combined project that hasn't been seeded yet, so
     # enrolling a project after earlier nights were imported still merges across imports.
@@ -23,6 +24,7 @@ module HmisCsvImporter::Aggregated
       return unless project_ids.any?
 
       mark_incoming_data_as_do_not_import
+      @group_members = {}
 
       # Combine enrollments from the import data source
       #
@@ -30,13 +32,6 @@ module HmisCsvImporter::Aggregated
       # This will loop through all enrollments for a client and send back to the import tables any that overlap the import range
       # in an aggregated form.
       #
-      # NOTE: associated assessments (HealthAndDV, IncomeBenefit, etc.) will be imported for all enrollments
-      # but won't be accessible via the UI.  The Exit assessment associated data will be from the initial exit
-      # (tied to the initial enrollment) while the exit record will come from the final enrollment in the group.
-      # In the future we may want to include associated data that is flagged as
-      # DataCollectionStage 3 (Project exit) that comes specifically from the Exit record included.
-      # If this is implemented, we would also need to exclude the associated data flagged as
-      # DataCollectionStage 3 that previously was associated with the initial enrollment.
       project_ids.each do |project_id|
         enrollment_batch = []
         exit_batch = []
@@ -45,6 +40,7 @@ module HmisCsvImporter::Aggregated
         personal_ids.each do |personal_id|
           last_enrollment = nil # The enrollment from the previous iteration of the find_each (or nil for the first)
           active_enrollment = nil # The first enrollment in the current set pf contiguous enrollments
+          group_members = [] # Every enrollment in the current set of contiguous enrollments
           enrollment_scope(project_id: project_id).
             where(PersonalID: personal_id).
             preload(:exit).
@@ -53,10 +49,12 @@ module HmisCsvImporter::Aggregated
               if enrollment.exit.blank?
                 # Pass through any open enrollments
                 enrollment_batch << new_enrollment_from_enrollment(enrollment) if enrollment_during_date_range?(enrollment.EntryDate)
+                record_group(personal_id, [enrollment])
                 next
               elsif last_enrollment.blank?
                 # First enrollment enrollment with an exit
                 active_enrollment = enrollment
+                group_members = [enrollment]
               elsif enrollment.EntryDate != last_enrollment.exit.ExitDate
                 # Non-contiguous enrollment, so close the current active enrollment, and start a new one
                 if enrollment_during_date_range?(active_enrollment.EntryDate, last_enrollment.exit.ExitDate)
@@ -64,11 +62,15 @@ module HmisCsvImporter::Aggregated
                   exit_batch << new_exit_for_enrollment(last_enrollment.exit, active_enrollment)
                 end
 
+                record_group(personal_id, group_members)
                 active_enrollment = enrollment
-                # else Contiguous enrollment, nothing to do
+                group_members = [enrollment]
+              else
+                group_members << enrollment
               end
               last_enrollment = enrollment
             end
+          record_group(personal_id, group_members)
           # Emit the remaining in-process enrollment
           if active_enrollment && enrollment_during_date_range?(active_enrollment.EntryDate, last_enrollment.exit.ExitDate)
             enrollment_batch << new_enrollment_from_enrollment(active_enrollment)
@@ -81,6 +83,99 @@ module HmisCsvImporter::Aggregated
         enrollment_destination.import(enrollment_batch)
         exit_destination.import(exit_batch)
       end
+
+      reassign_related_records!
+    end
+
+    # Staged rows that reference a combined-project enrollment follow the surviving enrollment of its group:
+    # - On the surviving enrollment, keep everything except exit-stage (DataCollectionStage 3) rows when the
+    #   group's final enrollment differs.
+    # - On the final enrollment, keep only exit-stage rows, re-pointed to the surviving enrollment.
+    # - On any other member, or an enrollment that isn't a known group member, drop.
+    # @return [Hash{String => Hash{Symbol => Integer}}] counts keyed by staged class basename
+    def reassign_related_records!
+      combined_enrollment_ids = enrollment_source.
+        where(data_source_id: importer_log.data_source_id, ProjectID: combined_project_ids).
+        select(:EnrollmentID)
+
+      related_classes.each_with_object({}) do |(file_name, klass), results|
+        counts = { dropped: 0, repointed: 0 }
+        scope = klass.where(importer_log_id: importer_log.id, data_source_id: importer_log.data_source_id).
+          should_import.
+          where(EnrollmentID: combined_enrollment_ids)
+        scope.find_in_batches(batch_size: INSERT_BATCH_SIZE) do |batch|
+          drop_ids = []
+          repoint = []
+          batch.each do |row|
+            case related_row_action(klass, row)
+            when :drop then drop_ids << row.id
+            when :repoint then repoint << row
+            end
+          end
+          klass.where(id: drop_ids).update_all(should_import: false) if drop_ids.any?
+          repoint_to_surviving_enrollment(klass, repoint) if repoint.any?
+          counts[:dropped] += drop_ids.size
+          counts[:repointed] += repoint.size
+        end
+        next if counts.values.all?(&:zero?)
+
+        Rails.logger.info("Enrollment aggregation, #{klass.name.demodulize}: #{counts}")
+        # Nested under the file's entry so importer_log.summary stays keyed by file name only.
+        importer_log.summary[file_name]['enrollment_aggregation'] = counts.stringify_keys
+        results[klass.name.demodulize] = counts
+      end
+    end
+
+    private def record_group(personal_id, members)
+      return if members.empty?
+
+      surviving = members.first.EnrollmentID
+      final = members.last.EnrollmentID
+      members.each do |member|
+        @group_members[[personal_id, member.EnrollmentID]] = { surviving: surviving, final: final }
+      end
+    end
+
+    private def related_classes
+      excluded = [enrollment_destination, exit_destination]
+      self.class.importable_files(@current_version).select do |_file_name, klass|
+        !excluded.include?(klass) && klass.column_names.include?('EnrollmentID')
+      end
+    end
+
+    private def related_row_action(klass, row)
+      group = @group_members[[row.PersonalID, row.EnrollmentID]]
+      return :drop if group.nil?
+
+      exit_stage = klass.column_names.include?('DataCollectionStage') && row.DataCollectionStage.to_i == EXIT_STAGE
+      if row.EnrollmentID == group[:surviving]
+        exit_stage && group[:surviving] != group[:final] ? :drop : :keep
+      elsif row.EnrollmentID == group[:final]
+        exit_stage ? :repoint : :drop
+      else
+        :drop
+      end
+    end
+
+    private def repoint_to_surviving_enrollment(klass, rows)
+      rows.each do |row|
+        row.EnrollmentID = @group_members.fetch([row.PersonalID, row.EnrollmentID])[:surviving]
+        row.set_source_hash
+      end
+      klass.import(
+        rows,
+        on_duplicate_key_update: {
+          conflict_target: conflict_target(klass),
+          columns: [:EnrollmentID, :source_hash],
+        },
+      )
+    end
+
+    # If the table has been partitioned, it needs a compound key
+    private def conflict_target(klass)
+      return [:id, :importer_log_id] if GrdaWarehouseBase.partitioned?(klass.table_name)
+
+      [:id]
     end
 
     # Only send back the aggregated enrollments that overlap with the range specified

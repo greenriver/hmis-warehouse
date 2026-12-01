@@ -1,0 +1,7 @@
+ServicesID,EnrollmentID,PersonalID,DateProvided,RecordType,TypeProvided,OtherTypeProvided,MovingOnOtherType,SubTypeProvided,FAAmount,FAStartDate,FAEndDate,ReferralOutcome,DateCreated,DateUpdated,UserID,DateDeleted,ExportID
+S-1,E-1,C-1,2025-01-01,200,200,,,,,,,,2024-12-01 00:00:00,2024-12-01 00:00:00,user,,COMBINE-TEST
+S-2,E-2,C-1,2025-01-02,200,200,,,,,,,,2024-12-01 00:00:00,2024-12-01 00:00:00,user,,COMBINE-TEST
+S-3,E-3,C-1,2025-01-03,200,200,,,,,,,,2024-12-01 00:00:00,2024-12-01 00:00:00,user,,COMBINE-TEST
+S-9,E-9,C-1,2025-01-01,200,200,,,,,,,,2024-12-01 00:00:00,2024-12-01 00:00:00,user,,COMBINE-TEST
+S-21,E-21,C-2,2025-01-10,200,200,,,,,,,,2024-12-01 00:00:00,2024-12-01 00:00:00,user,,COMBINE-TEST
+S-22,E-22,C-2,2025-01-11,200,200,,,,,,,,2024-12-01 00:00:00,2024-12-01 00:00:00,user,,COMBINE-TEST
