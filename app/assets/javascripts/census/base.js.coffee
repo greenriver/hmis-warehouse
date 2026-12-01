@@ -126,7 +126,7 @@ class App.Census.Base
     # Somewhat reverse engineered from here:
     # https://github.com/naver/billboard.js/blob/aa91babc6d3173e58e56eef33aad7c7c051b747f/src/internals/tooltip.js#L110
     chart = @charts[chart_id]
-    date = d[0].x.toISOString().split('T')[0]
+    date = moment(d[0].x).format('YYYY-MM-DD')
     tooltip_title = moment(date).format('ll')
     html = "<table class='bb-tooltip'><tr><th colspan='4'>#{tooltip_title}</th></tr>"
     $(d).each (i) =>
@@ -177,7 +177,7 @@ class App.Census.Base
     return unless @options.follow_link == 'true'
 
     chart_id = $(element).closest('.jChart').attr('id')
-    date = d.x.toISOString().split('T')[0]
+    date = moment(d.x).format('YYYY-MM-DD')
     census_detail_slug = @chart_data[chart_id]['census_detail_slug']
 
     # If we clicked on a point, send us to the list of associated clients
