@@ -92,12 +92,10 @@ module HmisCsvImporter::Aggregated
     #   group's final enrollment differs.
     # - On the final enrollment, keep only exit-stage rows, re-pointed to the surviving enrollment.
     # - On any other member, or an enrollment that isn't a known group member, drop.
+    # After ingest, a staged exit-stage row on the surviving enrollment replaces any other live exit-stage
+    # row on it in that file (see remove_superseded_exit_stage_records!).
     # @return [Hash{String => Hash{Symbol => Integer}}] counts keyed by staged class basename
     def reassign_related_records!
-      combined_enrollment_ids = enrollment_source.
-        where(data_source_id: importer_log.data_source_id, ProjectID: combined_project_ids).
-        select(:EnrollmentID)
-
       related_classes.each_with_object({}) do |(file_name, klass), results|
         counts = { dropped: 0, repointed: 0 }
         scope = klass.where(importer_log_id: importer_log.id, data_source_id: importer_log.data_source_id).
@@ -124,6 +122,37 @@ module HmisCsvImporter::Aggregated
         importer_log.summary[file_name]['enrollment_aggregation'] = counts.stringify_keys
         results[klass.name.demodulize] = counts
       end
+    end
+
+    # Run after ingest. When an import lands an exit-stage row on an enrollment, any other live exit-stage
+    # row on that enrollment in the same file is replaced by it. Joining through the landed rows means the
+    # old row is only removed once its replacement is in the warehouse.
+    # @return [Hash{String => Integer}] soft-deleted row counts keyed by staged class basename
+    def remove_superseded_exit_stage_records!
+      related_classes.each_with_object({}) do |(_file_name, klass), results|
+        next unless klass.column_names.include?('DataCollectionStage')
+
+        warehouse = klass.warehouse_class
+        staged_keys = klass.where(importer_log_id: importer_log.id, data_source_id: importer_log.data_source_id).
+          should_import.
+          where(DataCollectionStage: EXIT_STAGE, EnrollmentID: combined_enrollment_ids).
+          select(klass.hud_key)
+        landed = warehouse.where(data_source_id: importer_log.data_source_id, klass.hud_key => staged_keys)
+        removed = warehouse.
+          where(data_source_id: importer_log.data_source_id, DataCollectionStage: EXIT_STAGE, EnrollmentID: landed.select(:EnrollmentID)).
+          where.not(klass.hud_key => staged_keys).
+          update_all(DateDeleted: Time.current, source_hash: nil)
+        next if removed.zero?
+
+        Rails.logger.info("Enrollment aggregation, #{klass.name.demodulize}: removed #{removed} superseded exit-stage rows")
+        results[klass.name.demodulize] = removed
+      end
+    end
+
+    private def combined_enrollment_ids
+      enrollment_source.
+        where(data_source_id: importer_log.data_source_id, ProjectID: combined_project_ids).
+        select(:EnrollmentID)
     end
 
     private def record_group(personal_id, members)

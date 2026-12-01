@@ -22,6 +22,10 @@ module HmisCsvImporter::Aggregated
     def prepare!
     end
 
+    # Hook run after ingest, before the warehouse is rebuilt; override to clean up rows ingest left behind.
+    def remove_superseded_exit_stage_records!
+    end
+
     def aggregate!
       raise 'aggregate! must be implemented'
     end

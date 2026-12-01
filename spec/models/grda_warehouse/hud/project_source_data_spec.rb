@@ -179,6 +179,41 @@ RSpec.describe GrdaWarehouse::Hud::Project, 'project CSV driver extensions' do
     end
   end
 
+  describe 'enable_enrollment_aggregation!' do
+    let(:client) { create(:grda_warehouse_hud_client, data_source: data_source) }
+
+    before do
+      create(:hud_enrollment, data_source: data_source, ProjectID: project.ProjectID, PersonalID: client.PersonalID)
+    end
+
+    it 'keeps other aggregators already configured on the data source' do
+      data_source.update!(
+        import_aggregators: {
+          'Enrollment' => ['Other::Aggregator'],
+          'Exit' => ['Other::ExitAggregator'],
+        },
+      )
+
+      project.enable_enrollment_aggregation!
+
+      aggregate_failures do
+        expect(project.reload.combine_enrollments).to be true
+        expect(data_source.reload.import_aggregators).to eq(
+          'Enrollment' => ['Other::Aggregator', 'HmisCsvImporter::Aggregated::CombineEnrollments'],
+          'Exit' => ['Other::ExitAggregator'],
+        )
+      end
+    end
+
+    it 'leaves the aggregate tables unseeded' do
+      expect { project.enable_enrollment_aggregation! }.
+        to not_change(HmisCsvImporter::Aggregated::Enrollment, :count).
+        and not_change(HmisCsvImporter::Aggregated::Exit, :count)
+
+      expect(project.aggregated_enrollments_seeded?).to be false
+    end
+  end
+
   describe 'aggregated_enrollments_seeded?' do
     it 'is false until aggregate rows exist for the project, then true' do
       client = create(:grda_warehouse_hud_client, data_source: data_source)

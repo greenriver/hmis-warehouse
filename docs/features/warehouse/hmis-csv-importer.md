@@ -159,7 +159,7 @@ Cleanups are per-data-source fixes applied on every import, instead of console r
 | An enrollment that isn't a known group member | Dropped |
 | An open enrollment | Kept (it is its own group) |
 
-Dropped rows are not imported, and the warehouse rows they would have updated are soft-deleted by pass 3. Services on merged-away enrollments are dropped, so the surviving enrollment carries no bed-night rows from them. Drop and re-point counts are recorded per file in the import log `summary` under `enrollment_aggregation`.
+Dropped rows are not imported. The warehouse rows they would have updated are soft-deleted by pass 3 when their enrollment is open during the import's range. After ingest, an exit-stage row imported for S replaces any other live exit-stage row on S in the same file. Services on merged-away enrollments are dropped, so the surviving enrollment carries no bed-night rows from them. Drop and re-point counts are recorded per file in the import log `summary` under `enrollment_aggregation`.
 
 **Turning off.** Unchecking the box only clears the project flag. Aggregate rows, the data source extension, and enrollments already merged stay as they are. Both directions ask for confirmation on the edit page.
 

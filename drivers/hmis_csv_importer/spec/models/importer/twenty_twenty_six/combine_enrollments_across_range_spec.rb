@@ -115,10 +115,10 @@ RSpec.describe 'Combine Enrollments enabled after the earlier nights were import
     expect(stay.first.exit.ExitDate).to eq(Date.new(2023, 1, 5))
   end
 
+  # N-2, M-1 and M-2 are outside the update's range, so the import leaves them as they were.
   it 'leaves no live enrollment for the members that arrived in the update file' do
     live_ids = GrdaWarehouse::Hud::Enrollment.where(data_source_id: @data_source.id).pluck(:EnrollmentID)
 
-    expect(live_ids).to include('L-1', 'N-1', 'N-4')
-    expect(live_ids).not_to include('L-2', 'N-3')
+    expect(live_ids).to contain_exactly('L-1', 'N-1', 'N-2', 'N-4', 'M-1', 'M-2')
   end
 end

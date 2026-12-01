@@ -51,7 +51,7 @@ RSpec.describe 'Combine Enrollments related records', type: :model do
   end
 
   it 'keeps one enrollment per contiguous stay' do
-    expect(GrdaWarehouse::Hud::Enrollment.where(ProjectID: 'P-1').pluck(:EnrollmentID)).to contain_exactly('E-1', 'E-21')
+    expect(GrdaWarehouse::Hud::Enrollment.where(ProjectID: 'P-1').pluck(:EnrollmentID)).to contain_exactly('E-1', 'E-21', 'E-31', 'E-41', 'E-51', 'E-53')
   end
 
   it 'keeps the entry record and the final exit record on the surviving enrollment' do
@@ -60,9 +60,27 @@ RSpec.describe 'Combine Enrollments related records', type: :model do
   end
 
   it 'does not import records from merged-away enrollments' do
-    dropped = ['IB-1-3', 'IB-2-1', 'IB-2-2', 'IB-2-3', 'IB-3-1', 'IB-X']
+    dropped = ['IB-1-3', 'IB-2-1', 'IB-2-2', 'IB-2-3', 'IB-3-1', 'IB-X', 'IB-51-3', 'IB-52-1']
     expect(GrdaWarehouse::Hud::IncomeBenefit.with_deleted.where(IncomeBenefitsID: dropped)).to be_empty
-    expect(live_income_benefit_ids(['E-2', 'E-3', 'E-22'])).to be_empty
+    expect(live_income_benefit_ids(['E-2', 'E-3', 'E-22', 'E-52', 'E-54'])).to be_empty
+  end
+
+  it 'imports an open enrollment with its related records' do
+    expect(GrdaWarehouse::Hud::Enrollment.find_by(EnrollmentID: 'E-31').exit).to be_nil
+    expect(live_income_benefit_ids('E-31')).to contain_exactly('IB-31-1')
+    expect(live_service_ids('E-31')).to contain_exactly('S-31')
+  end
+
+  it 'keeps the entry and exit records of a single-enrollment stay' do
+    expect(live_income_benefit_ids('E-41')).to contain_exactly('IB-41-1', 'IB-41-3')
+    expect(live_service_ids('E-41')).to contain_exactly('S-41')
+  end
+
+  it 'keeps each of a client\'s separate stays on that stay\'s surviving enrollment' do
+    expect(live_income_benefit_ids('E-51')).to contain_exactly('IB-51-1', 'IB-52-3')
+    expect(live_income_benefit_ids('E-53')).to contain_exactly('IB-53-1', 'IB-54-3')
+    expect(live_service_ids('E-51')).to contain_exactly('S-51')
+    expect(live_service_ids('E-53')).to contain_exactly('S-53')
   end
 
   it 'keeps each client\'s records on that client\'s enrollment' do
@@ -75,7 +93,7 @@ RSpec.describe 'Combine Enrollments related records', type: :model do
   it 'keeps only the surviving enrollment\'s own bed nights' do
     expect(live_service_ids('E-1')).to contain_exactly('S-1')
     expect(live_service_ids('E-21')).to contain_exactly('S-21')
-    expect(GrdaWarehouse::Hud::Service.with_deleted.where(ServicesID: ['S-2', 'S-3', 'S-22'])).to be_empty
+    expect(GrdaWarehouse::Hud::Service.with_deleted.where(ServicesID: ['S-2', 'S-3', 'S-22', 'S-52', 'S-54'])).to be_empty
   end
 
   it 'leaves records at a non-combined project alone' do
@@ -85,7 +103,7 @@ RSpec.describe 'Combine Enrollments related records', type: :model do
 
   it 'records what it dropped and re-pointed' do
     summary = HmisCsvImporter::Importer::ImporterLog.order(:id).last.summary
-    expect(summary['IncomeBenefits.csv']['enrollment_aggregation']).to eq('dropped' => 6, 'repointed' => 2)
+    expect(summary['IncomeBenefits.csv']['enrollment_aggregation']).to eq('dropped' => 8, 'repointed' => 4)
   end
 end
 
@@ -127,7 +145,7 @@ RSpec.describe 'Combine Enrollments related records when aggregation is turned o
       combine_enrollments: false,
     )
     import_fixture(data_source)
-    project.reload.convert_to_aggregated!
+    project.reload.enable_enrollment_aggregation!
     import_fixture(data_source)
   end
 
@@ -136,11 +154,17 @@ RSpec.describe 'Combine Enrollments related records when aggregation is turned o
     HmisCsvImporter::Utility.clear!
   end
 
-  it 'soft-deletes records left on merged-away enrollments' do
+  it 'soft-deletes enrollments and records left on merged-away enrollments' do
     expect(live_income_benefit_ids('E-1')).to contain_exactly('IB-1-1', 'IB-3-3')
-    live_on_merged_away = GrdaWarehouse::Hud::IncomeBenefit.where(PersonalID: 'C-1', EnrollmentID: ['E-2', 'E-3'])
-    expect(live_on_merged_away).to be_empty
-    expect(GrdaWarehouse::Hud::IncomeBenefit.with_deleted.find_by(IncomeBenefitsID: 'IB-2-1').DateDeleted).not_to be_nil
+    expect(GrdaWarehouse::Hud::IncomeBenefit.where(PersonalID: 'C-1', EnrollmentID: ['E-2', 'E-3'])).to be_empty
+    expect(GrdaWarehouse::Hud::Service.where(EnrollmentID: ['E-2', 'E-3'])).to be_empty
+
+    soft_deleted = lambda do |klass, key, ids|
+      klass.with_deleted.where(key => ids).where.not(DateDeleted: nil).pluck(key)
+    end
+    expect(soft_deleted.call(GrdaWarehouse::Hud::Enrollment, :EnrollmentID, ['E-2', 'E-3'])).to contain_exactly('E-2', 'E-3')
+    expect(soft_deleted.call(GrdaWarehouse::Hud::Service, :ServicesID, ['S-2', 'S-3'])).to contain_exactly('S-2', 'S-3')
+    expect(soft_deleted.call(GrdaWarehouse::Hud::IncomeBenefit, :IncomeBenefitsID, ['IB-2-1', 'IB-3-1'])).to contain_exactly('IB-2-1', 'IB-3-1')
   end
 end
 
@@ -177,5 +201,31 @@ RSpec.describe 'Combine Enrollments related records when an earlier night arrive
   it 'keeps the entry record and the final exit record on the earliest enrollment' do
     expect(live_income_benefit_ids('E-1')).to contain_exactly('IB-1-1', 'IB-3-3')
     expect(GrdaWarehouse::Hud::IncomeBenefit.where(PersonalID: 'C-1', EnrollmentID: ['E-2', 'E-3'])).to be_empty
+  end
+end
+
+RSpec.describe 'Combine Enrollments exit-stage rows when a stay spans two imports', type: :model do
+  include CombineEnrollmentsRelatedHelpers
+
+  fixture_root = 'drivers/hmis_csv_importer/spec/fixtures/files/twenty_twenty_six'
+
+  before(:all) do
+    GrdaWarehouse::Utility.clear!
+    HmisCsvImporter::Utility.clear!
+    data_source = create(:unversioned_combined_enrollments_ds)
+    create(:unversioned_combined_enrollment_project, data_source_id: data_source.id)
+    import_fixture_from("#{fixture_root}/combine_enrollments_across_range_initial", data_source)
+    import_fixture_from("#{fixture_root}/combine_enrollments_across_range_update", data_source)
+  end
+
+  after(:all) do
+    GrdaWarehouse::Utility.clear!
+    HmisCsvImporter::Utility.clear!
+  end
+
+  it 'keeps the later exit-stage row and soft-deletes the earlier one' do
+    expect(live_income_benefit_ids('L-1')).to contain_exactly('IB-L1-1', 'IB-L2-3')
+    superseded = GrdaWarehouse::Hud::IncomeBenefit.with_deleted.find_by(IncomeBenefitsID: 'IB-L1-3')
+    expect(superseded.DateDeleted).not_to be_nil
   end
 end
