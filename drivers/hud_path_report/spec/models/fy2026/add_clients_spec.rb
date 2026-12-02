@@ -45,13 +45,14 @@ RSpec.describe HudPathReport::Generators::Fy2026::QuestionEightToSixteen, type: 
 
   # An enrollment that is active in PATH through one contact (a Current Living Situation and a PATH
   # service on the same day). Its contact dates are the PATH status date and that contact date.
-  def create_path_enrollment(client:, entry_date:, contact_date:)
+  def create_path_enrollment(client:, entry_date:, contact_date:, **enrollment_options)
     enrollment = create_enrollment(
       client: client,
       project: path_project,
       entry_date: entry_date,
       ClientEnrolledInPATH: 1,
       DateOfPATHStatus: entry_date,
+      **enrollment_options,
     )
     create(
       :hud_current_living_situation,
@@ -126,15 +127,14 @@ RSpec.describe HudPathReport::Generators::Fy2026::QuestionEightToSixteen, type: 
       queries_to_add_clients
     end
 
-    # Measured today with this fixture: 25 queries per PATH client (income benefits 7, PATH services
-    # and referrals 5, enrollments 3, disabilities 2, exits 2, CLS exists? 2, and one each for
-    # health/DV, project, client and CLS contact dates). The budget is set clearly below that, not
-    # from a measurement of the fix. The fix session should measure the fixed count and tighten
-    # this budget to it, so the count can't grow back.
-    let(:queries_per_path_client_budget) { 15 }
+    # Measured with this fixture: 25 queries per PATH client before item 2, 13 after (income
+    # benefits 3, disabilities 2, and one each for enrollments, earlier enrollments in any
+    # Enrollment CoC (new clients only), exits, PATH services and referrals, current living
+    # situations, health/DV, project and client). The budget is the measured count, so it can't
+    # grow back.
+    let(:queries_per_path_client_budget) { 13 }
 
     it 'adds each PATH client within a fixed query budget' do
-      pending('9014 item 2: each PATH client re-reads its enrollment, services and income several times')
       2.times { create_path_client }
       build_service_history
       queries_for_three_clients = queries_to_add_clients
@@ -148,7 +148,6 @@ RSpec.describe HudPathReport::Generators::Fy2026::QuestionEightToSixteen, type: 
     end
 
     it 'adds no queries for clients in the selected project types who are not in a PATH-funded project' do
-      pending('9014 item 2: the client list includes every client in the selected project types')
       queries_with_path_clients_only = queries_to_add_clients
 
       3.times { create_non_path_client }
@@ -166,6 +165,267 @@ RSpec.describe HudPathReport::Generators::Fy2026::QuestionEightToSixteen, type: 
       question_for(report).run_question!
 
       expect(path_clients(report).count).to eq(1)
+    end
+  end
+
+  # The report is filtered to MA-500. Per the FY2026 PATH spec, only PATH-funded stays count, and
+  # its one geographic filter is the PATH enrollment's own Enrollment CoC (3.16).
+  describe 'Enrollment CoC filter' do
+    let(:client) { create_client_with_warehouse_link }
+    let(:report) { new_report }
+
+    def client_row
+      path_clients(report).find_by(destination_client_id: client.destination_client.id)
+    end
+
+    it 'does not report a PATH enrollment in another CoC, even when the client has a later one' do
+      create_path_enrollment(client: client, entry_date: Date.new(2025, 11, 1), contact_date: Date.new(2025, 12, 1))
+      create_path_enrollment(
+        client: client,
+        entry_date: Date.new(2026, 3, 1),
+        contact_date: Date.new(2026, 3, 15),
+        enrollment_coc: 'MA-502',
+      )
+      build_service_history
+
+      question_for(report).run_question!
+
+      expect(client_row.first_date_in_program).to eq(Date.new(2025, 11, 1))
+    end
+
+    it 'does not report a client whose only PATH enrollment is in another CoC' do
+      create_enrollment(client: client, project: other_project, entry_date: Date.new(2025, 11, 1))
+      create_path_enrollment(
+        client: client,
+        entry_date: Date.new(2025, 11, 1),
+        contact_date: Date.new(2025, 12, 1),
+        enrollment_coc: 'MA-502',
+      )
+      build_service_history
+
+      question_for(report).run_question!
+
+      expect(client_row).to be_nil
+    end
+
+    # The spec doesn't say whether an earlier stay the Enrollment CoC filter leaves out counts, so
+    # the report keeps its earlier behavior: an earlier active stay in any Enrollment CoC means the
+    # client is not new.
+    it 'does not count a client as new when they have an earlier active PATH enrollment in another CoC' do
+      create_path_enrollment(
+        client: client,
+        entry_date: Date.new(2025, 9, 1),
+        contact_date: Date.new(2025, 10, 15),
+        enrollment_coc: 'MA-502',
+      )
+      create_path_enrollment(client: client, entry_date: Date.new(2025, 11, 1), contact_date: Date.new(2025, 12, 1))
+      build_service_history
+
+      question_for(report).run_question!
+
+      expect(client_row.first_date_in_program).to eq(Date.new(2025, 11, 1))
+      expect(client_row.new_client).to be(false)
+    end
+
+    # Open during the report range but with no contact, PATH status or exit in it
+    it 'counts a client as new when their only earlier PATH enrollment was not active in the report range' do
+      create_enrollment(
+        client: client,
+        project: path_project,
+        entry_date: Date.new(2025, 6, 1),
+        ClientEnrolledInPATH: 0,
+        DateOfPATHStatus: nil,
+        DateOfEngagement: nil,
+        enrollment_coc: 'MA-502',
+      )
+      create_path_enrollment(client: client, entry_date: Date.new(2025, 11, 1), contact_date: Date.new(2025, 12, 1))
+      build_service_history
+
+      question_for(report).run_question!
+
+      expect(client_row.first_date_in_program).to eq(Date.new(2025, 11, 1))
+      expect(client_row.new_client).to be(true)
+    end
+  end
+
+  # Pins what the report derives from one enrollment's activity: which date ranges make a stay
+  # active, the contact dates, the services and referrals jsonb, and the CMH flags. Some checks use
+  # the report range alone and others the report range clipped to the stay, so the dates below sit
+  # before entry or after exit, inside the report range, where the two ranges differ.
+  describe 'enrollment activity' do
+    let(:client) { create_client_with_warehouse_link }
+    let(:report) { new_report }
+    let(:entry_date) { Date.new(2025, 11, 1) }
+    let(:before_entry) { Date.new(2025, 10, 15) }
+
+    def client_row
+      path_clients(report).find_by(destination_client_id: client.destination_client.id)
+    end
+
+    # A stay that starts after the report start, with no exit, engagement or PATH status, so only
+    # the activity an example adds can make it active
+    def create_inactive_stay(**enrollment_options)
+      create_enrollment(
+        client: client,
+        project: path_project,
+        entry_date: entry_date,
+        ClientEnrolledInPATH: 0,
+        DateOfPATHStatus: nil,
+        DateOfEngagement: nil,
+        **enrollment_options,
+      )
+    end
+
+    def create_current_living_situation(enrollment:, date:)
+      create(
+        :hud_current_living_situation,
+        data_source_id: data_source.id,
+        EnrollmentID: enrollment.EnrollmentID,
+        PersonalID: enrollment.PersonalID,
+        InformationDate: date,
+      )
+    end
+
+    def create_path_record(enrollment:, date:, record_type:, type_provided:, referral_outcome: nil)
+      create(
+        :hud_service,
+        data_source_id: data_source.id,
+        EnrollmentID: enrollment.EnrollmentID,
+        PersonalID: enrollment.PersonalID,
+        DateProvided: date,
+        RecordType: util.record_type(record_type, true),
+        TypeProvided: type_provided,
+        ReferralOutcome: referral_outcome,
+      )
+    end
+
+    def create_path_service(enrollment:, date:, type_provided: 1)
+      create_path_record(enrollment: enrollment, date: date, record_type: 'PATH Service', type_provided: type_provided)
+    end
+
+    def create_path_referral(enrollment:, date:, type_provided:, referral_outcome:)
+      create_path_record(
+        enrollment: enrollment,
+        date: date,
+        record_type: 'PATH Referral',
+        type_provided: type_provided,
+        referral_outcome: referral_outcome,
+      )
+    end
+
+    def run_report
+      build_service_history
+      question_for(report).run_question!
+    end
+
+    describe 'which dates make a stay active' do
+      it 'reports a stay whose only activity is a Current Living Situation before entry, inside the report range' do
+        enrollment = create_inactive_stay
+        create_current_living_situation(enrollment: enrollment, date: before_entry)
+
+        run_report
+
+        expect(client_row).to be_present
+      end
+
+      it 'reports a stay whose only activity is a PATH service before entry, inside the report range' do
+        enrollment = create_inactive_stay
+        create_path_service(enrollment: enrollment, date: before_entry)
+
+        run_report
+
+        expect(client_row).to be_present
+      end
+
+      it 'does not report a stay whose only activity is an engagement date before entry, inside the report range' do
+        create_inactive_stay(DateOfEngagement: before_entry)
+
+        run_report
+
+        expect(client_row).to be_nil
+      end
+    end
+
+    describe 'row values' do
+      let(:exit_date) { Date.new(2026, 3, 1) }
+      let(:after_exit) { Date.new(2026, 4, 1) }
+      let(:enrollment) do
+        create_enrollment(
+          client: client,
+          project: path_project,
+          entry_date: entry_date,
+          exit_date: exit_date,
+          ClientEnrolledInPATH: 1,
+          DateOfPATHStatus: entry_date,
+          DateOfEngagement: Date.new(2025, 12, 1),
+        )
+      end
+
+      it 'clips contacts to the stay, keeps CLS duplicates, and adds each other date once' do
+        create_current_living_situation(enrollment: enrollment, date: before_entry)
+        2.times { create_current_living_situation(enrollment: enrollment, date: Date.new(2025, 12, 1)) }
+        create_current_living_situation(enrollment: enrollment, date: after_exit)
+        # Same day as the CLS records: not added again
+        create_path_service(enrollment: enrollment, date: Date.new(2025, 12, 1))
+        # Two services on one day count once
+        2.times { create_path_service(enrollment: enrollment, date: Date.new(2026, 1, 10)) }
+        create_path_service(enrollment: enrollment, date: after_exit)
+
+        run_report
+
+        expected_contacts = [
+          entry_date, # PATH status date
+          Date.new(2025, 12, 1),
+          Date.new(2025, 12, 1),
+          Date.new(2026, 1, 10),
+        ]
+        expect(client_row.contacts).to match_array(expected_contacts)
+      end
+
+      it 'stores services and referrals in the report range by ISO date, duplicates included' do
+        create_path_service(enrollment: enrollment, date: before_entry, type_provided: 2)
+        2.times { create_path_service(enrollment: enrollment, date: Date.new(2026, 1, 10)) }
+        create_path_service(enrollment: enrollment, date: after_exit, type_provided: 3)
+        create_path_referral(enrollment: enrollment, date: Date.new(2025, 12, 1), type_provided: 1, referral_outcome: 2)
+        create_path_referral(enrollment: enrollment, date: Date.new(2025, 12, 1), type_provided: 2, referral_outcome: 1)
+
+        run_report
+
+        expected_services = {
+          '2025-10-15' => [2],
+          '2026-01-10' => [1, 1],
+          '2026-04-01' => [3],
+        }
+        expected_referrals = {
+          '2025-12-01' => contain_exactly([1, 2], [2, 1]),
+        }
+        expect(client_row.services).to eq(expected_services)
+        expect(client_row.referrals).to match(expected_referrals)
+      end
+
+      it 'flags a community mental health service' do
+        create_path_service(enrollment: enrollment, date: Date.new(2026, 1, 10), type_provided: 4)
+
+        run_report
+
+        expect(client_row.cmh_service_provided).to be(true)
+      end
+
+      it 'flags a community mental health referral that was attained' do
+        create_path_referral(enrollment: enrollment, date: Date.new(2026, 1, 10), type_provided: 1, referral_outcome: 1)
+
+        run_report
+
+        expect(client_row.cmh_referral_provided_and_attained).to be(true)
+      end
+
+      it 'does not flag a community mental health referral that was not attained' do
+        create_path_referral(enrollment: enrollment, date: Date.new(2026, 1, 10), type_provided: 1, referral_outcome: 2)
+
+        run_report
+
+        expect(client_row.cmh_referral_provided_and_attained).to be(false)
+      end
     end
   end
 
@@ -204,7 +464,6 @@ RSpec.describe HudPathReport::Generators::Fy2026::QuestionEightToSixteen, type: 
     end
 
     it 'finishes without error when the enrollment it chose is deleted mid-run' do
-      pending('9014 item 2: the second enrollment lookup finds nothing and path_contact_dates reads EntryDate on nil')
       expected_contacts = expected_contacts_for(first_enrollment, contact_date: Date.new(2025, 12, 1))
       state = after_first_enrollment_lookup do
         # The importer soft-deletes rows missing from an export with update_all
@@ -214,15 +473,13 @@ RSpec.describe HudPathReport::Generators::Fy2026::QuestionEightToSixteen, type: 
       expect { question.run_question! }.not_to raise_error
 
       expect(state[:changed]).to be(true)
-      # If the client is reported, the row describes the one enrollment that was read
-      if client_row
-        expect(client_row.first_date_in_program).to eq(first_enrollment.EntryDate)
-        expect(client_row.contacts).to match_array(expected_contacts)
-      end
+      # The enrollment was read before the delete, so the row describes that one enrollment
+      expect(client_row).to be_present
+      expect(client_row.first_date_in_program).to eq(first_enrollment.EntryDate)
+      expect(client_row.contacts).to match_array(expected_contacts)
     end
 
     it 'describes one enrollment when a later enrollment appears mid-run' do
-      pending('9014 item 2: contact dates come from a second enrollment lookup that sees the new enrollment')
       later_contact_date = Date.new(2026, 3, 15)
       later_entry_date = Date.new(2026, 3, 1)
       expected_contacts_by_entry_date = {
