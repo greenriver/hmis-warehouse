@@ -201,8 +201,9 @@ RSpec.describe GrdaWarehouse::Tasks::ServiceHistory::Enrollment, type: :model do
     end
   end
 
-  # InvalidateClientInPlace keeps rows only for enrollments in this scope, so it must exclude exactly
-  # the enrollments rebuild_service_history! refuses. Each case uses real data, not stubs.
+  # PrepareInvalidatedClientForRebuild keeps rows only for enrollments in this scope, so it must
+  # exclude exactly the enrollments rebuild_service_history! refuses. Each case uses real data, not
+  # stubs.
   describe '.rebuildable' do
     let(:project) { create :grda_warehouse_hud_project, data_source: data_source, organization: organization, project_type: 0 } # ES-EE
     let!(:client) { create_client_with_warehouse_link(dob: '2000-01-01') }

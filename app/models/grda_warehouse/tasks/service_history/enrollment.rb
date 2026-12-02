@@ -21,9 +21,10 @@ module GrdaWarehouse::Tasks::ServiceHistory
     TH_PROJECT_TYPES = HudHelper.util.residential_project_type_numbers_by_code[:th]
     EARLIEST_ALLOWED_DATE = '1970-01-01'.to_date
 
-    # Enrollments rebuild_service_history! will build. InvalidateClientInPlace keeps an invalidated
-    # client's rows only for these, so including one the rebuild refuses leaves its rows stale, since no rebuild replaces them.
-    # Assumes processed_as has been cleared, so already_processed? isn't mirrored here.
+    # Enrollments rebuild_service_history! will build. PrepareInvalidatedClientForRebuild keeps an
+    # invalidated client's rows only for these, so including one the rebuild refuses leaves its rows
+    # stale, since no rebuild replaces them. Assumes processed_as has been cleared, so
+    # already_processed? isn't mirrored here.
     scope :rebuildable, -> do
       joins(:project, :data_source, :destination_client).
         where(arel_table[:EntryDate].gteq(EARLIEST_ALLOWED_DATE))

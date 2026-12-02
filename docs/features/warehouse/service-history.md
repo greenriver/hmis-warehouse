@@ -13,7 +13,7 @@ sources:
   - app/jobs/update_warehouse_clients_caches_job.rb
   - app/models/grda_warehouse/tasks/service_history/purge_for_deleted_data_sources.rb
   - app/models/concerns/service_history/builder.rb
-  - app/models/grda_warehouse/tasks/service_history/invalidate_client_in_place.rb
+  - app/models/grda_warehouse/tasks/service_history/prepare_invalidated_client_for_rebuild.rb
   - drivers/hmis/app/models/hmis/hud/concerns/service_history_queuer.rb
   - drivers/hmis_csv_importer/app/models/hmis_csv_importer/extensions/grda_warehouse/hud/enrollment_extension.rb
   - drivers/hmis_csv_twenty_twenty_six/app/models/hmis_csv_twenty_twenty_six/extensions/grda_warehouse/hud/enrollment_extension.rb
@@ -118,7 +118,7 @@ Neither method enqueues a rebuild. The caller enqueues one separately, as in "Ma
 
 ### Invalidating a destination client
 
-`Client#invalidate_service_history` deletes the client's `WarehouseClientsProcessed` row, so `GrdaWarehouse::Tasks::ServiceHistory::Add` picks the client up. `ServiceHistory::Builder.queue_clients` then runs `GrdaWarehouse::Tasks::ServiceHistory::InvalidateClientInPlace` on it, which keeps the rows each enrollment's rebuild will replace, so they stay readable until then, and deletes the rows no rebuild will replace. An enrollment whose rebuild fails keeps its old rows, with its `processing_error` set.
+`Client#invalidate_service_history` deletes the client's `WarehouseClientsProcessed` row, so `GrdaWarehouse::Tasks::ServiceHistory::Add` picks the client up. `ServiceHistory::Builder.queue_clients` then runs `GrdaWarehouse::Tasks::ServiceHistory::PrepareInvalidatedClientForRebuild` on it, which keeps the rows each enrollment's rebuild will replace and deletes the rows no rebuild will replace. Each rebuild swaps an enrollment's entry and exit rows in one transaction, so those stay readable throughout; its day rows are missing briefly until they are re-imported. An enrollment whose rebuild fails before that transaction commits keeps its old rows, with its `processing_error` set.
 
 `Client#force_full_service_history_rebuild` instead deletes the client's `service_history_enrollments` rows immediately, so the client has no service history until the rebuild runs. `Client#merge_from` calls it on both clients.
 

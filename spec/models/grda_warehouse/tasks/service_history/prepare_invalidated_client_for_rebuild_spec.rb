@@ -9,7 +9,7 @@
 require 'rails_helper'
 require_relative '../../../../shared_contexts/hud_enrollment_builders'
 
-RSpec.describe GrdaWarehouse::Tasks::ServiceHistory::InvalidateClientInPlace, type: :model do
+RSpec.describe GrdaWarehouse::Tasks::ServiceHistory::PrepareInvalidatedClientForRebuild, type: :model do
   include_context 'HUD enrollment builders'
 
   let(:es_entry_exit) { HudHelper.util.project_type_number_from_code(:es_entry_exit).first }
@@ -48,7 +48,7 @@ RSpec.describe GrdaWarehouse::Tasks::ServiceHistory::InvalidateClientInPlace, ty
     )
   end
 
-  def invalidate_in_place
+  def invalidate_and_prepare
     destination_client.invalidate_service_history
     described_class.new(destination_client.reload).run!
   end
@@ -62,12 +62,31 @@ RSpec.describe GrdaWarehouse::Tasks::ServiceHistory::InvalidateClientInPlace, ty
     rebuild_all_service_history
   end
 
+  context 'when the client has not been invalidated' do
+    let!(:removed_enrollment) do
+      create_enrollment(client: client, project: project, entry_date: 20.days.ago.to_date)
+    end
+
+    before do
+      GrdaWarehouse::Tasks::ServiceHistory::Enrollment.find(removed_enrollment.id).rebuild_service_history!
+      removed_enrollment.destroy!
+      GrdaWarehouse::WarehouseClientsProcessed.update_cached_counts(client_ids: [destination_client.id])
+    end
+
+    it 'does nothing' do
+      described_class.new(destination_client.reload).run!
+
+      expect(service_history_for(removed_enrollment)).to exist
+      expect(valid_enrollment.reload.processed_as).to be_present
+    end
+  end
+
   context 'when every row belongs to a current enrollment' do
     it 'keeps the rows and clears processed_as on the source enrollments' do
       service_day_count = service_days_for(valid_enrollment).count
       expect(service_day_count).to be_positive
 
-      invalidate_in_place
+      invalidate_and_prepare
 
       expect(record_types_for(valid_enrollment)).to eq(['entry', 'exit'])
       expect(service_days_for(valid_enrollment).count).to eq(service_day_count)
@@ -88,7 +107,7 @@ RSpec.describe GrdaWarehouse::Tasks::ServiceHistory::InvalidateClientInPlace, ty
     it "deletes the enrollment's rows and day rows and keeps the others" do
       expect(service_days_for(removed_enrollment)).to exist
 
-      invalidate_in_place
+      invalidate_and_prepare
 
       expect(service_history_for(removed_enrollment)).not_to exist
       expect(service_days_for(removed_enrollment)).not_to exist
@@ -99,7 +118,7 @@ RSpec.describe GrdaWarehouse::Tasks::ServiceHistory::InvalidateClientInPlace, ty
       other_client_row = service_history_for(removed_enrollment).entry.first.dup
       other_client_row.update!(client_id: create_client_with_warehouse_link.destination_client.id)
 
-      invalidate_in_place
+      invalidate_and_prepare
 
       expect(GrdaWarehouse::ServiceHistoryEnrollment.where(id: other_client_row.id)).to exist
     end
@@ -119,7 +138,7 @@ RSpec.describe GrdaWarehouse::Tasks::ServiceHistory::InvalidateClientInPlace, ty
     it "deletes the enrollment's rows" do
       expect(service_history_for(orphaned_enrollment)).to exist
 
-      invalidate_in_place
+      invalidate_and_prepare
 
       expect(service_history_for(orphaned_enrollment)).not_to exist
       expect(record_types_for(valid_enrollment)).to eq(['entry', 'exit'])
@@ -139,7 +158,7 @@ RSpec.describe GrdaWarehouse::Tasks::ServiceHistory::InvalidateClientInPlace, ty
     it "deletes the enrollment's rows, which the rebuild would refuse to replace" do
       expect(service_history_for(early_enrollment)).to exist
 
-      invalidate_in_place
+      invalidate_and_prepare
 
       expect(service_history_for(early_enrollment)).not_to exist
       expect(record_types_for(valid_enrollment)).to eq(['entry', 'exit'])
@@ -175,7 +194,7 @@ RSpec.describe GrdaWarehouse::Tasks::ServiceHistory::InvalidateClientInPlace, ty
     it "deletes the enrollment's rows" do
       expect(service_history_for(other_enrollment)).to exist
 
-      invalidate_in_place
+      invalidate_and_prepare
 
       expect(service_history_for(other_enrollment)).not_to exist
       expect(record_types_for(valid_enrollment)).to eq(['entry', 'exit'])
@@ -208,7 +227,7 @@ RSpec.describe GrdaWarehouse::Tasks::ServiceHistory::InvalidateClientInPlace, ty
     it "deletes the moved enrollment's rows from the original destination and keeps the others" do
       expect(record_types_for(moved_enrollment)).to eq(['entry', 'exit'])
 
-      invalidate_in_place
+      invalidate_and_prepare
 
       expect(service_history_for(moved_enrollment)).not_to exist
       expect(record_types_for(valid_enrollment)).to eq(['entry', 'exit'])
@@ -231,7 +250,7 @@ RSpec.describe GrdaWarehouse::Tasks::ServiceHistory::InvalidateClientInPlace, ty
     end
 
     it 'clears processed_as without error' do
-      expect { invalidate_in_place }.not_to raise_error
+      expect { invalidate_and_prepare }.not_to raise_error
 
       expect(valid_enrollment.reload.processed_as).to be_nil
     end
@@ -259,7 +278,7 @@ RSpec.describe GrdaWarehouse::Tasks::ServiceHistory::InvalidateClientInPlace, ty
     end
 
     it 'deletes it, as the full rebuild did' do
-      invalidate_in_place
+      invalidate_and_prepare
 
       expect(record_types_for(valid_enrollment)).to eq(['entry', 'exit'])
     end

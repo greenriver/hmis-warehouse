@@ -14,9 +14,10 @@
 # delete-and-rebuild (Client#force_full_service_history_rebuild). An enrollment whose rebuild fails
 # before that transaction commits keeps its old rows; a full delete-and-rebuild would leave none.
 #
-# Does not touch WarehouseClientsProcessed; the caller has already invalidated the client.
+# Does nothing unless the client has been invalidated (Client#invalidate_service_history), and does
+# not touch WarehouseClientsProcessed itself.
 module GrdaWarehouse::Tasks::ServiceHistory
-  class InvalidateClientInPlace
+  class PrepareInvalidatedClientForRebuild
     include ArelHelper
 
     # Rows each enrollment's rebuild replaces
@@ -32,11 +33,13 @@ module GrdaWarehouse::Tasks::ServiceHistory
     end
 
     def run!
+      return unless client.service_history_invalidated?
+
       # No per-client lock: queue_clients serializes callers under ServiceHistory::Builder::ADVISORY_LOCK_NAME,
       # and running alongside Client#force_full_service_history_rebuild is harmless (both only delete this
       # client's rows and clear processed_as). Sharing that method's lock would make it skip silently.
       # source_enrollments spans data sources, so this can deadlock with an import updating or soft-deleting Enrollment rows
-      GrdaWarehouseBase.retry_on_deadlock("invalidate in place client #{client.id}") do
+      GrdaWarehouseBase.retry_on_deadlock("prepare invalidated client #{client.id} for rebuild") do
         delete_rows_the_rebuild_will_not_replace
         client.source_enrollments.update_all(processed_as: nil)
       end
