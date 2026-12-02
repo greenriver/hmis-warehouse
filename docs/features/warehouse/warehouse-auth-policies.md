@@ -170,9 +170,9 @@ Fragment caches that render a client's PII must include `client_restricted?(clie
 
 Hidden clients are excluded from every warehouse-side client search by name or SSN. Search by DOB and lookup by exact warehouse id or PersonalID still find them: restriction blocks PII display and search by PII, not access to the record.
 
-New search code that matches on name or SSN should go through `Client.text_search`, or add `GrdaWarehouse::HiddenClients.not_hidden(column, user: current_user)` to its query. HMIS front-end search has its own restriction handling (see [HMIS Restricted Records](../hmis/hmis-restricted-records.md)). The HMIS CE client search (`Hmis::Ce::ClientProxy`) calls `text_search` with no warehouse user, so it hides every restricted client.
+New search code that matches on name or SSN should go through `Client.text_search`, or add `GrdaWarehouse::HiddenClients.not_hidden(column, viewer: current_user)` to its query. HMIS front-end search has its own restriction handling (see [HMIS Restricted Records](../hmis/hmis-restricted-records.md)). The HMIS CE client search (`Hmis::Ce::ClientProxy`) calls `text_search` with no warehouse user, so it hides every restricted client.
 
-Pass `user:` to limit results to `Client.searchable_to(user)`. `text_search` checks visibility against its matches only, because building a user's whole searchable set takes seconds for users who can see most clients. `user:` also keeps restricted clients the user can view in the results. A caller that must not add the `searchable_to` filter passes `restricted_viewer:` instead.
+Pass `user:` to limit results to `Client.searchable_to(user)`. `text_search` checks visibility against its matches only, because building a user's whole searchable set takes seconds for users who can see most clients. `user:` also keeps restricted clients the user can view in the results. A caller that must not add the `searchable_to` filter passes `viewer:` instead.
 
 ### OP Analytics and Superset `analytics.client_piis`
 
