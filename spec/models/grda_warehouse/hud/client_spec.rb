@@ -445,6 +445,8 @@ RSpec.describe GrdaWarehouse::Hud::Client, type: :model do
     end
     context 'when consent validity is one year' do
       before(:each) do
+        # consent_validity_period reads release_duration from Config, not the instance
+        GrdaWarehouse::Config.first_or_create.update!(release_duration: 'One Year')
         client.instance_variable_set(:@release_duration, 'One Year')
         client_signed_yesterday.instance_variable_set(:@release_duration, 'One Year')
         client_signed_2_years_ago_short_consent.instance_variable_set(:@release_duration, 'One Year')
@@ -479,12 +481,7 @@ RSpec.describe GrdaWarehouse::Hud::Client, type: :model do
         client_signed_yesterday.save
         client_signed_2_years_ago.save
         client_signed_2_years_ago_short_consent.save
-        config = GrdaWarehouse::Config.first
-        if config.present?
-          config.update(release_duration: 'One Year')
-        else
-          GrdaWarehouse::Config.create(release_duration: 'One Year')
-        end
+        GrdaWarehouse::Config.first_or_create.update!(release_duration: 'One Year')
         GrdaWarehouse::Hud::Client.revoke_expired_consent
         expect(GrdaWarehouse::Hud::Client.full_housing_release_on_file.count).to eq(1)
       end
@@ -535,12 +532,7 @@ RSpec.describe GrdaWarehouse::Hud::Client, type: :model do
         client_signed_2_years_ago_short_consent.update(consent_form_signed_on: 2.years.ago.to_date - 1.day)
         client_signed_3_years_ago_short_consent.save
 
-        config = GrdaWarehouse::Config.first
-        if config.present?
-          config.update(release_duration: 'Two Years')
-        else
-          GrdaWarehouse::Config.create(release_duration: 'Two Years')
-        end
+        GrdaWarehouse::Config.first_or_create.update!(release_duration: 'Two Years')
         GrdaWarehouse::Hud::Client.revoke_expired_consent
         expect(GrdaWarehouse::Hud::Client.full_housing_release_on_file.count).to eq(1)
       end
