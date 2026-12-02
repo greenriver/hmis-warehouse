@@ -70,32 +70,25 @@ RSpec.shared_context 'RailsSystemHelper' do
     fill_in 'Password', with: password
     click_button 'Sign In'
 
-    # Check if sign in was successful - look for user name or absence of sign in form
-    return true if page.has_content?(user.first_name) # Success - user name appears
-
-    if page.has_content?('Sign In')
-      # Still on sign in page - check for error messages
-      if page.has_content?('Invalid') || page.has_content?('error')
-        puts 'Sign in failed with error message'
-      else
-        puts 'Sign in failed - still on sign in page'
-      end
+    # Leaving the sign-in page means success. Capybara retries this until the redirect lands, so
+    # only a failed sign-in waits out the full timeout. Checking for text that is absent on
+    # success (the user's name sits in a collapsed menu) cost two full timeouts per sign-in.
+    signed_in = page.has_no_current_path?(new_user_session_path)
+    unless signed_in
+      puts 'Sign in failed - still on sign in page'
       puts page.body if ENV['DEBUG_TESTS']
-      false
-    else
-      # Signed in but user name not visible - might be in a different element
-      puts 'Signed in successfully (user name not immediately visible)'
-      true
     end
+    signed_in
   end
 
   def sign_out_user
-    if page.has_link?('Sign Out')
-      page.click_link('Sign Out')
-    elsif page.has_link?('Account')
-      page.click_link('Account')
-      page.click_link('Sign Out')
-    end
+    # Sign Out sits under the collapsed Account menu at the default window size. Check without
+    # waiting so the common case doesn't spend a full timeout looking for a hidden link.
+    page.click_link('Account') unless page.has_link?('Sign Out', wait: 0)
+    page.click_link('Sign Out')
+
+    # Wait for the sign-out to finish so a following visit can't cut off the DELETE request
+    page.has_content?('Sign In')
   end
 
   def fill_in_form(form_data = {})
