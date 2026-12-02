@@ -181,4 +181,107 @@ RSpec.describe 'Chronic and HUD Chronic warehouse reports', type: :request do
       end
     end
   end
+
+  # A name filter matches a restricted client only for a runner who can view it, so these reports
+  # are run by someone else and viewed by +user+.
+  shared_examples 'a name-filtered report viewed by another user' do |report_factory:, chronic_key:, url:, show_path:, index_path:|
+    let!(:report) { create(:touch_point_report, url: url, name: url) }
+    let!(:project) { create(:hud_project, data_source: hmis_ds) }
+    let(:viewer_role) { create(:role, can_view_clients: true, can_view_restricted_clients: true) }
+    let(:show_route) { show_path }
+    let(:index_route) { index_path }
+    let(:both_rows) { [client_row(restricted_destination_client, chronic_key: chronic_key), client_row(open_destination_client, chronic_key: chronic_key)] }
+
+    def saved_report(factory, filter:, rows:)
+      create(factory, parameters: { 'date' => Date.current.to_s, 'filter' => { 'on' => Date.current.to_s }.merge(filter) }, data: rows, client_count: rows.size)
+    end
+
+    def client_ids_on_page
+      response.body.scan(/jClientID-(\d+)\b/).flatten.map(&:to_i).uniq
+    end
+
+    def report_link_text(report_record)
+      href = send(show_route, report_record)
+      Nokogiri::HTML(response.body).css("a[href='#{href}']:not([data-method])").map { |a| a.text.squish }
+    end
+
+    before do
+      collection.set_viewables({ reports: [report.id] })
+      create(:hud_enrollment, data_source_id: hmis_ds.id, PersonalID: restricted_source_client.PersonalID, ProjectID: project.ProjectID)
+    end
+
+    describe 'show' do
+      let!(:name_filtered) { saved_report(report_factory, filter: { 'name' => 'last' }, rows: both_rows) }
+
+      it 'leaves out a restricted client the viewer cannot view' do
+        get send(show_route, name_filtered)
+
+        expect(client_ids_on_page).to contain_exactly(open_destination_client.id)
+      end
+
+      it 'leaves the restricted client out of the Excel export' do
+        GrdaWarehouse::Config.first_or_create.update!(include_pii_in_detail_downloads: true)
+
+        get send(show_route, name_filtered, format: :xlsx)
+
+        expect(workbook_rows.drop(1).map(&:first)).to contain_exactly(open_destination_client.id)
+      end
+
+      it 'keeps the restricted client for a viewer with can_view_restricted_clients at its project' do
+        grant_project_access(user, viewer_role, [project], mode: :acl)
+
+        get send(show_route, name_filtered)
+
+        expect(client_ids_on_page).to contain_exactly(restricted_destination_client.id, open_destination_client.id)
+      end
+
+      it 'keeps the restricted client in a report with no name filter' do
+        unfiltered = saved_report(report_factory, filter: {}, rows: both_rows)
+
+        get send(show_route, unfiltered)
+
+        expect(client_ids_on_page).to contain_exactly(restricted_destination_client.id, open_destination_client.id)
+      end
+    end
+
+    describe 'index' do
+      let!(:restricted_match) { saved_report(report_factory, filter: { 'name' => 'last' }, rows: both_rows) }
+      let!(:open_match) { saved_report(report_factory, filter: { 'name' => 'Openlast' }, rows: [client_row(open_destination_client, chronic_key: chronic_key)]) }
+      let!(:unfiltered) { saved_report(report_factory, filter: {}, rows: both_rows) }
+
+      it 'hides the client count only on a name-filtered report that includes a client the viewer cannot view' do
+        get send(index_route)
+
+        expect(report_link_text(restricted_match)).to eq(['View clients'])
+        expect(report_link_text(open_match)).to eq(['1 clients'])
+        expect(report_link_text(unfiltered)).to eq(['2 clients'])
+      end
+
+      it 'shows the client count to a viewer with can_view_restricted_clients at the client\'s project' do
+        grant_project_access(user, viewer_role, [project], mode: :acl)
+
+        get send(index_route)
+
+        expect(report_link_text(restricted_match)).to eq(['2 clients'])
+      end
+    end
+  end
+
+  describe 'WarehouseReports::ChronicController with a name filter' do
+    it_behaves_like 'a name-filtered report viewed by another user',
+                    report_factory: :chronic_report,
+                    chronic_key: 'chronic',
+                    url: 'warehouse_reports/chronic',
+                    show_path: :warehouse_reports_chronic_path,
+                    index_path: :warehouse_reports_chronic_index_path
+  end
+
+  describe 'WarehouseReports::HudChronicsController with a name filter' do
+    it_behaves_like 'a name-filtered report viewed by another user',
+                    report_factory: :hud_chronic_report,
+                    chronic_key: 'hud_chronic',
+                    url: 'warehouse_reports/hud_chronics',
+                    show_path: :warehouse_reports_hud_chronic_path,
+                    index_path: :warehouse_reports_hud_chronics_path
+  end
 end

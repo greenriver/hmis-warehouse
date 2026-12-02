@@ -377,8 +377,8 @@ module GrdaWarehouse::Hud
       where(id: shs_query.select(:client_id))
     end
 
-    scope :full_text_search, ->(text, restricted_viewer: nil) do
-      text_search(text, client_scope: current_scope, sorted: false, restricted_viewer: restricted_viewer)
+    scope :full_text_search, ->(text, viewer: nil) do
+      text_search(text, client_scope: current_scope, sorted: false, viewer: viewer)
     end
 
     scope :needs_history_pdf, -> do
@@ -1834,14 +1834,15 @@ module GrdaWarehouse::Hud
 
     # @param client_scope [GrdaWarehouse::Hud::Client.source] source clients to search in
     # @param user [User] limit results to clients searchable_to this user
-    # @param restricted_viewer [User] include restricted clients this user can view (see HiddenClients.not_hidden)
+    # @param viewer [User] include restricted clients this user can view (see HiddenClients.not_hidden).
+    #   Defaults to +user+; pass it alone to keep those clients without the searchable_to filter.
     # @param sorted [Boolean] order results by closest match to text
     # @param with_score [Boolean] add the match score as a #score attribute on results.
-    def self.text_search(text, client_scope: nil, user: nil, restricted_viewer: user, sorted: false, with_score: false)
+    def self.text_search(text, client_scope: nil, user: nil, viewer: user, sorted: false, with_score: false)
       # Get search results from client scope. Then return the unique destination client records that map to those matching source records
       relation = (client_scope || self) # rubocop:disable Style/RedundantParentheses
       # with resolve_for_join_query, results are client.scope.select(:client_id, :score) suitable for subquery
-      name_and_ssn_filter = GrdaWarehouse::HiddenClients.not_hidden(arel_table[:id], user: restricted_viewer)
+      name_and_ssn_filter = GrdaWarehouse::HiddenClients.not_hidden(arel_table[:id], viewer: viewer)
       results = relation.searchable.text_searcher(text, sorted: sorted, resolve_for_join_query: true, name_and_ssn_filter: name_and_ssn_filter)
       return relation.none if results.nil?
 
@@ -1879,7 +1880,7 @@ module GrdaWarehouse::Hud
     # Must match 3 of four First Name, Last Name, SSN, DOB
     # SSN can be full 9 or last 4
     # Names can potentially be switched.
-    def self.strict_search(criteria, client_scope: none, restricted_viewer: nil)
+    def self.strict_search(criteria, client_scope: none, viewer: nil)
       first_name = criteria[:first_name]&.strip
       last_name = criteria[:last_name]&.strip
       dob = criteria[:dob]&.to_date
@@ -1936,7 +1937,7 @@ module GrdaWarehouse::Hud
         where(id: matching_ids).
         preload(:destination_client).
         map { |m| m.destination_client.id }
-      where(id: ids).where(GrdaWarehouse::HiddenClients.not_hidden(arel_table[:id], user: restricted_viewer))
+      where(id: ids).where(GrdaWarehouse::HiddenClients.not_hidden(arel_table[:id], viewer: viewer))
     end
 
     def gender
@@ -2224,13 +2225,13 @@ module GrdaWarehouse::Hud
     POTENTIAL_MATCHES_LIMIT = 20
 
     # Build a set of potential client matches grouped by criteria
-    # @param restricted_viewer [User] include restricted clients this user can view
-    def potential_matches(restricted_viewer: nil)
+    # @param viewer [User] include restricted clients this user can view
+    def potential_matches(viewer: nil)
       @potential_matches ||= {}
-      @potential_matches[restricted_viewer&.id] ||= {}.tap do |m|
+      @potential_matches[viewer&.id] ||= {}.tap do |m|
         scores_by_id = {}
         potential_match_search_queries.each do |query|
-          self.class.text_search(query, client_scope: self.class, sorted: true, with_score: true, restricted_viewer: restricted_viewer).where.not(id: id).each do |candidate|
+          self.class.text_search(query, client_scope: self.class, sorted: true, with_score: true, viewer: viewer).where.not(id: id).each do |candidate|
             score = candidate.score.to_f
             scores_by_id[candidate.id] = score if scores_by_id[candidate.id].nil? || score > scores_by_id[candidate.id]
           end

@@ -229,9 +229,9 @@ RSpec.describe GrdaWarehouse::Hud::Client, type: :model do
           expect(GrdaWarehouse::Hud::Client.text_search('999-88-7777', user: user).to_a).to eq([])
         end
 
-        it 'finds it through restricted_viewer without a searchable_to filter' do
+        it 'finds it through viewer without a searchable_to filter' do
           grant_project_access(user, viewer_role, [p1], mode: :acl)
-          expect(GrdaWarehouse::Hud::Client.text_search('Zzrestrict Zzclient', restricted_viewer: user).to_a).to eq([restricted_destination_client])
+          expect(GrdaWarehouse::Hud::Client.text_search('Zzrestrict Zzclient', viewer: user).to_a).to eq([restricted_destination_client])
         end
 
         it 'still excludes it when called with no viewer' do
@@ -244,8 +244,8 @@ RSpec.describe GrdaWarehouse::Hud::Client, type: :model do
 
           before { grant_project_access(user, viewer_role, [p1], mode: :acl) }
 
-          it 'finds the restricted client for a restricted_viewer with the permission at its project' do
-            expect(GrdaWarehouse::Hud::Client.strict_search(criteria, client_scope: GrdaWarehouse::Hud::Client, restricted_viewer: user).to_a).to eq([restricted_destination_client])
+          it 'finds the restricted client for a viewer with the permission at its project' do
+            expect(GrdaWarehouse::Hud::Client.strict_search(criteria, client_scope: GrdaWarehouse::Hud::Client, viewer: user).to_a).to eq([restricted_destination_client])
           end
 
           it 'excludes it with no viewer' do
@@ -263,8 +263,8 @@ RSpec.describe GrdaWarehouse::Hud::Client, type: :model do
             grant_project_access(user, viewer_role, [p1], mode: :acl)
           end
 
-          it 'lists the restricted client for a restricted_viewer with the permission at its project' do
-            expect(searcher.potential_matches(restricted_viewer: user)[:by_name].to_a).to eq([restricted_destination_client])
+          it 'lists the restricted client for a viewer with the permission at its project' do
+            expect(searcher.potential_matches(viewer: user)[:by_name].to_a).to eq([restricted_destination_client])
           end
 
           it 'omits it with no viewer' do

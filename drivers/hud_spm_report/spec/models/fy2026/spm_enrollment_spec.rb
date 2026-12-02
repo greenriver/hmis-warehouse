@@ -155,7 +155,7 @@ RSpec.describe HudSpmReport::Fy2026::SpmEnrollment, type: :model, exclude_fixpoi
         viewer = create(:acl_user)
         grant_project_access(viewer, viewer_role, [p1], mode: :acl)
 
-        results = HudSpmReport::Fy2026::SpmEnrollment.search_clients(HudSpmReport::Fy2026::SpmEnrollment.all, 'Restrictedlast', user: viewer)
+        results = HudSpmReport::Fy2026::SpmEnrollment.search_clients(HudSpmReport::Fy2026::SpmEnrollment.all, 'Restrictedlast', viewer: viewer)
         expect(results).to contain_exactly(restricted_enrollment)
       end
 
@@ -163,7 +163,7 @@ RSpec.describe HudSpmReport::Fy2026::SpmEnrollment, type: :model, exclude_fixpoi
         viewer = create(:acl_user)
         grant_project_access(viewer, viewer_role, [p2], mode: :acl)
 
-        results = HudSpmReport::Fy2026::SpmEnrollment.search_clients(HudSpmReport::Fy2026::SpmEnrollment.all, 'Restrictedlast', user: viewer)
+        results = HudSpmReport::Fy2026::SpmEnrollment.search_clients(HudSpmReport::Fy2026::SpmEnrollment.all, 'Restrictedlast', viewer: viewer)
         expect(results).to be_empty
       end
     end

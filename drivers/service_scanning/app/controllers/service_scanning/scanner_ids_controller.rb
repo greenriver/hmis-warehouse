@@ -22,7 +22,7 @@ module ServiceScanning
         text_search(
           params[:q],
           client_scope: client_search_scope,
-          restricted_viewer: current_user,
+          viewer: current_user,
         ).
         order(LastName: :asc, FirstName: :asc)
       @pagy, @clients = pagy(@clients)

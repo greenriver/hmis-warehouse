@@ -19,7 +19,7 @@
 #   correlated column into a UNION, so the predicate can't be built from the unions below.
 #
 # These sets are the same for every user. The can_view_restricted_clients override is applied on
-# top of them by UserBaseContext#client_restricted? and by #not_hidden(user:), which a spec pins equal.
+# top of them by UserBaseContext#client_restricted? and by #not_hidden(viewer:), which a spec pins equal.
 module GrdaWarehouse::HiddenClients
   # The members of +client_ids+ (source or destination ids) that are inactive, in one query.
   # @param client_ids [Enumerable<Integer>]
@@ -79,15 +79,15 @@ module GrdaWarehouse::HiddenClients
   # NOT EXISTS over an indexed column, and a NULL column is kept. Without a permitted user the
   # branches are ANDed, so Postgres plans each as an anti-join probe per candidate row.
   #
-  # With +user+, a restricted client stays visible when the user can view it under
+  # With +viewer+, a restricted client stays visible when the viewer can view it under
   # can_view_restricted_clients, matching UserBaseContext#client_restricted?. Inactive clients stay hidden.
   # The restricted branches then sit inside an OR with the enrollment check. Postgres only turns
   # top-level ANDed NOT EXISTS into anti-joins, so these run as correlated subplans: still one
   # index probe per candidate row. The inactive branches stay ANDed and remain anti-joins.
   # @param column [Arel::Attributes::Attribute, Arel::Nodes::Node]
-  # @param user [User, nil] the viewer; nil hides every restricted client
+  # @param viewer [User, nil] nil hides every restricted client
   # @return [Arel::Nodes::Node]
-  def self.not_hidden(column, user: nil)
+  def self.not_hidden(column, viewer: nil)
     rr_t = Hmis::RestrictedRecord.arel_table
     marks_t = GrdaWarehouse::ClientRetentionMark.arel_table
     me = GrdaWarehouse::WarehouseClient.arel_table.alias(:hidden_me)
@@ -119,7 +119,7 @@ module GrdaWarehouse::HiddenClients
     not_restricted = [directly_restricted, sibling_restricted, source_restricted, destination_restricted].map { |subquery| subquery.exists.not }.inject(:and)
     not_inactive = [directly_marked, source_marked].map { |subquery| subquery.exists.not }.inject(:and)
 
-    project_ids = user&.policy_context&.restricted_client_project_ids
+    project_ids = viewer&.policy_context&.restricted_client_project_ids
     return not_restricted.and(not_inactive) if project_ids.blank?
 
     not_inactive.and(not_restricted.or(enrolled_in_identity(column, project_ids)))

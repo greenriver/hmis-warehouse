@@ -8,6 +8,8 @@
 
 module GrdaWarehouse::WarehouseReports
   class HudChronicReport < Base
+    include NameFilteredClients
+
     def headers_for_export
       headers = ['Warehouse Client ID']
       headers += ['First Name', 'Last Name', 'DOB'] if ::GrdaWarehouse::Config.get(:include_pii_in_detail_downloads)
@@ -16,7 +18,7 @@ module GrdaWarehouse::WarehouseReports
     end
 
     def rows_for_export(user:)
-      data.map do |client|
+      clients_visible_to(user).map do |client|
         chronic = client['hud_chronic']
         disabilities = client['source_disabilities'].gsub('<br />', ', ')
         data_sources = client['data_sources']

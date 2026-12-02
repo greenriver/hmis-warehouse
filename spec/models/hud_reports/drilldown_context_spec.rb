@@ -119,7 +119,7 @@ RSpec.describe HudReports::DrilldownContext, type: :model do
       it 'applies search_clients when searching' do
         allow(context).to receive(:searchable?).and_return(true)
         allow(model).to receive(:respond_to?).with(:search_clients).and_return(true)
-        expect(model).to receive(:search_clients).with(base_scope, 'John', user: viewer).and_return(:filtered)
+        expect(model).to receive(:search_clients).with(base_scope, 'John', viewer: viewer).and_return(:filtered)
 
         expect(context.filtered_scope).to eq(:filtered)
       end

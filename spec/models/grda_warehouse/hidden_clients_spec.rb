@@ -148,7 +148,7 @@ RSpec.describe GrdaWarehouse::HiddenClients, type: :model do
       end
 
       def visible_ids_for(viewer)
-        GrdaWarehouse::Hud::Client.where(described_class.not_hidden(GrdaWarehouse::Hud::Client.arel_table[:id], user: viewer)).pluck(:id)
+        GrdaWarehouse::Hud::Client.where(described_class.not_hidden(GrdaWarehouse::Hud::Client.arel_table[:id], viewer: viewer)).pluck(:id)
       end
 
       before do

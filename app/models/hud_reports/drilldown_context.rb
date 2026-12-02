@@ -115,7 +115,7 @@ module HudReports
 
       model = base_scope.model
       if model.respond_to?(:search_clients)
-        model.search_clients(base_scope, search_term, user: viewer)
+        model.search_clients(base_scope, search_term, viewer: viewer)
       else
         base_scope
       end

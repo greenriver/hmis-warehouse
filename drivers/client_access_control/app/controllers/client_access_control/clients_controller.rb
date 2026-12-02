@@ -73,7 +73,7 @@ class ClientAccessControl::ClientsController < ApplicationController
     @client = client_source.new(criteria || {}) # populates form inputs
     if criteria
       @search_performed = true
-      clients = client_source.strict_search(criteria, client_scope: client_search_scope, restricted_viewer: current_user)
+      clients = client_source.strict_search(criteria, client_scope: client_search_scope, viewer: current_user)
     else
       clients = client_source.none
     end
@@ -209,7 +209,7 @@ class ClientAccessControl::ClientsController < ApplicationController
   end
 
   private def set_potential_matches
-    @potential_matches = @client.potential_matches(restricted_viewer: current_user)
+    @potential_matches = @client.potential_matches(viewer: current_user)
   end
 
   # Only allow a trusted parameters.
