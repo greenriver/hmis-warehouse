@@ -432,4 +432,47 @@ RSpec.describe 'Combine Enrollments related records when a rolling window no lon
       expect(deleted_ids(GrdaWarehouse::Hud::Service, :ServicesID, ['S-9'])).to eq(['S-9'])
     end
   end
+
+  it 'counts only the soft-deleted records as removed in the import log' do
+    summary = HmisCsvImporter::Importer::ImporterLog.order(:id).last.summary
+    deleted = GrdaWarehouse::Hud::IncomeBenefit.with_deleted.where.not(DateDeleted: nil).pluck(:IncomeBenefitsID)
+
+    aggregate_failures do
+      expect(deleted).to contain_exactly('IB-3-3', 'IB-21-1', 'IB-9-1', 'IB-9-3')
+      expect(summary.dig('IncomeBenefits.csv', 'removed')).to eq(4)
+    end
+  end
+end
+
+RSpec.describe 'Combine Enrollments related records when a rolling window no longer covers any night of a stay', type: :model do
+  include CombineEnrollmentsRelatedHelpers
+  include CombineEnrollmentsToggleHelpers
+
+  before(:all) do
+    GrdaWarehouse::Utility.clear!
+    HmisCsvImporter::Utility.clear!
+    data_source = create(:unversioned_combined_enrollments_ds)
+    create(:unversioned_combined_enrollment_project, data_source_id: data_source.id, ProjectID: 'P-1')
+    import_fixture(data_source)
+
+    # The window starts on the stay's exit date, so the file has none of E-1, E-2, E-3 or their records.
+    import_filtered_fixture(
+      data_source,
+      drop: /\A(E-[123],|X-E-[123],|IB-[123]-|S-[123],)/,
+      range_start: '2025-01-05',
+    )
+  end
+
+  after(:all) do
+    GrdaWarehouse::Utility.clear!
+    HmisCsvImporter::Utility.clear!
+  end
+
+  it 'keeps the surviving enrollment with its entry record and the final exit-stage record' do
+    aggregate_failures do
+      expect(GrdaWarehouse::Hud::Enrollment.where(ProjectID: 'P-1', PersonalID: 'C-1').pluck(:EnrollmentID)).to eq(['E-1'])
+      expect(live_income_benefit_ids('E-1')).to contain_exactly('IB-1-1', 'IB-3-3')
+      expect(live_service_ids('E-1')).to contain_exactly('S-1')
+    end
+  end
 end

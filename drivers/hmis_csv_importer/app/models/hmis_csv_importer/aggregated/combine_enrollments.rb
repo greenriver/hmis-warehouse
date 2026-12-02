@@ -182,21 +182,29 @@ module HmisCsvImporter::Aggregated
     # @return [Array(Array<String>, Array<String>)] staged surviving enrollment IDs whose own vendor enrollment
     #   is not in the file, and those whose group's final vendor enrollment is not in the file
     private def surviving_enrollments_missing_from_file
-      @surviving_enrollments_missing_from_file ||= begin
-        staged = enrollment_destination.where(importer_log_id: importer_log.id, data_source_id: importer_log.data_source_id)
-        in_file = staged.where.not(source_type: enrollment_source.name).pluck(:EnrollmentID).to_set
-        surviving = staged.where(source_type: enrollment_source.name).pluck(:EnrollmentID)
-        staged_exits = exit_destination.
-          where(importer_log_id: importer_log.id, data_source_id: importer_log.data_source_id, source_type: exit_source.name).
-          pluck(:EnrollmentID, :source_id)
-        final_by_exit = exit_source.where(id: staged_exits.map(&:last)).pluck(:id, :EnrollmentID).to_h
-        final_by_surviving = staged_exits.to_h { |surviving_id, exit_id| [surviving_id, final_by_exit[exit_id]] }
+      @surviving_enrollments_missing_from_file ||= find_surviving_enrollments_missing_from_file
+    end
 
-        [
-          surviving.reject { |id| in_file.include?(id) },
-          surviving.reject { |id| in_file.include?(final_by_surviving[id] || id) },
-        ]
-      end
+    private def find_surviving_enrollments_missing_from_file
+      staged = enrollment_destination.where(importer_log_id: importer_log.id, data_source_id: importer_log.data_source_id)
+      surviving = staged.where(source_type: enrollment_source.name)
+      surviving_ids = surviving.pluck(:EnrollmentID)
+      return [[], []] if surviving_ids.empty?
+
+      staged_exits = exit_destination.
+        where(importer_log_id: importer_log.id, data_source_id: importer_log.data_source_id, source_type: exit_source.name)
+      final_exits = exit_source.where(id: staged_exits.select(:source_id))
+      final_by_exit = final_exits.pluck(:id, :EnrollmentID).to_h
+      final_by_surviving = staged_exits.pluck(:EnrollmentID, :source_id).to_h { |surviving_id, exit_id| [surviving_id, final_by_exit[exit_id]] }
+
+      from_file = staged.where.not(source_type: enrollment_source.name)
+      in_file = from_file.where(EnrollmentID: surviving.select(:EnrollmentID)).pluck(:EnrollmentID).to_set |
+        from_file.where(EnrollmentID: final_exits.select(:EnrollmentID)).pluck(:EnrollmentID)
+
+      [
+        surviving_ids.reject { |id| in_file.include?(id) },
+        surviving_ids.reject { |id| in_file.include?(final_by_surviving[id] || id) },
+      ]
     end
 
     private def combined_enrollment_ids
