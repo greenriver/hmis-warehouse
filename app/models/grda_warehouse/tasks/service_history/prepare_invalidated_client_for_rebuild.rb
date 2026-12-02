@@ -11,8 +11,8 @@
 #
 # Deletes the client's service history rows that no rebuild will replace: rows for enrollments
 # outside Enrollment.rebuildable (deleted, missing project or data source, moved to another
-# client) and legacy service/extrapolated rows. Rows for rebuildable enrollments stay readable
-# until that enrollment's rebuild replaces them; if the rebuild fails, the old rows remain.
+# client). Rows for rebuildable enrollments stay readable until that enrollment's rebuild
+# replaces them; if the rebuild fails, the old rows remain.
 # Clears processed_as on the client's source enrollments so each rebuild runs in full.
 #
 # Does nothing for a client that hasn't been invalidated, and doesn't touch
@@ -20,12 +20,8 @@
 # deletes all of the client's rows up front.
 module GrdaWarehouse::Tasks::ServiceHistory
   class PrepareInvalidatedClientForRebuild
-    include ArelHelper
-
     # Rows each enrollment's rebuild replaces
     ENROLLMENT_RECORD_TYPES = [:entry, :exit].freeze
-    # Legacy per-day rows; days now live in service_history_services and no rebuild replaces these
-    LEGACY_DAY_RECORD_TYPES = [:service, :extrapolated].freeze
 
     attr_reader :client
 
@@ -42,15 +38,13 @@ module GrdaWarehouse::Tasks::ServiceHistory
       # client's rows and clear processed_as). Sharing that method's lock would make it skip silently.
       # source_enrollments spans data sources, so this can deadlock with an import updating or soft-deleting Enrollment rows
       GrdaWarehouseBase.retry_on_deadlock("prepare invalidated client #{client.id} for rebuild") do
-        delete_rows_the_rebuild_will_not_replace
+        delete_enrollments_the_rebuild_will_not_replace
         client.source_enrollments.update_all(processed_as: nil)
       end
     end
 
-    private def delete_rows_the_rebuild_will_not_replace
-      client_service_history.where(record_type: LEGACY_DAY_RECORD_TYPES).delete_all
-
-      existing_keys = client_service_history.
+    private def delete_enrollments_the_rebuild_will_not_replace
+      existing_keys = client_service_history_enrollments.
         where(record_type: ENROLLMENT_RECORD_TYPES).
         distinct.
         pluck(:data_source_id, :enrollment_group_id, :project_id)
@@ -59,7 +53,7 @@ module GrdaWarehouse::Tasks::ServiceHistory
       orphaned_keys = existing_keys - rebuildable_keys
 
       orphaned_keys.each do |data_source_id, enrollment_group_id, project_id|
-        orphaned_rows = client_service_history.where(
+        orphaned_rows = client_service_history_enrollments.where(
           record_type: ENROLLMENT_RECORD_TYPES,
           data_source_id: data_source_id,
           enrollment_group_id: enrollment_group_id,
@@ -79,10 +73,10 @@ module GrdaWarehouse::Tasks::ServiceHistory
         rebuildable.
         where(id: source_enrollment_ids).
         distinct.
-        pluck(e_t[:data_source_id], e_t[:EnrollmentID], e_t[:ProjectID])
+        pluck(:data_source_id, :EnrollmentID, :ProjectID)
     end
 
-    private def client_service_history
+    private def client_service_history_enrollments
       GrdaWarehouse::ServiceHistoryEnrollment.where(client_id: client.id)
     end
   end

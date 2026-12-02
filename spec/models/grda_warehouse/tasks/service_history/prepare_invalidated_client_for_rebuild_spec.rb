@@ -271,16 +271,4 @@ RSpec.describe GrdaWarehouse::Tasks::ServiceHistory::PrepareInvalidatedClientFor
       expect(record_types_for(valid_enrollment)).to eq(['entry', 'exit'])
     end
   end
-
-  context 'with a legacy service row on service_history_enrollments' do
-    before do
-      service_history_for(valid_enrollment).entry.first.dup.update!(record_type: 'service')
-    end
-
-    it 'deletes it, as the full rebuild did' do
-      invalidate_and_prepare
-
-      expect(record_types_for(valid_enrollment)).to eq(['entry', 'exit'])
-    end
-  end
 end

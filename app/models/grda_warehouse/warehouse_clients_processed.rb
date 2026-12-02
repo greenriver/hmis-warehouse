@@ -8,9 +8,10 @@
 
 # Per-destination-client cache of counts and dates derived from service history.
 #
-# The row also marks the client's service history as valid: Client#invalidate_service_history
-# destroys it, and ServiceHistory::Add rebuilds clients without one. Deleting rows here marks those
-# clients for a service history rebuild.
+# A missing row also marks the client's service history as invalid. Client#invalidate_service_history
+# destroys the row, which starts nothing by itself: the next ServiceHistory::Add run selects clients
+# without a row, queues their enrollments for rebuild, and recreates the row through
+# update_cached_counts.
 class GrdaWarehouse::WarehouseClientsProcessed < GrdaWarehouseBase
   include RandomScope
   include ArelHelper
