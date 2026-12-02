@@ -14,6 +14,7 @@ class UploadsController < ApplicationController
   def index
     attributes = GrdaWarehouse::Upload.column_names - ['import_errors', 'content']
     @uploads = upload_source.with_attached_hmis_zip.select(*attributes).
+      preload(:user, :delayed_job, :importer_log, import_log: :loader_log).
       where(data_source_id: @data_source.id).
       order(created_at: :desc)
     @pagy, @uploads = pagy(@uploads)

@@ -189,12 +189,16 @@ RSpec.describe ClientRetentionJob, type: :job do
   describe 'expiring-soon rows' do
     before { configure_global_retention(7) }
 
+    # Pinned away from leap days: Date#+ clamps Feb 29 + 7.years to Feb 28, which shifts
+    # expires_on by a day and moves these examples across the 90-day boundary.
+    let(:today) { Date.new(2026, 6, 15) }
+
     def expiring_destination_ids
       GrdaWarehouse::ClientRetentionExpiringClient.pluck(:destination_client_id)
     end
 
     it 'records an active identity whose window ends within 90 days, with its expiry date, and skips one that does not' do
-      freeze_time do
+      travel_to(today) do
         active_source.update_columns(DateUpdated: (7.years.ago + 30.days).to_date)
 
         described_class.perform_now
@@ -208,7 +212,7 @@ RSpec.describe ClientRetentionJob, type: :job do
     end
 
     it 'skips an identity whose window ends 91 days out and never records an aged-out identity' do
-      freeze_time do
+      travel_to(today) do
         active_source.update_columns(DateUpdated: (7.years.ago + 91.days).to_date)
 
         described_class.perform_now

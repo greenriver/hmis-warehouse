@@ -33,6 +33,8 @@ module HmisCsvTwentyTwenty::GrdaWarehouse
           return "Failed with: #{delayed_job.last_error.split("\n").first}" if delayed_job.last_error.present? && details
           return 'failed' if delayed_job.failed_at.present? || delayed_job.last_error.present?
         end
+        return 'failed' if import_log&.loader_log&.status.to_s == 'failed'
+
         if percent_complete == 100
           return 'Paused for review' if importer_log&.paused?
           return 'Resuming...' if importer_log&.resuming?

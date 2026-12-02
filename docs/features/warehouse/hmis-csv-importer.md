@@ -5,6 +5,7 @@ sources:
   - drivers/hmis_csv_importer/app/models/hmis_csv_importer/importer/importer.rb
   - drivers/hmis_csv_importer/app/models/hmis_csv_importer/importer/pending_set.rb
   - drivers/hmis_csv_importer/app/models/hmis_csv_importer/hmis_csv_cleanup/base.rb
+  - drivers/hmis_csv_importer/app/models/hmis_csv_importer/hmis_csv_cleanup/keep_current_living_situations_outside_export_range.rb
   - drivers/hmis_csv_importer/app/models/hmis_csv_importer/aggregated/combine_enrollments.rb
   - drivers/hmis_csv_importer/app/models/hmis_csv_importer/utility.rb
   - app/models/grda_warehouse/data_source.rb
@@ -71,6 +72,12 @@ These define which warehouse rows the import is "authoritative" for. The `involv
 
 Exits dated after `ExportEndDate` are outside the scope, because reporting-period exports don't send them.
 
+Current Living Situations (CLS) dated after `ExportEndDate` are outside the scope too. `KeepCurrentLivingSituationsOutsideExportRange` is for vendors whose exports send only the CLS dated inside the range: with it enabled, the import never deletes a CLS dated before `ExportStartDate`. Those rows stay in the scope. The importer applies the extension's `narrow_deletable_scope` only to the final soft-delete and to the precalculated `removed` count, so a pre-range CLS the file sends still goes through the unchanged, incoming-older, and update checks.
+
+Because no import deletes CLS dated before `ExportStartDate`, one deleted in the source HMIS stays live in the warehouse. Turning the extension off makes the next import soft-delete every pre-range CLS the file doesn't send.
+
+With `CurrentLivingSitIdRegenerator` on, editing a field in the ID's digest (`EnrollmentID`, `PersonalID`, `InformationDate`, `CurrentLivingSituation`, `DateCreated`) changes the ID. An edit that moves `InformationDate` from before `ExportStartDate` into the range, or that changes a digest field on a pre-range row the file sends, leaves the old row live next to the new one. An edit that moves it from inside the range to before it soft-deletes the old row, and the new one is never sent.
+
 ### Pending set — The Central State Machine
 
 The ingestion algorithm uses a "guilty until proven innocent" approach. At the start of ingestion, the ids of every in-scope warehouse row, soft-deleted rows included, go into a `PendingSet`, a session temp table per warehouse table. Each subsequent step either **removes** ids from the set (proving the row should survive) or leaves them. At the end, any row still in the set that is not already soft-deleted is soft-deleted.
@@ -130,6 +137,7 @@ Cleanups are per-data-source fixes applied on every import, instead of console r
 
 - A pre-ingest cleanup works on the staging tables, scoped to the current `importer_log_id`, and must call `set_source_hash` after rewriting a row. Otherwise the warehouse row looks unchanged on the next import.
 - A post-ingest cleanup works on warehouse rows after ingest. A failing post-ingest cleanup is reported to Sentry and does not fail the import.
+- A cleanup may define `narrow_deletable_scope(scope, date_range:)` to narrow the warehouse rows the import may delete for its file. It doesn't touch staging.
 - Don't write directly to `GrdaWarehouse::Hud` tables from a pre-ingest cleanup, and don't hard-code a CSV version's module. Resolve staging classes through `importable_file_class`.
 
 `CombineEnrollments` is the one aggregator. It merges back-to-back enrollments (next entry date equals previous exit date) from night-by-night shelter vendors into one enrollment per run. It only acts on projects flagged `enrollments_combined`; enabling it on the data source alone does nothing. Its side tables accumulate across imports. Assessments tied to a merged-away enrollment still import but are unreachable from the surviving enrollment in the UI. Because it emits an enrollment and an exit per run, the `added` count can exceed the file's row count.
@@ -158,11 +166,13 @@ The Upload record and its `hmis_zip` attachment are created on the first POST, b
 
 ### Overriding a `SourceID` mismatch
 
-The `uploads.export_source_check` jsonb audit record (expected and observed `SourceID`, `SourceName`, export date range, `check_error`) is written when the upload is created; confirming adds the typed short name, the user and the timestamp and enqueues with `source_id_override: true`. That kwarg threads down through `Importing::HudZip::HmisAutoMigrateJob` → `Importers::HmisAutoMigrate::UploadedZip` → `Importers::HmisAutoMigrate::Base` → `HmisCsvImporter::Loader::Loader`, where `export_file_valid?` skips its own comparison and logs both values. It defaults to `false` at every level, so automated imports and any in-flight serialized jobs keep the check.
+The `uploads.export_source_check` jsonb audit record (expected and observed `SourceID`, `SourceName`, export date range, `check_error`) is written when the upload is created; confirming adds the typed short name, the user and the timestamp and enqueues with `source_id_override: true`. That kwarg threads down through `Importing::HudZip::HmisAutoMigrateJob` → `Importers::HmisAutoMigrate::UploadedZip` → `Importers::HmisAutoMigrate::Base` → `HmisCsvImporter::Loader::Loader`, where `export_file_error` skips its own comparison and logs both values. It defaults to `false` at every level, so automated imports and any in-flight serialized jobs keep the check.
 
 No separate permission gates the override: anyone with `can_upload_hud_zips` can confirm past a mismatch. The file check is therefore advisory, and the typed short name is what a user has to get right to push a mismatch through. The uploads index shows a *SourceID overridden* badge whose tooltip carries the expected and observed values; the rest of the audit record — typed short name, user, timestamp — is written to the column but not displayed anywhere.
 
-An unverifiable archive does not set `source_id_override`. The check could not open it, but the Loader expands the archive before `export_file_valid?` runs and can read `Export.csv` itself, so its comparison is left in place. The acknowledgment records `check_error` alongside the rest of the audit row, which is how `Upload#source_id_overridden?` tells an unreadable archive from an `Export.csv` whose `SourceID` column is genuinely blank -- the latter does need the override, because the Loader rejects a blank value when the data source has a `source_id` configured.
+An unverifiable archive does not set `source_id_override`. The check could not open it, but the Loader expands the archive before `export_file_error` runs and can read `Export.csv` itself, so its comparison is left in place. The acknowledgment records `check_error` alongside the rest of the audit row, which is how `Upload#source_id_overridden?` tells an unreadable archive from an `Export.csv` whose `SourceID` column is genuinely blank -- the latter does need the override, because the Loader rejects a blank value when the data source has a `source_id` configured.
+
+When the Loader rejects `Export.csv` for a `SourceID` mismatch (including a blank `SourceID`), it writes the reason to `import_logs.import_errors`. The import log page shows it in a red alert, and the import and upload lists show "failed".
 
 A blank `SourceID` is a legitimate export, not an error. Per the FY2026 HMIS CSV spec, `SourceID` may be null when `SourceType <> 1`, in which case `SourceName` identifies the responsible organization.
 

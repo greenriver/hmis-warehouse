@@ -372,6 +372,9 @@ class Hmis::Form::Definition < ::GrdaWarehouseBase
       return
     end
 
+    # A retired version doesn't hold its key, so another form may have taken it since.
+    return if retired?
+
     # Ensure that external_form_object_key is not held by a draft or published version of another form. Once a form is
     # retired, its key can be reused. Not scoped to a data source: all External Forms publish to one public bucket.
     object_key_taken = Hmis::Form::Definition.where(external_form_object_key: external_form_object_key, status: [DRAFT, PUBLISHED]).

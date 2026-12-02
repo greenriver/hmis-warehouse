@@ -106,6 +106,13 @@ FactoryBot.define do
     end
   end
 
+  factory :importer_keep_cls_outside_export_range_ds, class: 'GrdaWarehouse::DataSource' do
+    name { 'Keep CLS Outside Export Range' }
+    short_name { 'CLS Range' }
+    source_type { :sftp }
+    import_cleanups { HmisCsvImporter::HmisCsvCleanup::KeepCurrentLivingSituationsOutsideExportRange.enable[:import_cleanups] }
+  end
+
   factory :importer_dont_cleanup_ds, class: 'GrdaWarehouse::DataSource' do
     name { 'Dont Clean Up Move In Dates' }
     short_name { 'Move In' }

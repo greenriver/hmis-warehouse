@@ -29,6 +29,18 @@ module HopwaCaper
       redirect_to history_hud_reports_hopwa_capers_path
     end
 
+    helper_method :hiv_drilldowns_allowed?
+
+    private def hiv_drilldowns_allowed?
+      return false unless @report
+
+      hopwa_report_policy.can_view_drilldowns?
+    end
+
+    private def hopwa_report_policy
+      hud_report_policy(@report)
+    end
+
     private def set_question
       @question = generator.valid_question_number(params[:question_id] || params[:id])
     end
