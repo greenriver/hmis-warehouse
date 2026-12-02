@@ -96,12 +96,15 @@ A daily `ProjectCleanup` task automatically detects and fixes several types of p
 
 - **Project moves:** When a project is moved to a different organization, its service history enrollment rows are deleted and the enrollments invalidated, so they are missing from reports until the rebuild finishes
 - **Homeless status mismatches:** When the `homeless` or `literally_homeless` flags in service history don't match what they should be for the project's type (checked for the last 2 years), enrollments are invalidated
+- **Project name changes:** Project names in service history are automatically updated when they don't match the source
 
 ### Automatic Rebuild via HMIS Edits
 
 The operational HMIS also triggers rebuilds, alongside the CSV importer and the nightly cleanup tasks. When records are saved through the HMIS app, model callbacks clear the enrollment's processed state and queue processing of unprocessed enrollments.
 
-Four models carry this behavior: `Hmis::Hud::Enrollment`, `Hmis::Hud::Exit`, `Hmis::Hud::Service`, and `Hmis::Hud::CurrentLivingSituation`.
+Four models carry this behavior: `Hmis::Hud::Enrollment`, `Hmis::Hud::Exit`, `Hmis::Hud::Service`, and `Hmis::Hud::CurrentLivingSituation`. Each checks whether the fields relevant to a service history rebuild actually changed before doing anything — saves that touch unrelated fields are ignored. Exit, Service, and CLS records invalidate their **parent enrollment** rather than themselves, since service history is keyed by enrollment.
+
+`Hmis::Hud::Concerns::ServiceHistoryQueuer` skips queuing when a rebuild is already queued, so rapid edits don't pile up jobs.
 
 ### Invalidating enrollments
 
@@ -120,7 +123,7 @@ Neither method enqueues a rebuild. The caller enqueues one separately, as in "Ma
 
 `Client#invalidate_service_history` deletes the client's `WarehouseClientsProcessed` row, so `GrdaWarehouse::Tasks::ServiceHistory::Add` picks the client up. `ServiceHistory::Builder.queue_clients` then runs `GrdaWarehouse::Tasks::ServiceHistory::PrepareInvalidatedClientForRebuild` on it, which keeps the rows each enrollment's rebuild will replace and deletes the rows no rebuild will replace. Each rebuild swaps an enrollment's entry and exit rows in one transaction, so those stay readable throughout; its day rows are missing briefly until they are re-imported. An enrollment whose rebuild fails before that transaction commits keeps its old rows, with its `processing_error` set.
 
-`Client#force_full_service_history_rebuild` instead deletes the client's `service_history_enrollments` rows immediately, so the client has no service history until the rebuild runs. `Client#merge_from` calls it on both clients.
+`Client#force_full_service_history_rebuild` instead deletes the client's `service_history_enrollments` rows immediately, so the client has no service history until the rebuild runs. `Client#merge_from` calls it on both clients, `Project#destroy_dependents!` calls it on the destination clients of the project's source clients, and `IdentifyDuplicates` calls it on previously deleted destination clients it restores.
 
 ### Reprocessing a whole household
 
@@ -189,7 +192,7 @@ The cache is updated automatically by:
 2. **Daily Cohort Preparation**: `Cohort.prepare_active_cohorts` runs several times a day (via the scheduled `warm_cohort_cache` rake task) and updates the cache for a set of clients who are on the cohort.
 3. **On-Demand Jobs**: `AddCohortClientsJob` updates the cache when clients are added to cohorts
 
-`GrdaWarehouse::Tasks::ServiceHistory::Add` also updates the cache for the clients it processes. Outside those scheduled places, `UpdateWarehouseClientsCachesJob.perform_later(client_ids: [ids])` updates specific clients.
+`GrdaWarehouse::Tasks::ServiceHistory::Add` also updates the cache for the clients it processes. Outside those scheduled places, `UpdateWarehouseClientsCachesJob.perform_later(client_ids: [ids])` updates specific clients. It takes an advisory lock and requeues itself if another update holds it.
 
 With no client ids, `update_cached_counts` covers only clients with an enrollment open in the last year. Older clients keep stale rows until their ids are passed explicitly.
 
