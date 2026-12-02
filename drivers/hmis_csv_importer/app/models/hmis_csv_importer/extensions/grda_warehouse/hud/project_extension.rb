@@ -16,7 +16,6 @@ module HmisCsvImporter::GrdaWarehouse::Hud
 
       def can_set_combine_enrollments?(user)
         user.can_manage_config? &&
-          !data_source.hmis? &&
           GrdaWarehouse::DataSource.editable_by(user).where(id: data_source_id).exists?
       end
 

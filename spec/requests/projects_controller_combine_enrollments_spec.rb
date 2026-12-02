@@ -69,14 +69,13 @@ RSpec.describe 'ProjectsController combine_enrollments', type: :request do
       expect(data_source.reload.import_aggregators['Enrollment']).to include(extension)
     end
 
-    it 'ignores the flag for an HMIS data source' do
+    it 'enables combining for a project in an HMIS data source' do
       data_source.update_column(:hmis, 'hmis.example.test')
 
-      patch_project(combine_enrollments: '1', extrapolate_contacts: '1')
+      patch_project(combine_enrollments: '1')
 
-      expect(project.reload.combine_enrollments).to eq(false)
-      expect(project.extrapolate_contacts).to eq(true)
-      expect(data_source.reload.import_aggregators).to be_blank
+      expect(project.reload.combine_enrollments).to eq(true)
+      expect(data_source.reload.import_aggregators['Enrollment']).to include(extension)
     end
 
     it 'shows the checkbox on the edit page' do
