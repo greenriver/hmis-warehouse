@@ -24,7 +24,7 @@ module WarehouseReports
       end
       @job_reports = queued_reports('RunHudChronicJob')
       @reports = report_scope.ordered.limit(50)
-      @client_count_hidden_ids = report_source.ids_with_client_count_hidden_from(@reports, current_user)
+      @visible_client_counts = report_source.visible_client_counts(@reports, current_user)
 
       # Set default filter to prior run
       previous_report = @reports.last
@@ -59,7 +59,7 @@ module WarehouseReports
     def running
       @job_reports = queued_reports('RunHudChronicJob')
       @reports = report_scope.ordered.limit(50)
-      @client_count_hidden_ids = report_source.ids_with_client_count_hidden_from(@reports, current_user)
+      @visible_client_counts = report_source.visible_client_counts(@reports, current_user)
     end
 
     # Present a chart of the counts from the previous three years

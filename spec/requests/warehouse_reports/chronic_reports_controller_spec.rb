@@ -249,11 +249,11 @@ RSpec.describe 'Chronic and HUD Chronic warehouse reports', type: :request do
       let!(:open_match) { saved_report(report_factory, filter: { 'name' => 'Openlast' }, rows: [client_row(open_destination_client, chronic_key: chronic_key)]) }
       let!(:unfiltered) { saved_report(report_factory, filter: {}, rows: both_rows) }
 
-      it 'hides the client count only on a name-filtered report that includes a client the viewer cannot view' do
+      it 'counts only the clients the viewer can view on a name-filtered report' do
         get send(index_route)
 
-        expect(report_link_text(restricted_match)).to eq(['View clients'])
-        expect(report_link_text(open_match)).to eq(['1 clients'])
+        expect(report_link_text(restricted_match)).to eq(['1 clients'])
+        expect(report_link_text(restricted_match)).to eq(report_link_text(open_match))
         expect(report_link_text(unfiltered)).to eq(['2 clients'])
       end
 
