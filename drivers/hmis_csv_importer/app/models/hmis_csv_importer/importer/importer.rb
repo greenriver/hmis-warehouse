@@ -45,10 +45,11 @@
 #   "involved scope" / "in-scope" — the set of warehouse rows this import is
 #       authoritative over, defined by involved_warehouse_scope(data_source_id,
 #       project_ids, date_range). Each per-file model implements this scope.
-#   "aggregation" — optional enrollment combining for Night-by-Night ES projects
-#       (see CombineEnrollments). Accommodates vendors that submit NbN ES stays
-#       as a new Entry-Exit enrollment per night; aggregation merges those into a
-#       single continuous enrollment. When active, staging data may include
+#   "aggregation" — optional enrollment combining (see CombineEnrollments). Some
+#       HMIS installations run shelters as ES Entry/Exit where ES NbN fits: instead
+#       of recording a service for each night, they create a one-day enrollment for
+#       each night the client stays. Aggregation merges those into a single
+#       continuous enrollment. When active, staging data may include
 #       enrollments outside the import date range so contiguous stays can be
 #       merged correctly.
 #
@@ -812,6 +813,7 @@ module HmisCsvImporter::Importer
       result
     end
 
+    # Writes only to the PendingSet temp tables, never to warehouse rows, so it needs no retry_on_deadlock.
     def mark_tree_as_dead
       file_count = 0
       importable_files.each_value do |klass|
@@ -879,8 +881,7 @@ module HmisCsvImporter::Importer
 
         destination_class = klass.reflect_on_association(:destination_record).klass
 
-        # When enrollment aggregation is active (Night-by-Night ES projects),
-        # CombineEnrollments writes consolidated enrollments into the staging
+        # When enrollment aggregation is active, CombineEnrollments writes consolidated enrollments into the staging
         # table that can span beyond the import's date range. This means the
         # "added" count in the log may be larger than expected.
         upsert = !destination_class.name.in?(un_updateable_warehouse_classes)
