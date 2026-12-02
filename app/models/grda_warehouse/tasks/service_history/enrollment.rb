@@ -86,6 +86,9 @@ module GrdaWarehouse::Tasks::ServiceHistory
       end
     end
 
+    # Per-enrollment validity: rebuild_service_history! uses it to choose a full rebuild over a
+    # patch. Client#invalidate_service_history doesn't change it; clear processed_as to force a
+    # rebuild.
     def service_history_valid?
       processed_as.present? && processed_as == calculate_hash && service_history_enrollment.present?
     end

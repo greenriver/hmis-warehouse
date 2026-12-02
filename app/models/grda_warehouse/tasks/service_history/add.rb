@@ -7,10 +7,10 @@
 # frozen_string_literal: true
 
 module GrdaWarehouse::Tasks::ServiceHistory
-  # A simplified version of Generate service history that only does
-  # the add section.
-  # This allows us to invalidate clients and relatively quickly rebuild
-  # their service history
+  # Queues service history rebuilds for destination clients with no WarehouseClientsProcessed row
+  # (see Client#invalidate_service_history): a job for every source enrollment of those clients,
+  # each deciding for itself whether to rebuild. After queuing, recreates the clients'
+  # WarehouseClientsProcessed rows.
   class Add < Base
     include TsqlImport
     include ActiveSupport::Benchmarkable

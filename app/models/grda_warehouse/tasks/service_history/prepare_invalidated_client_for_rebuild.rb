@@ -13,7 +13,9 @@
 # outside Enrollment.rebuildable (deleted, missing project or data source, moved to another
 # client). Rows for rebuildable enrollments stay readable until that enrollment's rebuild
 # replaces them; if the rebuild fails, the old rows remain.
-# Clears processed_as on the client's source enrollments so each rebuild runs in full.
+# Clears processed_as on the client's source enrollments so each rebuild runs in full. An
+# enrollment whose rebuild fails keeps processed_as nil, so Enrollment.batch_process_unprocessed!
+# picks it up again.
 #
 # Does nothing for a client that hasn't been invalidated, and doesn't touch
 # WarehouseClientsProcessed. Client#force_full_service_history_rebuild is the alternative that

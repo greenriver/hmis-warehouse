@@ -69,7 +69,8 @@ module ServiceHistory::Builder
       end
     end
 
-    # Queue delayed jobs for the enrollments associated with destination clients
+    # Queue delayed jobs for every source enrollment of the destination clients; each job decides
+    # whether to rebuild its enrollment (Enrollment#rebuild_service_history!)
     #
     # @param client_ids A destination client id, or an array of destination client ids
     def queue_clients(client_ids)

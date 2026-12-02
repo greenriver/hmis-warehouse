@@ -115,6 +115,8 @@ module GrdaWarehouse::Hud
     # Must be included after source_clients is defined...
     include Eto::TouchPoints
 
+    # The client's WarehouseClientsProcessed cache row (counts and dates derived from service
+    # history), not the service history itself. ServiceHistory::Add selects clients without one.
     has_one :processed_service_history, -> { where(routine: 'service_history') }, class_name: 'GrdaWarehouse::WarehouseClientsProcessed'
     has_one :first_service_history, -> { where record_type: 'first' }, class_name: 'GrdaWarehouse::ServiceHistoryEnrollment'
 
@@ -1629,12 +1631,19 @@ module GrdaWarehouse::Hud
       options
     end
 
+    # Destroys the WarehouseClientsProcessed cache row. Rebuilds nothing and leaves enrollments
+    # untouched: it only makes the client one that the next ServiceHistory::Add run picks up.
+    # Whether each enrollment is rebuilt is decided by Enrollment#service_history_valid?; clearing
+    # processed_as is what forces a rebuild.
+    # See docs/features/warehouse/service-history.md#invalidating-a-destination-client
     def invalidate_service_history
       return unless processed_service_history.present?
 
       processed_service_history.destroy
     end
 
+    # True when the client has no WarehouseClientsProcessed row. Says nothing about the service
+    # history rows themselves.
     def service_history_invalidated?
       processed_service_history.blank?
     end
@@ -1821,6 +1830,7 @@ module GrdaWarehouse::Hud
       end
     end
 
+    # Clients with no WarehouseClientsProcessed row: the clients ServiceHistory::Add processes
     def self.without_service_history
       sh  = GrdaWarehouse::WarehouseClientsProcessed
       sht = sh.arel_table
