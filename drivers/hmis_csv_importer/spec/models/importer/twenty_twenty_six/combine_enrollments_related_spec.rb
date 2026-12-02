@@ -379,3 +379,57 @@ RSpec.describe 'Combine Enrollments when an exit is edited while aggregation is 
     expect(@aggregate_exit_while_off).to eq([Date.new(2025, 1, 3)])
   end
 end
+
+RSpec.describe 'Combine Enrollments related records when a rolling window no longer covers the surviving enrollment', type: :model do
+  include CombineEnrollmentsRelatedHelpers
+  include CombineEnrollmentsToggleHelpers
+
+  before(:all) do
+    GrdaWarehouse::Utility.clear!
+    HmisCsvImporter::Utility.clear!
+    data_source = create(:unversioned_combined_enrollments_ds)
+    create(:unversioned_combined_enrollment_project, data_source_id: data_source.id, ProjectID: 'P-1')
+    import_fixture(data_source)
+
+    # The window starts on E-1's exit date, so the file no longer has E-1 or its records, but still has E-2 and E-3.
+    # Also gone: E-3's exit-stage row, E-21's entry-stage row, and all of E-9 at the non-combined project.
+    import_filtered_fixture(
+      data_source,
+      drop: /\A(E-1,|X-E-1,|IB-1-|S-1,|IB-3-3,|IB-21-1,|E-9,|X-E-9,|IB-9-|S-9,)/,
+      range_start: '2025-01-02',
+    )
+  end
+
+  after(:all) do
+    GrdaWarehouse::Utility.clear!
+    HmisCsvImporter::Utility.clear!
+  end
+
+  def deleted_ids(klass, key, ids)
+    klass.with_deleted.where(key => ids).where.not(DateDeleted: nil).pluck(key)
+  end
+
+  it 'keeps the surviving enrollment and its own records' do
+    aggregate_failures do
+      expect(GrdaWarehouse::Hud::Enrollment.where(ProjectID: 'P-1', PersonalID: 'C-1').pluck(:EnrollmentID)).to eq(['E-1'])
+      expect(live_income_benefit_ids('E-1')).to contain_exactly('IB-1-1')
+      expect(live_service_ids('E-1')).to contain_exactly('S-1')
+    end
+  end
+
+  it 'deletes an exit-stage row the file dropped while the final enrollment is still in it' do
+    expect(deleted_ids(GrdaWarehouse::Hud::IncomeBenefit, :IncomeBenefitsID, ['IB-3-3'])).to eq(['IB-3-3'])
+  end
+
+  it 'deletes a dropped record on a surviving enrollment the file still has' do
+    expect(deleted_ids(GrdaWarehouse::Hud::IncomeBenefit, :IncomeBenefitsID, ['IB-21-1'])).to eq(['IB-21-1'])
+  end
+
+  it 'deletes a dropped enrollment and its records at a non-combined project' do
+    aggregate_failures do
+      expect(deleted_ids(GrdaWarehouse::Hud::Enrollment, :EnrollmentID, ['E-9'])).to eq(['E-9'])
+      expect(deleted_ids(GrdaWarehouse::Hud::IncomeBenefit, :IncomeBenefitsID, ['IB-9-1', 'IB-9-3'])).to contain_exactly('IB-9-1', 'IB-9-3')
+      expect(deleted_ids(GrdaWarehouse::Hud::Service, :ServicesID, ['S-9'])).to eq(['S-9'])
+    end
+  end
+end

@@ -164,6 +164,8 @@ Cleanups are per-data-source fixes applied on every import, instead of console r
 
 Dropped rows are not imported. The warehouse rows they would have updated are soft-deleted by pass 3 when their enrollment is open during the import's range. After ingest, an exit-stage row imported for S replaces any other live exit-stage row on S in the same file. Services on merged-away enrollments are dropped, so the surviving enrollment carries no bed-night rows from them. Drop and re-point counts, and the number of superseded exit-stage rows soft-deleted after ingest (`superseded`), are recorded per file in the import log `summary` under `enrollment_aggregation`.
 
+**Rolling windows.** A vendor that sends a rolling window stops sending S, and the records on it, once the window starts after S's night. The merged stay still overlaps the range, so S stays live and pass 3 would delete its records. `CombineEnrollments#narrow_deletable_scope` keeps a warehouse record on S while the file lacks the vendor enrollment the record came from: F for `DataCollectionStage` 3 rows, S for every other row. When the file has that enrollment, pass 3 deletes the record as usual. Like a cleanup's `narrow_deletable_scope`, it applies only to the final soft-delete and the precalculated `removed` count.
+
 **Turning off.** Unchecking the box only clears the project flag. Aggregate rows, the data source extension, and enrollments already merged stay as they are. Imports still update the aggregate rows while the data source extension is on. If the extension is also removed, rows go stale until it is turned back on. Both directions ask for confirmation on the edit page.
 
 ## Manual Upload Source Check

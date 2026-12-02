@@ -156,6 +156,49 @@ module HmisCsvImporter::Aggregated
       end
     end
 
+    # A vendor that sends a rolling window stops sending a surviving enrollment's night, and the records on it,
+    # once the window starts after that night. The combined stay still overlaps the window, so ingest would
+    # delete those records. A record on a surviving enrollment is kept while the file lacks the vendor enrollment
+    # it came from: the group's final enrollment for an exit-stage row, the surviving enrollment for any other row.
+    def narrow_deletable_scope(klass, scope)
+      return scope unless related_classes.value?(klass)
+
+      own_missing, final_missing = surviving_enrollments_missing_from_file
+      return scope if own_missing.empty? && final_missing.empty?
+
+      table = scope.arel_table
+      enrollment_id = table[:EnrollmentID]
+      keep = if klass.column_names.include?('DataCollectionStage')
+        stage = Arel::Nodes::NamedFunction.new('COALESCE', [table[:DataCollectionStage], Arel::Nodes.build_quoted(0)])
+        enrollment_id.in(own_missing).and(stage.not_eq(EXIT_STAGE)).
+          or(enrollment_id.in(final_missing).and(stage.eq(EXIT_STAGE)))
+      else
+        enrollment_id.in(own_missing)
+      end
+      # IS NOT TRUE so a NULL EnrollmentID stays deletable.
+      scope.where(Arel::Nodes::InfixOperation.new('IS NOT', Arel::Nodes::Grouping.new(keep), Arel.sql('TRUE')))
+    end
+
+    # @return [Array(Array<String>, Array<String>)] staged surviving enrollment IDs whose own vendor enrollment
+    #   is not in the file, and those whose group's final vendor enrollment is not in the file
+    private def surviving_enrollments_missing_from_file
+      @surviving_enrollments_missing_from_file ||= begin
+        staged = enrollment_destination.where(importer_log_id: importer_log.id, data_source_id: importer_log.data_source_id)
+        in_file = staged.where.not(source_type: enrollment_source.name).pluck(:EnrollmentID).to_set
+        surviving = staged.where(source_type: enrollment_source.name).pluck(:EnrollmentID)
+        staged_exits = exit_destination.
+          where(importer_log_id: importer_log.id, data_source_id: importer_log.data_source_id, source_type: exit_source.name).
+          pluck(:EnrollmentID, :source_id)
+        final_by_exit = exit_source.where(id: staged_exits.map(&:last)).pluck(:id, :EnrollmentID).to_h
+        final_by_surviving = staged_exits.to_h { |surviving_id, exit_id| [surviving_id, final_by_exit[exit_id]] }
+
+        [
+          surviving.reject { |id| in_file.include?(id) },
+          surviving.reject { |id| in_file.include?(final_by_surviving[id] || id) },
+        ]
+      end
+    end
+
     private def combined_enrollment_ids
       enrollment_source.
         where(data_source_id: importer_log.data_source_id, ProjectID: combined_project_ids).

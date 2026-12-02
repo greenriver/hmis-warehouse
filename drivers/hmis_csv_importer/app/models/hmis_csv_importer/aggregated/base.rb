@@ -26,6 +26,11 @@ module HmisCsvImporter::Aggregated
     def after_ingest!
     end
 
+    # Hook to narrow the warehouse rows of a staged class that ingest may soft-delete; override to keep rows.
+    def narrow_deletable_scope(_klass, scope)
+      scope
+    end
+
     def aggregate!
       raise 'aggregate! must be implemented'
     end
