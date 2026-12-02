@@ -13,7 +13,7 @@ RSpec.feature 'Project edit combine enrollments confirm', type: :rails_system do
 
   let(:label) { 'Combine contiguous enrollments during import?' }
   let(:on_text) { 'The next import will merge contiguous enrollments for this project and remove the merged-away enrollments and their records. Continue?' }
-  let(:off_text) { 'The next import will stop merging enrollments for this project. Enrollments already merged stay merged. Continue?' }
+  let(:off_text) { 'The next import will stop merging enrollments for this project. Enrollments already merged stay merged until an import covers their dates. Continue?' }
   let!(:user) { create(:acl_user) }
   let!(:data_source) { create(:source_data_source) }
   let!(:organization) { create(:hud_organization, data_source: data_source) }
@@ -45,6 +45,16 @@ RSpec.feature 'Project edit combine enrollments confirm', type: :rails_system do
 
       expect(message).to eq(on_text)
       expect(project.reload.combine_enrollments).to eq(false)
+    end
+
+    it 'saves when Save is clicked again after declining', js: true do
+      check label, allow_label_click: true
+      dismiss_confirm { click_button 'Save' }
+
+      accept_confirm { click_button 'Save' }
+
+      expect(page).to have_current_path(project_path(project), ignore_query: true)
+      expect(project.reload.combine_enrollments).to eq(true)
     end
 
     it 'turns it on when the confirm is accepted', js: true do

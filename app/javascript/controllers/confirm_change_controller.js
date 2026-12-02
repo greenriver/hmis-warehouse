@@ -27,6 +27,10 @@ export default class extends Controller {
     if (this.inputTarget.checked === this.initialChecked) return;
 
     const message = this.inputTarget.checked ? this.onMessageValue : this.offMessageValue;
-    if (!window.confirm(message)) event.preventDefault();
+    if (window.confirm(message)) return;
+
+    event.preventDefault();
+    // jquery_ujs disables the submit button from a document-level submit handler that ignores preventDefault.
+    event.stopPropagation();
   }
 }

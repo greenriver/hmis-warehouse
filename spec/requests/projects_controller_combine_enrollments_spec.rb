@@ -84,6 +84,15 @@ RSpec.describe 'ProjectsController combine_enrollments', type: :request do
       expect(response.body).to include('project[combine_enrollments]')
     end
 
+    it 'adds the migration-only hint to the checkbox for an HMIS data source' do
+      get edit_project_path(project)
+      expect(response.body).not_to include('only while migrating data into it')
+
+      data_source.update_column(:hmis, 'hmis.example.test')
+      get edit_project_path(project)
+      expect(response.body).to include('only while migrating data into it')
+    end
+
     it 'warns on the show page when the data source extension is off' do
       project.update!(combine_enrollments: true)
       data_source.update!(import_aggregators: {})

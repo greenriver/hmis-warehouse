@@ -92,6 +92,8 @@ module HmisCsvImporter::Aggregated
     #   group's final enrollment differs.
     # - On the final enrollment, keep only exit-stage rows, re-pointed to the surviving enrollment.
     # - On any other member, or an enrollment that isn't a known group member, drop.
+    # Dropping applies to every file by design: Events, Assessments, CurrentLivingSituation, and Services on
+    # other members are removed, not moved to the surviving enrollment.
     # After ingest, a staged exit-stage row on the surviving enrollment replaces any other live exit-stage
     # row on it in that file (see after_ingest!).
     # Built for ES Entry/Exit projects that an upstream HMIS fills with one enrollment per night. Service

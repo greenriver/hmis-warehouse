@@ -874,7 +874,10 @@ module GrdaWarehouse::Hud
     end
 
     def combine_enrollments_hint
-      'If enabled, the import process collapses contiguous enrollments for a client at this project into one and removes the merged-away enrollments and their records.'
+      hint = 'If enabled, the import process collapses contiguous enrollments for a client at this project into one and removes the merged-away enrollments and their records.'
+      return hint unless data_source&.hmis?
+
+      "#{hint} This is an HMIS data source: enable this only while migrating data into it, and turn it off once the migration is done."
     end
 
     # Sometimes all we have is a name, we still want to try and protect those.
