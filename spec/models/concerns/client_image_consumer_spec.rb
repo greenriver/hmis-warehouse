@@ -89,6 +89,17 @@ RSpec.describe ClientImageConsumer, type: :model do
       expect(eto_api).to have_received(:client_image).once
     end
 
+    it 'serves a fresh cache written in the evening (after midnight UTC)' do
+      evening = Time.zone.local(2026, 12, 1, 20, 30)
+
+      travel_to(evening) do
+        render_image
+
+        expect(render_image).to eq(first_image)
+      end
+      expect(eto_api).to have_received(:client_image).once
+    end
+
     it 'replaces a cache older than a day with a fresh ETO image' do
       render_image
 

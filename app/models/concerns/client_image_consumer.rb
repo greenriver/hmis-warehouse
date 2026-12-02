@@ -158,7 +158,12 @@ module ClientImageConsumer
       # These need to be flagged as available in the Window. Since we cache these
       # in the file-system, we'll only show those that would be available to people
       # with window access
-      client_files.window.where(name: 'Client Headshot Cache').where(updated_at: 1.days.ago..DateTime.tomorrow).limit(1)&.first
+      client_files.
+        window.
+        where(name: 'Client Headshot Cache').
+        where(updated_at: 1.day.ago..).
+        order(updated_at: :desc).
+        first
     end
   end
 end
