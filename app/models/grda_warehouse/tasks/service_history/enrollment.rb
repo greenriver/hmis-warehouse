@@ -64,8 +64,12 @@ module GrdaWarehouse::Tasks::ServiceHistory
 
       extra_enrollments = sh_enrollments - source_enrollments
       extra_enrollments.each do |enrollment_group_id, project_id, data_source_id|
+        # Not scoped to client_id: that was dropped when this moved to batches of clients, so this
+        # removes the enrollment's rows for every client. That would only be wrong if a source
+        # enrollment moved to a different client while keeping its EnrollmentID, which doesn't
+        # happen in practice. If it did, the nightly service history sanity check would rebuild
+        # the affected client.
         service_history_enrollment_source.where(
-          # client_id: client_id, # We are doing this in batches, so, we have to trust the enrollment/datasource id pair
           enrollment_group_id: enrollment_group_id,
           project_id: project_id,
           data_source_id: data_source_id,
