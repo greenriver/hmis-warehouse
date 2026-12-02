@@ -7,18 +7,18 @@
 # frozen_string_literal: true
 
 module Cohorts
-  class ClientNotesController < ApplicationController
+  class ClientNotesController < ApplicationControllerV2
     include AjaxModalRails::Controller
     include CohortAuthorization
-    before_action :require_can_access_cohort!
-    before_action :require_can_update_some_cohort_data!, only: [:new, :create, :destroy]
+    before_action :load_cohort
+    authorize_with { cohort_policy.can_view? }
+    authorize_with(only: [:new, :create, :destroy]) { cohort_policy.can_update_data? && notes_column_editable? }
+    before_action :set_cohort_client
     before_action :set_note, only: [:destroy]
-    before_action :set_cohort_and_client
 
     def index
       @modal_size = :lg
-      notes_column = @cohort.column_state.find { |c| c.is_a?(::CohortColumns::ClientNotes) }
-      @column_editable = notes_column.display_as_editable?(current_user, nil, on_cohort: @cohort)
+      @column_editable = notes_column_editable?
     end
 
     def new
@@ -58,9 +58,8 @@ module Cohorts
       end
     end
 
-    def set_cohort_and_client
-      @cohort = GrdaWarehouse::Cohort.find(params[:cohort_id].to_i)
-      @cohort_client = @cohort.cohort_clients.find(params[:cohort_client_id].to_i)
+    def set_cohort_client
+      @cohort_client = find_visible_cohort_client(params[:cohort_client_id])
     end
 
     def note_params
@@ -76,8 +75,15 @@ module Cohorts
       GrdaWarehouse::ClientNotes::CohortNote
     end
 
+    private def notes_column_editable?
+      notes_column = @cohort.column_state.find { |c| c.is_a?(::CohortColumns::ClientNotes) }
+      return false unless notes_column
+
+      notes_column.display_as_editable?(current_user, nil, on_cohort: @cohort) == true
+    end
+
     def set_note
-      @note = note_source.find(params[:id].to_i)
+      @note = @cohort_client.client.cohort_notes.find(params[:id].to_i)
     end
 
     def cohort_id

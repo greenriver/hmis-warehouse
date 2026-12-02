@@ -161,6 +161,10 @@ module HmisDataQualityTool
       'hmis_data_quality_tool/warehouse_reports/reports'
     end
 
+    def policy_class
+      GrdaWarehouse::AuthPolicies::HmisDataQualityToolReportPolicy
+    end
+
     def url
       hmis_data_quality_tool_warehouse_reports_report_url(host: ENV.fetch('FQDN'), id: id, protocol: 'https')
     end
@@ -232,6 +236,25 @@ module HmisDataQualityTool
 
     def can_see_client_details?(user)
       user.can_access_some_version_of_clients?
+    end
+
+    # The project whose PII policy applies to each client in the report, as {destination_client_id => project_id}.
+    # Picks the way DqConcern#project_id_for_policy does: the client's lowest-id project the user can
+    # view clients in (:can_view_clients), otherwise the client's lowest-id project.
+    # Name permission is not considered when picking: if the picked project denies names, they are
+    # redacted even when another of the client's projects would allow them.
+    # @param user [User]
+    def policy_project_ids_by_destination_client(user:)
+      viewable_project_ids = user.viewable_project_ids(:can_view_clients).to_set
+      client_project_pairs = enrollments.
+        distinct.
+        order(:destination_client_id, :project_id).
+        pluck(:destination_client_id, :project_id)
+      project_ids_by_client = client_project_pairs.group_by(&:first).transform_values { |pairs| pairs.map(&:last) }
+
+      project_ids_by_client.transform_values do |project_ids|
+        project_ids.detect { |project_id| viewable_project_ids.include?(project_id) } || project_ids.first
+      end
     end
 
     # Names, as the viewing user may see them, for projects referenced by overlap details.
@@ -306,7 +329,7 @@ module HmisDataQualityTool
       CurrentLivingSituation.calculate(report_items: report_current_living_situations, report: self)
     end
 
-    def household(household_id)
+    def household(data_source_id, household_id)
       return unless household_id.present?
 
       @household ||= {}.tap do |households|
@@ -316,16 +339,37 @@ module HmisDataQualityTool
           where.not(HouseholdID: nil).
           find_each do |enrollment|
             report_age_date = [enrollment.EntryDate, filter.start].max
-            households[enrollment.HouseholdID] ||= []
+            key = household_key(enrollment.data_source_id, enrollment.HouseholdID)
+            households[key] ||= []
             she = enrollment.service_history_enrollment
             next unless enrollment.client.present?
 
             # Make sure the age reflects the reporting age
             she.age = enrollment.client&.age_on(report_age_date)
-            households[enrollment.HouseholdID] << she
+            households[key] << she
           end
       end
-      @household[household_id]
+      @household[household_key(data_source_id, household_id)]
+    end
+
+    # Latest HoH CLS date per data source and HouseholdID, limited to report_scope and capped at the report end.
+    def hoh_last_cls_date(data_source_id, household_id)
+      return unless household_id.present?
+
+      @hoh_last_cls_date ||= GrdaWarehouse::Hud::Enrollment.
+        joins(:service_history_enrollment, :current_living_situations).
+        merge(report_scope).
+        heads_of_households.
+        where.not(HouseholdID: nil).
+        where(cls_t[:InformationDate].lteq([filter.end, Date.current].min)).
+        group(e_t[:data_source_id], e_t[:HouseholdID]).
+        maximum(cls_t[:InformationDate]).
+        transform_keys { |ds_id, hh_id| household_key(ds_id, hh_id) }
+      @hoh_last_cls_date[household_key(data_source_id, household_id)]
+    end
+
+    private def household_key(data_source_id, household_id)
+      "#{data_source_id}*#{household_id}"
     end
 
     def known_keys

@@ -19,7 +19,9 @@ class HmisImportConfigsController < ApplicationController
 
   def edit
     @bucket_objects_list = []
-    @error = false
+    @error = @config.s3_bucket_name.blank?
+    return if @error
+
     begin
       @bucket_objects_list = @config.relevant_object_list(25)
     rescue Aws::S3::Errors::InvalidAccessKeyId,
@@ -63,7 +65,7 @@ class HmisImportConfigsController < ApplicationController
   end
 
   private def set_data_source
-    @data_source = GrdaWarehouse::DataSource.viewable_by(current_user).find(params[:data_source_id].to_i)
+    @data_source = GrdaWarehouse::DataSource.editable_by(current_user).find(params[:data_source_id].to_i)
   end
 
   private def set_config

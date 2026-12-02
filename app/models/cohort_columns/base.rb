@@ -13,7 +13,7 @@ module CohortColumns
     include ApplicationHelper
     include Rails.application.routes.url_helpers
     include ArelHelper
-    attr_accessor :column, :translation_key, :title, :hint, :visible
+    attr_accessor :column, :translation_key, :title, :hint
 
     attribute :visible, Boolean, lazy: false, default: true
     attribute :input_type, String, lazy: true, default: ->(r, _) { r.default_input_type }
@@ -76,7 +76,8 @@ module CohortColumns
     end
 
     def display_as_editable?(user, _cohort_client, on_cohort: cohort)
-      on_cohort.user_can_edit_cohort_clients(user) && (user.can_manage_cohort_data? || (editable && user.can_participate_in_cohorts?))
+      policy = user.policy_for(on_cohort)
+      policy.can_manage_data? || (editable == true && policy.can_participate?)
     end
 
     def column_editable?

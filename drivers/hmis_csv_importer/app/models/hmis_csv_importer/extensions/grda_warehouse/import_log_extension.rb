@@ -19,6 +19,7 @@ module HmisCsvImporter::GrdaWarehouse
 
         if completed_at.present?
           return 'Paused for review' if has_attribute?('importer_log_id') && importer_log&.paused?
+          return 'failed' if has_attribute?('loader_log_id') && loader_log&.status.to_s == 'failed'
 
           seconds = ((completed_at - created_at) / 1.minute).round * 60
           "#{distance_of_time_in_words(seconds)} -#{created_at.strftime('%l:%M %P')} to #{completed_at.strftime('%l:%M %P')}"

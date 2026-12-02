@@ -178,10 +178,14 @@ RSpec.shared_context 'SystemSpecHelper' do
   def with_user_impersonated(user_id)
     user = Hmis::User.find(user_id)
 
+    # Same in-flight session write-back race as the DELETE in the ensure block below
+    page.driver.wait_for_network_idle
+
     # Make a POST request to start impersonation using JavaScript fetch
-    page.execute_script(<<~JS)
+    result = page.evaluate_async_script(<<~JS)
+      const done = arguments[arguments.length - 1];
       const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content;
-      return fetch('/hmis/impersonations', {
+      fetch('/hmis/impersonations', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -190,9 +194,10 @@ RSpec.shared_context 'SystemSpecHelper' do
         body: JSON.stringify({ user_id: #{user.id} })
       }).then(async (r) => {
         const body = await r.text();
-        return { ok: r.ok, status: r.status, body: body };
+        done({ ok: r.ok, status: r.status, body: body });
       });
     JS
+    raise "Failed to start impersonation: #{result['status']} #{result['body']}" unless result['ok']
 
     visit current_path # reload the page
     page.driver.wait_for_network_idle
@@ -201,19 +206,30 @@ RSpec.shared_context 'SystemSpecHelper' do
     begin
       yield
     ensure
+      # Let the page's in-flight requests finish first. Each authenticated request writes the whole
+      # session back when it completes, so one that loaded the session before the DELETE and
+      # finishes after it would put the impersonation back.
+      page.driver.wait_for_network_idle
+
       # Stop impersonating by making a DELETE request
-      page.execute_script(<<~JS)
+      true_user_payload = page.evaluate_async_script(<<~JS)
+        const done = arguments[arguments.length - 1];
         const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content;
-        return fetch('/hmis/impersonations', {
+        fetch('/hmis/impersonations', {
           method: 'DELETE',
           headers: {
             'Content-Type': 'application/json',
             'X-CSRF-Token': csrfToken,
           }
-        }).then(r => r.ok);
+        }).then(async (r) => done(r.ok ? await r.json() : null));
       JS
+      raise 'Failed to stop impersonation' unless true_user_payload
 
       visit current_path # reload the page
+      page.driver.wait_for_network_idle
+      # Assert on the true user's name rather than the absence of "Acting as": a negative
+      # assertion passes immediately while the SPA is still loading.
+      expect(page).to have_content(true_user_payload['name'])
       expect(page).not_to have_content("Acting as #{user.full_name}")
     end
   end

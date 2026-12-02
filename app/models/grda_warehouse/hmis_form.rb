@@ -7,10 +7,21 @@
 # frozen_string_literal: true
 
 class GrdaWarehouse::HmisForm < GrdaWarehouseBase
+  include HasPiiAttributes
+
+  pii_attr :client_phones, as: :phone
+  pii_attr :client_emails, as: :email
+  pii_attr :staff, as: :full_name
+  pii_attr :staff_email, as: :email
+  pii_attr :client_case_managers, as: :full_name
+  pii_attr :rrh_assessment_contact_info, as: :free_text
+  pii_attr :answers, as: :json, level: 1
+  pii_attr :api_response, as: :json, level: 1
+
   include ActionView::Helpers
   include Eto::PathwaysAnswers
   include Eto::CovidAnswers
-  # Extensions from drivers — see ADR 0007
+  # Extensions from drivers — see docs/architecture/08-concepts/08-3-driver-module-pattern.md
   include ClientLocationHistory::GrdaWarehouse::HmisFormExtension
   include MaYyaReport::GrdaWarehouse::HmisFormExtension
   belongs_to :client, class_name: 'GrdaWarehouse::Hud::Client', optional: true

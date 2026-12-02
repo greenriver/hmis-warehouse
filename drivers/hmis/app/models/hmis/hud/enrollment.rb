@@ -11,6 +11,10 @@ class Hmis::Hud::Enrollment < Hmis::Hud::Base
   self.sequence_name = "public.\"#{table_name}_id_seq\""
 
   include ::HmisStructure::Enrollment
+  include ::HmisStructure::EnrollmentAddressPii
+
+  pii_attr :last_zipcode, as: :geo_postal_code
+
   include ::Hmis::Hud::Concerns::Shared
   include ::HudConcerns::Enrollment
   include ::Hmis::Hud::Concerns::FormSubmittable
@@ -617,6 +621,6 @@ class Hmis::Hud::Enrollment < Hmis::Hud::Base
     household_ids.compact.uniq.map { |id| [data_source_id, id] }
   end
 
-  # Extensions from drivers — see ADR 0007
+  # Extensions from drivers — see docs/architecture/08-concepts/08-3-driver-module-pattern.md
   include HmisExternalApis::Hmis::Hud::EnrollmentExtension
 end

@@ -8,6 +8,12 @@
 
 module HopwaCaper
   class Enrollment < ::HudReports::ReportClientBase
+    include HasPiiAttributes
+
+    pii_attr :first_name
+    pii_attr :last_name
+    pii_attr :dob
+
     self.table_name = 'hopwa_caper_enrollments'
 
     has_many :hud_reports_universe_members,
@@ -148,6 +154,10 @@ module HopwaCaper
         ever_prescribed_anti_retroviral_therapy: hiv_disabilities.any? { |d| d.anti_retroviral == 1 },
         total_project_cost: total_cost || 0,
       )
+    end
+
+    def hud_enrollment
+      enrollment
     end
 
     def hmis_enrollment_id

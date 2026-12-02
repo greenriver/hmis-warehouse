@@ -13,7 +13,7 @@ module GrdaWarehouse::Hud
     include HudSharedScopes
     include ::HmisStructure::Organization
     include ::HmisStructure::Shared
-    # Extensions from drivers — see ADR 0007
+    # Extensions from drivers — see docs/architecture/08-concepts/08-3-driver-module-pattern.md
     include HmisCsvImporter::GrdaWarehouse::Hud::OrganizationExtension
     include HmisCsvTwentyTwenty::GrdaWarehouse::Hud::OrganizationExtension
     include HmisCsvTwentyTwentyFour::GrdaWarehouse::Hud::OrganizationExtension
@@ -316,7 +316,7 @@ module GrdaWarehouse::Hud
     alias_attribute :name, :OrganizationName
 
     def name(user = nil, ignore_confidential_status: false)
-      if ignore_confidential_status || user&.can_view_confidential_project_names?
+      if ignore_confidential_status || user&.policy_for(self)&.can_view_name?
         self.OrganizationName
       else
         safe_organization_name

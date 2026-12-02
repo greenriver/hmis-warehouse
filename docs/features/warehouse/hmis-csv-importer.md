@@ -1,3 +1,17 @@
+---
+sources:
+  - drivers/hmis_csv_importer/app/models/hmis_csv_importer/loader/loader.rb
+  - drivers/hmis_csv_importer/app/models/hmis_csv_importer/loader/current_living_sit_id_regenerator.rb
+  - drivers/hmis_csv_importer/app/models/hmis_csv_importer/importer/importer.rb
+  - drivers/hmis_csv_importer/app/models/hmis_csv_importer/importer/pending_set.rb
+  - drivers/hmis_csv_importer/app/models/hmis_csv_importer/hmis_csv_cleanup/base.rb
+  - drivers/hmis_csv_importer/app/models/hmis_csv_importer/hmis_csv_cleanup/keep_current_living_situations_outside_export_range.rb
+  - drivers/hmis_csv_importer/app/models/hmis_csv_importer/aggregated/combine_enrollments.rb
+  - drivers/hmis_csv_importer/app/models/hmis_csv_importer/utility.rb
+  - app/models/grda_warehouse/data_source.rb
+  - docs/adr/0007-hmis-hud-import-cleanups-via-importer-extensions.md
+---
+
 # HMIS CSV Importer
 
 This feature imports, normalizes, and validates HMIS CSV data in the HUD standard format into the data warehouse.
@@ -21,6 +35,15 @@ The Loader (`HmisCsvImporter::Loader`) ingests raw CSV files from a directory. I
 - Version detection and auto-migration of older formats.
 - Normalization of CSV headers (case-insensitive mapping).
 - Bulk loading of raw string data via PostgreSQL `COPY`.
+
+### Pre-load filters
+
+Four optional filters rewrite the CSVs before they are loaded. They run in a fixed order, and the order matters:
+
+1. `UnlinkedRecordFilter` drops rows that reference no client or project and logs each discard, so it must see the original ids.
+2. `CurrentLivingSitIdRegenerator` replaces `CurrentLivingSitID` with an MD5 of `EnrollmentID`, `PersonalID`, `InformationDate`, `CurrentLivingSituation`, and `DateCreated`, for vendors whose ids are row positions. Rows sharing those five values collapse to the first, even if other columns differ, and the rest are logged as discarded. It must run before the remapper because it digests the original ids.
+3. `HudKeyRemapper` hashes `PersonalID` and `ProjectID` with `Export.SourceID`, when enabled on the data source.
+4. `ProjectFilter`, when `limit_projects` is set. It runs last so it sees the same ids already in the warehouse.
 
 ### Importer
 
@@ -49,9 +72,19 @@ These define which warehouse rows the import is "authoritative" for. The `involv
 
 Exits dated after `ExportEndDate` are outside the scope, because reporting-period exports don't send them.
 
-### `pending_date_deleted` — The Central State Machine
+Current Living Situations (CLS) dated after `ExportEndDate` are outside the scope too. `KeepCurrentLivingSituationsOutsideExportRange` is for vendors whose exports send only the CLS dated inside the range: with it enabled, the import never deletes a CLS dated before `ExportStartDate`. Those rows stay in the scope. The importer applies the extension's `narrow_deletable_scope` only to the final soft-delete and to the precalculated `removed` count, so a pre-range CLS the file sends still goes through the unchanged, incoming-older, and update checks.
 
-The ingestion algorithm uses a "guilty until proven innocent" approach via the `pending_date_deleted` column on warehouse tables. At the start of ingestion, every in-scope warehouse row is flagged as pending deletion. Each subsequent step either **clears** that flag (proving the row should survive) or leaves it set. At the end, anything still flagged is soft-deleted.
+Because no import deletes CLS dated before `ExportStartDate`, one deleted in the source HMIS stays live in the warehouse. Turning the extension off makes the next import soft-delete every pre-range CLS the file doesn't send.
+
+With `CurrentLivingSitIdRegenerator` on, editing a field in the ID's digest (`EnrollmentID`, `PersonalID`, `InformationDate`, `CurrentLivingSituation`, `DateCreated`) changes the ID. An edit that moves `InformationDate` from before `ExportStartDate` into the range, or that changes a digest field on a pre-range row the file sends, leaves the old row live next to the new one. An edit that moves it from inside the range to before it soft-deletes the old row, and the new one is never sent.
+
+### Pending set — The Central State Machine
+
+The ingestion algorithm uses a "guilty until proven innocent" approach. At the start of ingestion, the ids of every in-scope warehouse row, soft-deleted rows included, go into a `PendingSet`, a session temp table per warehouse table. Each subsequent step either **removes** ids from the set (proving the row should survive) or leaves them. At the end, any row still in the set that is not already soft-deleted is soft-deleted.
+
+Nothing is written to the warehouse rows to track this. Only rows the import inserts or updates get the new `ExportID`. Rows it does not insert or update from the file keep their old one: unchanged rows, rows kept because the incoming copy is older, rows this import soft-deletes, and Clients, Projects, Organizations and Users missing from the file but kept. Service history doesn't read an open enrollment's `ExportID`. It takes the enrollment's coverage end from the staging rows instead (see [Service History](service-history.md#how-far-an-open-enrollment-is-built)). Rows that are already soft-deleted and still absent keep their original `DateDeleted`. Imports no longer use `pending_date_deleted` to track pending rows; rows they insert or update still have it cleared to NULL.
+
+Pending membership is always intersected with the live involved scope. A child row (such as a Service) whose enrollment was deleted or changed earlier in the same import drops out of the scope, so it is neither updated nor soft-deleted. The temp tables are dropped when `ingest!` ends, including on failure.
 
 ### `source_hash` — Change Detection
 
@@ -75,16 +108,16 @@ import!
 
 Ingestion reconciles staged data with the warehouse in five passes:
 
-**Pass 0 — Mark all as pending deletion.** Every in-scope warehouse row gets `pending_date_deleted = today`.
+**Pass 0 — Mark all as pending deletion.** Every in-scope warehouse row id, soft-deleted rows included, is added to the `PendingSet`. Export rows are skipped. The set is analyzed once filled.
 
 **Pass 1 — Add new records.** Staging rows whose `hud_key` has no warehouse counterpart (within scope) are inserted. Records are upserted to handle cases where the key exists outside the scoped projects/date range.
 
 **Pass 2 — Process existing records.** For rows present in both staging and warehouse, three checks run in sequence:
-- **Unchanged**: If `source_hash` matches, clear `pending_date_deleted`. The warehouse row is kept as-is.
-- **Incoming older**: If the staging `DateUpdated` is strictly older than the warehouse (day-level comparison), clear `pending_date_deleted`. The warehouse is trusted. Skipped when this is the most recent export for the data source.
-- **Apply updates**: Everything still pending at this point has newer or changed data. The warehouse row is overwritten from staging. Side effects: client demographics and enrollment service history are flagged for rebuild.
+- **Unchanged**: If `source_hash` matches, remove the row from the `PendingSet`. The warehouse row is not written.
+- **Incoming older**: If the staging `DateUpdated` is strictly older than the warehouse (day-level comparison), remove the row from the `PendingSet`. The warehouse is trusted. Skipped when this is the most recent export for the data source.
+- **Apply updates**: Everything still pending at this point has newer or changed data. The warehouse row is overwritten from staging and leaves the `PendingSet`. Side effects: client demographics and enrollment service history are flagged for rebuild. A row whose write fails stays pending.
 
-**Pass 3 — Remove pending deletes.** Anything still carrying `pending_date_deleted` existed in the warehouse within scope but was absent from the import — it's soft-deleted. Clients are a special case: they are never hard-deleted, only flagged for re-evaluation.
+**Pass 3 — Remove pending deletes.** Anything still in the `PendingSet` existed in the warehouse within scope but was absent from the import, so it's soft-deleted unless it already was. Clients are a special case: they are never hard-deleted, only flagged for re-evaluation (`source_hash` reset, only where it is not already NULL). A client is flagged when it has an enrollment open during the export range in a project of this data source whose `ProjectID` is in `Project.csv`.
 
 **Pass 4 — Remove exits before the export range.** Soft-deletes exits dated before `ExportStartDate` for enrollments in `Enrollment.csv` whose `ExitID` is not in `Exit.csv`. These exits are outside the involved scope, so passes 0-3 can't reach them. The affected enrollments are already flagged for service history rebuild by pass 1, which upserts every enrollment in `Enrollment.csv` that is outside the involved scope with `processed_as = nil`. Runs only when `ExportPeriodType` is Reporting period, the only type that guarantees every enrollment in `Enrollment.csv` is active in the range. `precalculate_change_counts` includes these exits in the `Exit.csv` removed count, so record-count thresholds see them.
 
@@ -93,6 +126,21 @@ Ingestion reconciles staged data with the warehouse in five passes:
 ### Post-process
 
 After `ingest!` finishes and the import is marked complete (`complete_import`), `import!` and `resume!` call `post_process`. This runs **once per data source** (not per file), **only on successful imports** (not dry runs or paused imports), and handles data-source-level follow-up work such as service history rebuild, duplicate detection, CH enrollment maintenance, and CSV monitors; as well as OP HMIS-specific post-import work, such as queueing `Hmis::MigrateAssessmentsJob`.
+
+### Pause thresholds
+
+`GrdaWarehouse::ImportThreshold` defines error-count and record-count thresholds. Each needs both a minimum count and a minimum percent to be met. Whether a met threshold pauses the import or only sends a notification is a separate per-data-source flag. Change counts (`added`, `removed`) are only estimated before ingest when thresholds are configured, so a source without them has no pre-ingest counts; they are recomputed from the actual batches during ingest. Every dry run pauses, and a paused import has not touched warehouse tables. A user with `can_view_imports` resumes it from the uploads page.
+
+## Cleanups and aggregators
+
+Cleanups are per-data-source fixes applied on every import, instead of console runs that are easy to skip and not project-scoped (see [ADR 0007](../../adr/0007-hmis-hud-import-cleanups-via-importer-extensions.md)). They default off and are enabled by class name in the data source's `import_cleanups` setting, keyed by staging model. Cleanups run in `run_order`, lowest first.
+
+- A pre-ingest cleanup works on the staging tables, scoped to the current `importer_log_id`, and must call `set_source_hash` after rewriting a row. Otherwise the warehouse row looks unchanged on the next import.
+- A post-ingest cleanup works on warehouse rows after ingest. A failing post-ingest cleanup is reported to Sentry and does not fail the import.
+- A cleanup may define `narrow_deletable_scope(scope, date_range:)` to narrow the warehouse rows the import may delete for its file. It doesn't touch staging.
+- Don't write directly to `GrdaWarehouse::Hud` tables from a pre-ingest cleanup, and don't hard-code a CSV version's module. Resolve staging classes through `importable_file_class`.
+
+`CombineEnrollments` is the one aggregator. It merges back-to-back enrollments (next entry date equals previous exit date) from night-by-night shelter vendors into one enrollment per run. It only acts on projects flagged `enrollments_combined`; enabling it on the data source alone does nothing. Its side tables accumulate across imports. Assessments tied to a merged-away enrollment still import but are unreachable from the surviving enrollment in the UI. Because it emits an enrollment and an exit per run, the `added` count can exceed the file's row count.
 
 ## Manual Upload Source Check
 
@@ -118,11 +166,13 @@ The Upload record and its `hmis_zip` attachment are created on the first POST, b
 
 ### Overriding a `SourceID` mismatch
 
-The `uploads.export_source_check` jsonb audit record (expected and observed `SourceID`, `SourceName`, export date range, `check_error`) is written when the upload is created; confirming adds the typed short name, the user and the timestamp and enqueues with `source_id_override: true`. That kwarg threads down through `Importing::HudZip::HmisAutoMigrateJob` → `Importers::HmisAutoMigrate::UploadedZip` → `Importers::HmisAutoMigrate::Base` → `HmisCsvImporter::Loader::Loader`, where `export_file_valid?` skips its own comparison and logs both values. It defaults to `false` at every level, so automated imports and any in-flight serialized jobs keep the check.
+The `uploads.export_source_check` jsonb audit record (expected and observed `SourceID`, `SourceName`, export date range, `check_error`) is written when the upload is created; confirming adds the typed short name, the user and the timestamp and enqueues with `source_id_override: true`. That kwarg threads down through `Importing::HudZip::HmisAutoMigrateJob` → `Importers::HmisAutoMigrate::UploadedZip` → `Importers::HmisAutoMigrate::Base` → `HmisCsvImporter::Loader::Loader`, where `export_file_error` skips its own comparison and logs both values. It defaults to `false` at every level, so automated imports and any in-flight serialized jobs keep the check.
 
 No separate permission gates the override: anyone with `can_upload_hud_zips` can confirm past a mismatch. The file check is therefore advisory, and the typed short name is what a user has to get right to push a mismatch through. The uploads index shows a *SourceID overridden* badge whose tooltip carries the expected and observed values; the rest of the audit record — typed short name, user, timestamp — is written to the column but not displayed anywhere.
 
-An unverifiable archive does not set `source_id_override`. The check could not open it, but the Loader expands the archive before `export_file_valid?` runs and can read `Export.csv` itself, so its comparison is left in place. The acknowledgment records `check_error` alongside the rest of the audit row, which is how `Upload#source_id_overridden?` tells an unreadable archive from an `Export.csv` whose `SourceID` column is genuinely blank -- the latter does need the override, because the Loader rejects a blank value when the data source has a `source_id` configured.
+An unverifiable archive does not set `source_id_override`. The check could not open it, but the Loader expands the archive before `export_file_error` runs and can read `Export.csv` itself, so its comparison is left in place. The acknowledgment records `check_error` alongside the rest of the audit row, which is how `Upload#source_id_overridden?` tells an unreadable archive from an `Export.csv` whose `SourceID` column is genuinely blank -- the latter does need the override, because the Loader rejects a blank value when the data source has a `source_id` configured.
+
+When the Loader rejects `Export.csv` for a `SourceID` mismatch (including a blank `SourceID`), it writes the reason to `import_logs.import_errors`. The import log page shows it in a red alert, and the import and upload lists show "failed".
 
 A blank `SourceID` is a legitimate export, not an error. Per the FY2026 HMIS CSV spec, `SourceID` may be null when `SourceType <> 1`, in which case `SourceName` identifies the responsible organization.
 
@@ -160,3 +210,16 @@ Imports run asynchronously on the `long_running` Delayed Job queue.
 
 The importer does not wrap its run in a surrounding transaction. Import jobs acquire a
 per-data-source advisory lock so that only one import runs at a time for a given data source.
+
+## Gotchas
+
+- Set-based statements over the import scope run inside `GrdaWarehouseBase.disable_nestloop`, and the importer analyzes each `PendingSet` after it is filled and after the unchanged and incoming-older passes, because the planner otherwise picks a nested-loop join and autovacuum never analyzes temp tables. Removing either can change run time by orders of magnitude on large sources.
+- `mark_tree_as_dead` only inserts ids into the `PendingSet` and does not write warehouse rows, so it needs no `retry_on_deadlock`.
+- The `PendingSet` lives on one connection. `ingest!` must stay on a single connection and drops the temp tables in an `ensure`.
+- `mark_incoming_older` is skipped when the incoming export is the newest for the data source. The newest export is trusted regardless of `DateUpdated`.
+- Clients are never deleted by an import and are updated one row at a time, so large client changes are the slow path.
+- `after_ingest!` hooks receive the HUD `ProjectID`s from `Project.csv`, not warehouse project ids, and run for every data source. Each hook decides whether to act.
+- For HMIS data sources, files the CSV version lists as HMIS-owned are silently ignored even if they are in the zip.
+- The Loader deletes the extracted directory when it finishes, including on failure.
+- `HmisCsvImporter::Utility.clear!` truncates every loader, importer, aggregated, and log table. It only refuses to run in production, so never run it against a development database.
+
