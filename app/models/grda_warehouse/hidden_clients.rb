@@ -76,11 +76,14 @@ module GrdaWarehouse::HiddenClients
   end
 
   # Predicate that is true when +column+ is not a hidden client id. Every branch is a correlated
-  # NOT EXISTS over an indexed column, so Postgres plans each as an anti-join probe per candidate
-  # row, and a NULL column is kept.
+  # NOT EXISTS over an indexed column, and a NULL column is kept. Without a permitted user the
+  # branches are ANDed, so Postgres plans each as an anti-join probe per candidate row.
   #
   # With +user+, a restricted client stays visible when the user can view it under
   # can_view_restricted_clients, matching UserBaseContext#client_restricted?. Inactive clients stay hidden.
+  # The restricted branches then sit inside an OR with the enrollment check. Postgres only turns
+  # top-level ANDed NOT EXISTS into anti-joins, so these run as correlated subplans: still one
+  # index probe per candidate row. The inactive branches stay ANDed and remain anti-joins.
   # @param column [Arel::Attributes::Attribute, Arel::Nodes::Node]
   # @param user [User, nil] the viewer; nil hides every restricted client
   # @return [Arel::Nodes::Node]
