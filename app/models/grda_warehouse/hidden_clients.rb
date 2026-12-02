@@ -136,30 +136,30 @@ module GrdaWarehouse::HiddenClients
     wc_t = GrdaWarehouse::WarehouseClient.arel_table
     me = wc_t.alias(:viewable_me)
     sib = wc_t.alias(:viewable_sib)
-    c_t = GrdaWarehouse::Hud::Client.arel_table.alias(:viewable_client)
-    e_t = GrdaWarehouse::Hud::Enrollment.arel_table.alias(:viewable_enrollment)
-    p_t = GrdaWarehouse::Hud::Project.arel_table.alias(:viewable_project)
+    viewable_client_t = GrdaWarehouse::Hud::Client.arel_table.alias(:viewable_client)
+    viewable_enrollment_t = GrdaWarehouse::Hud::Enrollment.arel_table.alias(:viewable_enrollment)
+    viewable_project_t = GrdaWarehouse::Hud::Project.arel_table.alias(:viewable_project)
 
     join_enrollments = lambda do |manager|
       manager.
-        join(e_t).on(e_t[:PersonalID].eq(c_t[:PersonalID]).and(e_t[:data_source_id].eq(c_t[:data_source_id])).and(e_t[:DateDeleted].eq(nil))).
-        join(p_t).on(p_t[:ProjectID].eq(e_t[:ProjectID]).and(p_t[:data_source_id].eq(e_t[:data_source_id])).and(p_t[:DateDeleted].eq(nil)).and(p_t[:id].in(ids)))
+        join(viewable_enrollment_t).on(viewable_enrollment_t[:PersonalID].eq(viewable_client_t[:PersonalID]).and(viewable_enrollment_t[:data_source_id].eq(viewable_client_t[:data_source_id])).and(viewable_enrollment_t[:DateDeleted].eq(nil))).
+        join(viewable_project_t).on(viewable_project_t[:ProjectID].eq(viewable_enrollment_t[:ProjectID]).and(viewable_project_t[:data_source_id].eq(viewable_enrollment_t[:data_source_id])).and(viewable_project_t[:DateDeleted].eq(nil)).and(viewable_project_t[:id].in(ids)))
     end
 
     # column is itself an enrolled source
-    direct = join_enrollments.call(Arel::SelectManager.new.from(c_t).project(Arel.sql('1'))).
-      where(c_t[:id].eq(column).and(c_t[:DateDeleted].eq(nil))).
+    direct = join_enrollments.call(Arel::SelectManager.new.from(viewable_client_t).project(Arel.sql('1'))).
+      where(viewable_client_t[:id].eq(column).and(viewable_client_t[:DateDeleted].eq(nil))).
       skip(0)
     # column is a destination with an enrolled source
     as_destination = join_enrollments.call(
       Arel::SelectManager.new.from(sib).project(Arel.sql('1')).
-        join(c_t).on(c_t[:id].eq(sib[:source_id]).and(c_t[:DateDeleted].eq(nil))),
+        join(viewable_client_t).on(viewable_client_t[:id].eq(sib[:source_id]).and(viewable_client_t[:DateDeleted].eq(nil))),
     ).where(sib[:deleted_at].eq(nil).and(sib[:destination_id].eq(column))).skip(0)
     # column is a source whose destination has an enrolled source
     as_source = join_enrollments.call(
       Arel::SelectManager.new.from(me).project(Arel.sql('1')).
         join(sib).on(sib[:destination_id].eq(me[:destination_id]).and(sib[:deleted_at].eq(nil))).
-        join(c_t).on(c_t[:id].eq(sib[:source_id]).and(c_t[:DateDeleted].eq(nil))),
+        join(viewable_client_t).on(viewable_client_t[:id].eq(sib[:source_id]).and(viewable_client_t[:DateDeleted].eq(nil))),
     ).where(me[:deleted_at].eq(nil).and(me[:source_id].eq(column))).skip(0)
 
     direct.exists.or(as_destination.exists).or(as_source.exists)
