@@ -14,7 +14,7 @@ require 'yaml'
 # Builds Custom Assessment form-definition JSON from a CSV of custom
 # assessment field rows. Expected columns: form_definition_identifier,
 # legacy_assessment_name, form_group_name, form_item_link_id (or link_id),
-# label, key, form_item_type, pick_list_options. Optional: question_order
+# label, key, form_item_type, pick_list_options. Optional: item_order
 # (see the README for the ordering rules).
 #
 # That is the form-builder export shape from the HMIS-migration custom
@@ -50,7 +50,7 @@ module HmisExternalApis
       MULTISELECT_LABEL = /all that apply|select all|check all/i
       DO_NOT_USE_LABEL = /\bdo not use\b|\bdisregard\b|\Aignore\b/i
       SUBASSESSMENT_NAME = /subassess/i
-      QUESTION_ORDER_FORMAT = /\A-?\d+(\.\d+)?\z/
+      QUESTION_ORDER_FORMAT = /\A-?\d+\z/
 
       Warning = Struct.new(:kind, :identifier, :title, :link_id, :label, :detail, keyword_init: true)
 
@@ -132,7 +132,7 @@ module HmisExternalApis
             # Pipe-delimited CHOICE codes (pick_list_options)
             'pick_list_options' => row['pick_list_options'].to_s,
             # Optional sort position within the form; nil when blank or invalid
-            'question_order' => parse_question_order(row['question_order'], identifier: identifier, link_id: link_id, label: row['label'].to_s),
+            'question_order' => parse_question_order(row['item_order'], identifier: identifier, link_id: link_id, label: row['label'].to_s),
             # Position within the form's CSV rows, the tie-breaker for sorting
             'csv_index' => (csv_indexes[identifier] += 1) - 1,
           }
@@ -143,7 +143,7 @@ module HmisExternalApis
       def parse_question_order(raw, identifier:, link_id:, label:)
         value = raw.to_s.strip
         return if value.empty?
-        return Float(value) if value.match?(QUESTION_ORDER_FORMAT)
+        return Integer(value, 10) if value.match?(QUESTION_ORDER_FORMAT)
 
         @warnings << Warning.new(
           kind: :invalid_question_order,
@@ -151,7 +151,7 @@ module HmisExternalApis
           title: @form_titles[identifier],
           link_id: link_id,
           label: label,
-          detail: "question_order #{raw.inspect} is not a number; treated as blank",
+          detail: "item_order #{raw.inspect} is not an integer; treated as blank",
         )
         nil
       end
@@ -253,7 +253,7 @@ module HmisExternalApis
                 title: title,
                 link_id: row['link_id'],
                 label: name,
-                detail: 'group rows are not contiguous after question_order; emitted as more than one group',
+                detail: 'group rows are not contiguous after the item_order column sort; emitted as more than one group',
               )
             end
             runs << { source_name: name, rows: [row] }
@@ -571,7 +571,7 @@ module HmisExternalApis
         )
       end
 
-      # The overlay keeps conditions inferred on earlier runs, so a new question_order
+      # The overlay keeps conditions inferred on earlier runs, so a new item_order column value
       # can leave one pointing at a question that now comes after the follow-up.
       def warn_overlay_parent_later(identifier, row, overlay_value, emitted_link_ids)
         conditions = overlay_value.is_a?(Hash) ? Array(overlay_value['enable_when']) : []
@@ -782,9 +782,9 @@ module HmisExternalApis
         print_warning_section('Invented groups', :invented_group)
         print_warning_section('Flattened subassessments', :flattened_subassessment)
         print_warning_section('Item-order overlay misses', :item_order)
-        print_warning_section('Invalid question_order (treated as blank)', :invalid_question_order)
-        print_warning_section('Groups split by question_order', :split_group)
-        print_warning_section('Follow-up questions with no earlier parent (question_order)', :enable_when_parent_missing)
+        print_warning_section('Invalid item_order column values (treated as blank)', :invalid_question_order)
+        print_warning_section('Groups split by the item_order column', :split_group)
+        print_warning_section('Follow-up questions with no earlier parent (item_order column)', :enable_when_parent_missing)
 
         puts
         if @validator_errors.any?

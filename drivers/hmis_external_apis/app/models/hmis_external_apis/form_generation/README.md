@@ -103,18 +103,18 @@ To suppress an inferred condition, set that `link_id` under `forms.<identifier>.
 
 Required: `form_definition_identifier`, `legacy_assessment_name`, `form_group_name`, `link_id` (or `form_item_link_id`), `label`, `key`, `form_item_type`, `pick_list_options`.
 
-Optional: `question_order`.
+Optional: `item_order`. This CSV column is separate from the overlay's `item_order` key (see [Overlay](#overlay)); below, "the `item_order` column" means the CSV column.
 
-- It is a plain integer or decimal with an optional leading `-` (`2` sorts before `10`; `3.5` is allowed). Anything else (`+1`, `.5`, `1.`, `1e3`, hex, underscores, `Infinity`, text) is treated as blank and listed in the summary under "Invalid question_order (treated as blank)".
+- It is a plain integer with an optional leading `-` (`2` sorts before `10`). Anything else (decimals, `+1`, `1e3`, hex, underscores, `Infinity`, text) is treated as blank and listed in the summary under "Invalid item_order column values (treated as blank)". Decimals are rejected because outline numbering such as `2.10` would sort as `2.1`; the source should send one integer sequence per form.
 - Ordering is per form, across all groups, not within each group.
 - Rows with the same value keep their CSV row order. Rows with a blank value come after the ordered rows, in CSV row order.
-- Once any row in a form has a valid `question_order`, label-number auto-ordering is off for that form. A form whose values are all blank or invalid keeps auto-ordering.
-- Overlay `item_order` moves still apply after `question_order` and win over it.
-- If sorting makes a group's rows non-contiguous, the generator emits more than one group with that title and lists it under "Groups split by question_order" in the summary.
-- If an "If Other" or "If yes" follow-up has no single earlier choice question (none, or more than one) in its group to attach to, no `enable_when` is inferred and it is listed under "Follow-up questions with no earlier parent (question_order)". A row is listed only when the form has a matching Other or Yes choice question that it could not attach to.
+- Once any row in a form has a valid `item_order` column value, label-number auto-ordering is off for that form. A form whose values are all blank or invalid keeps auto-ordering.
+- Overlay `item_order` moves still apply after the `item_order` column sort and win over it.
+- If sorting makes a group's rows non-contiguous, the generator emits more than one group with that title and lists it under "Groups split by the item_order column" in the summary.
+- If an "If Other" or "If yes" follow-up has no single earlier choice question (none, or more than one) in its group to attach to, no `enable_when` is inferred and it is listed under "Follow-up questions with no earlier parent (item_order column)". A row is listed only when the form has a matching Other or Yes choice question that it could not attach to.
 - An overlay `enable_when` still applies when the question it refers to is not earlier in the form, and the follow-up is listed in that same summary section. This catches conditions inferred on an earlier run and written back to the overlay.
 
-Things to check when a form gains `question_order`:
+Things to check when a form gains `item_order` column values:
 
 - Recheck the overlay's `invented_group_names`. `section_N` is the position of an ungrouped run, and that position can shift when the order changes.
 - The source data should put "If Other" and "If yes" follow-ups after their parent question in the same group, or the follow-up warning fires and no condition is inferred. If the overlay already holds a condition for that follow-up, the condition is kept and the warning still fires; fix the order or edit the overlay entry.

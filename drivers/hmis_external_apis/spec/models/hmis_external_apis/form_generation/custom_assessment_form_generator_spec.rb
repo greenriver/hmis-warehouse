@@ -120,7 +120,7 @@ RSpec.describe HmisExternalApis::FormGeneration::CustomAssessmentFormGenerator, 
       end
     end
 
-    it 'adds no question_order warnings when the CSV has no question_order column' do
+    it 'adds no item_order warnings when the CSV has no item_order column' do
       Dir.mktmpdir do |dir|
         csv_path = File.join(dir, 'source.csv')
         output_dir = File.join(dir, 'generated')
@@ -141,10 +141,10 @@ RSpec.describe HmisExternalApis::FormGeneration::CustomAssessmentFormGenerator, 
       end
     end
 
-    context 'with a question_order column' do
-      let(:header) { 'form_definition_identifier,legacy_assessment_name,form_group_name,link_id,label,key,form_item_type,pick_list_options,question_order' }
+    context 'with an item_order column' do
+      let(:header) { 'form_definition_identifier,legacy_assessment_name,form_group_name,link_id,label,key,form_item_type,pick_list_options,item_order' }
 
-      # Each row is [link_id, question_order] or [link_id, question_order, label, group, type, options].
+      # Each row is [link_id, item_order] or [link_id, item_order, label, group, type, options].
       def generate(rows, overlay_yaml: nil)
         Dir.mktmpdir do |dir|
           csv_path = File.join(dir, 'source.csv')
@@ -171,31 +171,39 @@ RSpec.describe HmisExternalApis::FormGeneration::CustomAssessmentFormGenerator, 
         question_items(document).map { |item| item['link_id'] }
       end
 
-      it 'orders questions by question_order instead of CSV row order' do
+      it 'orders questions by item_order instead of CSV row order' do
         _result, document = generate([['q1', '3'], ['q2', '1'], ['q3', '2']])
 
         expect(question_link_ids(document)).to eq(['q2', 'q3', 'q1'])
       end
 
-      it 'compares question_order as a number, including decimals' do
-        _result, document = generate([['q1', '2.7'], ['q2', '2.3'], ['q3', '10'], ['q4', '2']])
+      it 'compares item_order as an integer' do
+        _result, document = generate([['q1', '10'], ['q2', '2'], ['q3', '-1']])
 
-        expect(question_link_ids(document)).to eq(['q4', 'q2', 'q1', 'q3'])
+        expect(question_link_ids(document)).to eq(['q3', 'q2', 'q1'])
       end
 
-      it 'keeps CSV row order for rows with the same question_order' do
+      it 'warns and treats a decimal item_order as blank' do
+        result, document = generate([['q1', '2.10'], ['q2', '2.9'], ['q3', '3']])
+
+        expect(question_link_ids(document)).to eq(['q3', 'q1', 'q2'])
+        invalid = result[:warnings].select { |warning| warning.kind == :invalid_question_order }
+        expect(invalid.map(&:link_id)).to eq(['q1', 'q2'])
+      end
+
+      it 'keeps CSV row order for rows with the same item_order' do
         _result, document = generate([['q1', '1', '3. C'], ['q2', '1', '1. A'], ['q3', '1', '2. B']])
 
         expect(question_link_ids(document)).to eq(['q1', 'q2', 'q3'])
       end
 
-      it 'puts rows with a blank question_order after ordered rows, in CSV order' do
+      it 'puts rows with a blank item_order after ordered rows, in CSV order' do
         _result, document = generate([['q1', ''], ['q2', '2'], ['q3', ''], ['q4', '1']])
 
         expect(question_link_ids(document)).to eq(['q4', 'q2', 'q1', 'q3'])
       end
 
-      it 'warns and treats a non-numeric question_order as blank' do
+      it 'warns and treats a non-numeric item_order as blank' do
         result, document = generate([['q1', 'n/a'], ['q2', '0x10'], ['q3', '1_0'], ['q4', 'Infinity'], ['q5', '1']])
 
         expect(question_link_ids(document)).to eq(['q5', 'q1', 'q2', 'q3', 'q4'])
@@ -204,13 +212,13 @@ RSpec.describe HmisExternalApis::FormGeneration::CustomAssessmentFormGenerator, 
         expect(invalid.map(&:label)).to eq(['Question q1', 'Question q2', 'Question q3', 'Question q4'])
       end
 
-      it 'falls back to label-number ordering when every question_order is blank' do
+      it 'falls back to label-number ordering when every item_order is blank' do
         _result, document = generate([['q1', '', '2. B'], ['q2', '', '1. A'], ['q3', '', '3. C']])
 
         expect(question_link_ids(document)).to eq(['q2', 'q1', 'q3'])
       end
 
-      it 'applies overlay item_order moves after question_order' do
+      it 'applies overlay item_order moves after the item_order column sort' do
         overlay = { 'forms' => { 'test_form' => { 'item_order' => { 'Section A' => { 'q1' => { 'after' => 'q3' } } } } } }.to_yaml
         _result, document = generate(
           [['q3', '3', nil, 'Section A'], ['q1', '1', nil, 'Section A'], ['q2', '2', nil, 'Section A']],
@@ -220,7 +228,7 @@ RSpec.describe HmisExternalApis::FormGeneration::CustomAssessmentFormGenerator, 
         expect(question_link_ids(document)).to eq(['q2', 'q3', 'q1'])
       end
 
-      it 'emits a split group and warns when question_order interleaves groups' do
+      it 'emits a split group and warns when item_order interleaves groups' do
         result, document = generate([['q1', '1', nil, 'Section A'], ['q3', '3', nil, 'Section A'], ['q2', '2']])
 
         groups = document['item'].drop(1)
@@ -247,7 +255,7 @@ RSpec.describe HmisExternalApis::FormGeneration::CustomAssessmentFormGenerator, 
           { 'forms' => { 'test_form' => { 'enable_when' => { 'q2' => { 'enable_behavior' => 'ALL', 'enable_when' => condition } } } } }.to_yaml
         end
 
-        it 'keeps the overlay condition and warns when question_order puts its question later' do
+        it 'keeps the overlay condition and warns when item_order puts its question later' do
           result, document = generate(
             [['q1', '2', 'Any income?', nil, 'CHOICE', 'Yes|No'], ['q2', '1', 'If yes, source']],
             overlay_yaml: overlay,
