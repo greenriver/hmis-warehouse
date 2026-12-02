@@ -6,6 +6,11 @@
 
 # frozen_string_literal: true
 
+# Per-destination-client cache of counts and dates derived from service history.
+#
+# The row also marks the client's service history as valid: Client#invalidate_service_history
+# destroys it, and ServiceHistory::Add rebuilds clients without one. Deleting rows here marks those
+# clients for a service history rebuild.
 class GrdaWarehouse::WarehouseClientsProcessed < GrdaWarehouseBase
   include RandomScope
   include ArelHelper
@@ -42,7 +47,8 @@ class GrdaWarehouse::WarehouseClientsProcessed < GrdaWarehouseBase
     new.update_cached_counts(client_ids: client_ids, include_cas_and_cohorts: include_cas_and_cohorts, skip_expensive_calculations: skip_expensive_calculations)
   end
 
-  # Only run if it's not already running or we have a specific set of client_ids
+  # With client_ids, updates those clients in this process. Without them, only queues
+  # UpdateWarehouseClientsCachesJob for recently active clients; nothing is updated on return.
   def update_cached_counts(client_ids: [], include_cas_and_cohorts: false, skip_expensive_calculations: false)
     return internal_update_cached_counts(client_ids: client_ids, include_cas_and_cohorts: include_cas_and_cohorts, skip_expensive_calculations: skip_expensive_calculations) if client_ids.present?
 
@@ -510,6 +516,8 @@ class GrdaWarehouse::WarehouseClientsProcessed < GrdaWarehouseBase
       @live ? GrdaWarehouse::ServiceHistoryService : GrdaWarehouse::ServiceHistoryServiceMaterialized
     end
 
+    # Despite the "chronic" names, these methods and the matching columns hold literally homeless
+    # dates and days, not a chronic homelessness determination.
     def most_recent_chronic_dates
       @most_recent_chronic_dates ||= GrdaWarehouse::ServiceHistoryServiceMaterialized.literally_homeless.
         in_project_type(HudHelper.util.literally_homeless_project_types). # for index hinting
