@@ -62,19 +62,55 @@ module Mutations
       when :CUSTOM_ASSESSMENT
         [section_group(items: [assessment_date_item], num: 1)]
       when :CASE_NOTE
-        default_case_note_items
+        [case_note_information_date_item, case_note_content_item]
       else
         [{ link_id: 'name', type: 'STRING', text: 'Question Item' }]
       end
     end
 
-    # Case Note forms start from the system default case note form, which includes the Information Date
-    # and Note Content items. Nothing on the server requires these items; the Form Builder's system-field
-    # lock is the only thing that stops non-super-admins from removing them.
-    def default_case_note_items
-      file_path = Rails.root.join(HmisUtil::JsonForms::DATA_DIR, 'default/records/case_note.json')
-      case_note_form = JSON.parse(File.read(file_path))
-      case_note_form.fetch('item')
+    # Case Note forms start with the same Information Date and Note items as the system default case note
+    # form (default/records/case_note.json), with two differences: Information Date is required here, matching
+    # the required date items seeded for Service and Custom Assessment forms, and the items are not wrapped in
+    # a group, so a new form has no unmapped parent group that could hide them.
+    #
+    # Nothing on the server requires these items. The Form Builder's system-field lock stops non-super-admins
+    # from removing or editing them, but not from moving them into a group and hiding that group.
+    def case_note_information_date_item
+      {
+        "type": 'DATE',
+        "link_id": 'information_date',
+        "text": 'Information Date',
+        "required": true,
+        "mapping": {
+          "field_name": 'informationDate',
+        },
+        "bounds": [
+          {
+            # cannot be before entry date
+            "id": 'min-info-date',
+            "type": 'MIN',
+            "value_local_constant": '$entryDate',
+          },
+          {
+            # cannot be in the future
+            "id": 'max-info-date',
+            "type": 'MAX',
+            "value_local_constant": '$today',
+          },
+        ],
+      }
+    end
+
+    def case_note_content_item
+      {
+        "type": 'TEXT',
+        "link_id": 'content',
+        "text": 'Note',
+        "required": true,
+        "mapping": {
+          "field_name": 'content',
+        },
+      }
     end
 
     def section_group(items: [], num: 1)

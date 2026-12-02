@@ -72,6 +72,11 @@ RSpec.describe Hmis::GraphqlController, type: :request do
     definition = Hmis::Form::Definition.find(created_form['id'])
     mapped_field_names = definition.link_id_item_hash.values.map { |item| item.dig('mapping', 'field_name') }
     expect(mapped_field_names).to include('informationDate', 'content')
+
+    required_by_field_name = definition.link_id_item_hash.values.
+      select { |item| item['mapping'].present? }.
+      to_h { |item| [item.dig('mapping', 'field_name'), item['required']] }
+    expect(required_by_field_name).to eq('informationDate' => true, 'content' => true)
   end
 
   it 'should fail if a non-admin user tries to create a non-editable form' do
