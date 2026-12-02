@@ -68,10 +68,9 @@ module Mutations
       end
     end
 
-    # Case Note forms start with the same Information Date and Note items as the system default case note
-    # form (default/records/case_note.json), with two differences: Information Date is required here, matching
-    # the required date items seeded for Service and Custom Assessment forms, and the items are not wrapped in
-    # a group, so a new form has no unmapped parent group that could hide them.
+    # Case Note forms start with a required Information Date and a required Note. Information Date is required
+    # to match the date items seeded for Service and Custom Assessment forms. The items sit at the top level,
+    # not in a group, so a new form has no unmapped parent group that could hide them.
     #
     # Nothing on the server requires these items. The Form Builder's system-field lock stops non-super-admins
     # from removing or editing them, but not from moving them into a group and hiding that group.
