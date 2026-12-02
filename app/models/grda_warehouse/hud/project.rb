@@ -877,16 +877,6 @@ module GrdaWarehouse::Hud
       'If enabled, the import process collapses contiguous enrollments for a client at this project into one and removes the merged-away enrollments and their records. Not available for HMIS data sources.'
     end
 
-    def can_set_combine_enrollments?(user)
-      user.can_manage_config? &&
-        !data_source.hmis? &&
-        GrdaWarehouse::DataSource.editable_by(user).where(id: data_source_id).exists?
-    end
-
-    def combine_enrollments_extension_enabled?
-      HmisCsvImporter::Aggregated::CombineEnrollments.checked?(data_source)
-    end
-
     # Sometimes all we have is a name, we still want to try and protect those.
     # This is not reliable! Use `name` or `confidentialize_name` methods whenever possible.
     def self.confidentialize_by_name_only(name:)

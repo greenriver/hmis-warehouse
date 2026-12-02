@@ -146,7 +146,7 @@ Cleanups are per-data-source fixes applied on every import, instead of console r
 - A cleanup may define `narrow_deletable_scope(scope, date_range:)` to narrow the warehouse rows the import may delete for its file. It doesn't touch staging.
 - Don't write directly to `GrdaWarehouse::Hud` tables from a pre-ingest cleanup, and don't hard-code a CSV version's module. Resolve staging classes through `importable_file_class`.
 
-`CombineEnrollments` is the one aggregator. It merges back-to-back enrollments (next entry date equals previous exit date) from night-by-night shelter vendors into one enrollment per run. It only acts on projects flagged `enrollments_combined`. Because it emits an enrollment and an exit per run, the `added` count can exceed the file's row count.
+`CombineEnrollments` is an enrollment aggregator. It merges back-to-back enrollments (next entry date equals previous exit date) from entry-exit shelters into one enrollment per run.  It is not limited to ES-Entry/Exit, but the most common use case is to convert ES-Entry/Exit into ES-NbN. It only acts on projects flagged `enrollments_combined`. Because it emits an enrollment and an exit per run, the `added` count can exceed the file's row count.
 
 **Enabling.** The "Combine contiguous enrollments during import?" checkbox on the project edit page calls `Project#enable_enrollment_aggregation!`. It sets the project flag and adds the extension to the data source's `import_aggregators`, keeping any other aggregators. The checkbox is shown only to users with `can_manage_config?` who can edit the data source, and never for HMIS data sources. `convert_to_aggregated!` (console) does the same and also seeds the aggregate tables immediately. The project page warns when the flag is on but the data source extension has been turned off.
 
@@ -248,4 +248,3 @@ per-data-source advisory lock so that only one import runs at a time for a given
 - For HMIS data sources, files the CSV version lists as HMIS-owned are silently ignored even if they are in the zip.
 - The Loader deletes the extracted directory when it finishes, including on failure.
 - `HmisCsvImporter::Utility.clear!` truncates every loader, importer, aggregated, and log table. It only refuses to run in production, so never run it against a development database.
-

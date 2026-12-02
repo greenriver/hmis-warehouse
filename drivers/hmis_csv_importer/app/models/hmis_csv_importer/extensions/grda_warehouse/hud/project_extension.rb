@@ -14,6 +14,16 @@ module HmisCsvImporter::GrdaWarehouse::Hud
       has_many :imported_items_2022, class_name: '::HmisCsvTwentyTwentyTwo::Importer::Project', primary_key: [:ProjectID, :data_source_id], foreign_key: [:ProjectID, :data_source_id]
       has_many :loaded_items_2022, class_name: '::HmisCsvTwentyTwentyTwo::Loader::Project', primary_key: [:ProjectID, :data_source_id], foreign_key: [:ProjectID, :data_source_id]
 
+      def can_set_combine_enrollments?(user)
+        user.can_manage_config? &&
+          !data_source.hmis? &&
+          GrdaWarehouse::DataSource.editable_by(user).where(id: data_source_id).exists?
+      end
+
+      def combine_enrollments_extension_enabled?
+        HmisCsvImporter::Aggregated::CombineEnrollments.checked?(data_source)
+      end
+
       def aggregated_enrollments_seeded?
         HmisCsvImporter::Aggregated::Enrollment.where(data_source_id: data_source_id, ProjectID: self.ProjectID).exists?
       end

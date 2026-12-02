@@ -94,6 +94,10 @@ module HmisCsvImporter::Aggregated
     # - On any other member, or an enrollment that isn't a known group member, drop.
     # After ingest, a staged exit-stage row on the surviving enrollment replaces any other live exit-stage
     # row on it in that file (see after_ingest!).
+    # Built for ES Entry/Exit projects that an upstream HMIS fills with one enrollment per night. Service
+    # history for Entry/Exit projects comes from entry and exit dates, so dropping Services is safe there.
+    # ES NbN service history comes from Services, so a combined NbN stay keeps only its first enrollment's
+    # bed nights.
     # @return [Hash{String => Hash{Symbol => Integer}}] counts keyed by staged class basename
     def reassign_related_records!
       related_classes.each_with_object({}) do |(file_name, klass), results|
