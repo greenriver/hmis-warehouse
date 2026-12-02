@@ -6,26 +6,22 @@
 
 # frozen_string_literal: true
 
-# Prepares an invalidated destination client for a service history rebuild without removing the
-# rows the rebuild is about to replace.
-#
-# Each enrollment's rebuild (Enrollment#create_service_history!) deletes and re-inserts that
-# enrollment's entry and exit rows in one transaction, so the client's valid service history stays
-# readable until it is replaced. Rows the rebuild will never replace (the enrollment was deleted,
-# its project or data source is gone, or its source client now belongs to another destination) are
-# deleted here, so once every enrollment's rebuild succeeds the end state matches a full
-# delete-and-rebuild. An enrollment whose rebuild fails (see processing_error) keeps the rows it
-# had before the client was invalidated; a full delete-and-rebuild would have left it with none.
+# Prepares an invalidated destination client for a service history rebuild without first removing
+# the rows the rebuild will replace. Each enrollment's rebuild swaps its entry and exit rows in one
+# transaction, so those stay readable throughout; its day rows are missing briefly between that
+# commit and their re-import. Rows no rebuild will replace (enrollments outside
+# Enrollment.rebuildable) are deleted here, so once every rebuild succeeds the result matches a full
+# delete-and-rebuild (Client#force_full_service_history_rebuild). An enrollment whose rebuild fails
+# before that transaction commits keeps its old rows; a full delete-and-rebuild would leave none.
 #
 # Does not touch WarehouseClientsProcessed; the caller has already invalidated the client.
 module GrdaWarehouse::Tasks::ServiceHistory
   class InvalidateClientInPlace
     include ArelHelper
 
-    # Record types removed by Client#force_full_service_history_rebuild
+    # Rows each enrollment's rebuild replaces
     ENROLLMENT_RECORD_TYPES = [:entry, :exit].freeze
-    # Legacy per-day rows on service_history_enrollments; days now live in service_history_services
-    # and the enrollment rebuild doesn't replace these, so they are removed for every enrollment
+    # Legacy per-day rows; days now live in service_history_services and no rebuild replaces these
     LEGACY_DAY_RECORD_TYPES = [:service, :extrapolated].freeze
 
     attr_reader :client
@@ -53,7 +49,6 @@ module GrdaWarehouse::Tasks::ServiceHistory
         where(record_type: ENROLLMENT_RECORD_TYPES).
         distinct.
         pluck(:data_source_id, :enrollment_group_id, :project_id)
-      # A new client has no rows yet, so skip computing rebuildable keys
       return if existing_keys.empty?
 
       orphaned_keys = existing_keys - rebuildable_keys
@@ -70,7 +65,8 @@ module GrdaWarehouse::Tasks::ServiceHistory
       end
     end
 
-    # Keys of the client's source enrollments that Enrollment#rebuild_service_history! will rebuild
+    # Same shape as the service_history_enrollments keys: enrollment_group_id holds EnrollmentID and
+    # project_id holds ProjectID
     private def rebuildable_keys
       source_enrollment_ids = client.source_enrollments.select(:id)
 
