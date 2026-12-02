@@ -6,16 +6,18 @@
 
 # frozen_string_literal: true
 
-# Prepares an invalidated destination client for a service history rebuild without first removing
-# the rows the rebuild will replace. Each enrollment's rebuild swaps its entry and exit rows in one
-# transaction, so those stay readable throughout; its day rows are missing briefly between that
-# commit and their re-import. Rows no rebuild will replace (enrollments outside
-# Enrollment.rebuildable) are deleted here, so once every rebuild succeeds the result matches a full
-# delete-and-rebuild (Client#force_full_service_history_rebuild). An enrollment whose rebuild fails
-# before that transaction commits keeps its old rows; a full delete-and-rebuild would leave none.
+# Prepares an invalidated destination client (Client#invalidate_service_history) for the
+# enrollment rebuilds that ServiceHistory::Builder.queue_clients queues right after it.
 #
-# Does nothing unless the client has been invalidated (Client#invalidate_service_history), and does
-# not touch WarehouseClientsProcessed itself.
+# Deletes the client's service history rows that no rebuild will replace: rows for enrollments
+# outside Enrollment.rebuildable (deleted, missing project or data source, moved to another
+# client) and legacy service/extrapolated rows. Rows for rebuildable enrollments stay readable
+# until that enrollment's rebuild replaces them; if the rebuild fails, the old rows remain.
+# Clears processed_as on the client's source enrollments so each rebuild runs in full.
+#
+# Does nothing for a client that hasn't been invalidated, and doesn't touch
+# WarehouseClientsProcessed. Client#force_full_service_history_rebuild is the alternative that
+# deletes all of the client's rows up front.
 module GrdaWarehouse::Tasks::ServiceHistory
   class PrepareInvalidatedClientForRebuild
     include ArelHelper
