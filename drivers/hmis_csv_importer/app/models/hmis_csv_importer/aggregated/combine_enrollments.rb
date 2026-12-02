@@ -102,7 +102,7 @@ module HmisCsvImporter::Aggregated
     # ES NbN service history comes from Services, so a combined NbN stay keeps only its first enrollment's
     # bed nights.
     # @return [Hash{String => Hash{Symbol => Integer}}] counts keyed by staged class basename
-    def reassign_related_records!
+    private def reassign_related_records!
       related_classes.each_with_object({}) do |(file_name, klass), results|
         counts = { dropped: 0, repointed: 0 }
         scope = klass.where(importer_log_id: importer_log.id, data_source_id: importer_log.data_source_id).
