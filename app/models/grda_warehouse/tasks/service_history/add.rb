@@ -8,8 +8,8 @@
 
 module GrdaWarehouse::Tasks::ServiceHistory
   # Queues service history rebuilds for destination clients with no WarehouseClientsProcessed row
-  # (see Client#invalidate_service_history): a job for every source enrollment of those clients,
-  # each deciding for itself whether to rebuild. After queuing, recreates the clients'
+  # (see Client#invalidate_service_history). queue_clients prepares those clients so every
+  # rebuildable enrollment is rebuilt in full. After queuing, recreates the clients'
   # WarehouseClientsProcessed rows.
   class Add < Base
     include TsqlImport

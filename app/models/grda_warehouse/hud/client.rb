@@ -1633,8 +1633,6 @@ module GrdaWarehouse::Hud
 
     # Destroys the WarehouseClientsProcessed cache row. Rebuilds nothing and leaves enrollments
     # untouched: it only makes the client one that the next ServiceHistory::Add run picks up.
-    # Whether each enrollment is rebuilt is decided by Enrollment#service_history_valid?; clearing
-    # processed_as is what forces a rebuild.
     # See docs/features/warehouse/service-history.md#invalidating-a-destination-client
     def invalidate_service_history
       return unless processed_service_history.present?
