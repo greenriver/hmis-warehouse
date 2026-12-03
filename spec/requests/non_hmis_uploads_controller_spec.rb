@@ -150,7 +150,7 @@ RSpec.describe NonHmisUploadsController, type: :request do
     it 'does not serve the data source upload' do
       get data_source_non_hmis_upload_path(data_source, upload)
 
-      expect(response).not_to have_http_status(:ok)
+      expect(response).to have_http_status(:redirect).or have_http_status(:not_found)
       expect(response.headers['Content-Disposition']).to be_nil
     end
 
@@ -160,7 +160,7 @@ RSpec.describe NonHmisUploadsController, type: :request do
       end.to not_change(GrdaWarehouse::NonHmisUpload, :count).
         and not_change(Delayed::Job, :count)
 
-      expect(response).not_to have_http_status(:ok)
+      expect(response).to have_http_status(:redirect).or have_http_status(:not_found)
     end
   end
 end
