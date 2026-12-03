@@ -274,8 +274,11 @@ RSpec.feature 'AC CE Referral Workflows', type: :system do
         # Ensure warning is displayed because the client is already enrolled in the target project (based on project_can_accept_referral)
         expect(page).to have_content(referral_warning_message)
 
+        # click_button returns as soon as the click lands, before the mutation commits; wait for the
+        # outgoing referrals page the form navigates to on success before counting.
         expect do
           click_button 'Refer Household'
+          expect(page).to have_content(/Displaying \d+ of \d+ outgoing referral/)
         end.to change(Hmis::Ce::Referral, :count).by(1)
       end
     end
