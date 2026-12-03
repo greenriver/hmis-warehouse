@@ -22,6 +22,14 @@ RSpec.describe 'BuiltForZeroReport::WarehouseReports::Bfz#details', type: :reque
   let(:restricted_destination_client) { restricted_source_client.destination_client }
   let(:open_destination_client) { open_source_client.destination_client }
 
+  def name_cells_for(client)
+    cells = Nokogiri::HTML(response.body).css('td').map { |td| td.text.strip }
+    index = cells.index(client.id.to_s)
+    raise "no row for client #{client.id}" unless index
+
+    cells[index + 1, 2]
+  end
+
   before do
     GrdaWarehouse::Config.where(id: 1).first_or_create.update!(enable_system_cohorts: true, adult_only_cohort: true)
     GrdaWarehouse::SystemCohorts::AdultOnly.create!(name: 'Adults', days_of_inactivity: 90)
@@ -50,8 +58,9 @@ RSpec.describe 'BuiltForZeroReport::WarehouseReports::Bfz#details', type: :reque
 
       expect(response).to have_http_status(:success)
       expect(response.body).not_to include('Restricted')
-      expect(response.body).to include(GrdaWarehouse::PiiProvider::NAME_REDACTED)
-      expect(response.body).to include('Open')
+      expect(name_cells_for(restricted_destination_client)).to eq([GrdaWarehouse::PiiProvider::NAME_REDACTED] * 2)
+      expect(name_cells_for(open_destination_client)).to eq(['Open', 'Doe'])
+      expect(response.body.scan(GrdaWarehouse::PiiProvider::NAME_REDACTED).size).to eq(2)
     end
   end
 
@@ -67,8 +76,8 @@ RSpec.describe 'BuiltForZeroReport::WarehouseReports::Bfz#details', type: :reque
     it 'shows the restricted client' do
       get details_built_for_zero_report_warehouse_reports_bfz_index_path(report: { section: 'adults', key: 'actively_homeless' })
 
-      expect(response.body).to include('Restricted')
-      expect(response.body).to include('Open')
+      expect(name_cells_for(restricted_destination_client)).to eq(['Restricted', 'Client'])
+      expect(name_cells_for(open_destination_client)).to eq(['Open', 'Doe'])
       expect(response.body).not_to include(GrdaWarehouse::PiiProvider::NAME_REDACTED)
     end
   end

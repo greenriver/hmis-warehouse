@@ -29,6 +29,14 @@ RSpec.describe 'BuiltForZeroReport::WarehouseReports::Bfz client access', type: 
     { client_id: client.id, first_name: client.first_name, last_name: client.last_name, change: 'create', reason: 'Newly identified', changed_at: Date.current }
   end
 
+  def name_cells_for(client)
+    cells = Nokogiri::HTML(response.body).css('td').map { |td| td.text.strip }
+    index = cells.index(client.id.to_s)
+    raise "no row for client #{client.id}" unless index
+
+    cells[index + 1, 2]
+  end
+
   before do
     GrdaWarehouse::Config.where(id: 1).first_or_create.update!(enable_system_cohorts: true, adult_only_cohort: true)
     GrdaWarehouse::SystemCohorts::AdultOnly.create!(name: 'Adults', days_of_inactivity: 90)
@@ -52,12 +60,12 @@ RSpec.describe 'BuiltForZeroReport::WarehouseReports::Bfz client access', type: 
         sign_in(user)
       end
 
-      it 'redirects without listing any client names' do
+      it 'redirects without loading report data' do
+        expect_any_instance_of(BuiltForZeroReport::Calculator).not_to receive(:source_data)
+
         get details_built_for_zero_report_warehouse_reports_bfz_index_path(details_params)
 
         expect(response).to redirect_to(user.my_root_path)
-        expect(response.body).not_to include('Alice')
-        expect(response.body).not_to include('Bob')
       end
     end
 
@@ -71,9 +79,15 @@ RSpec.describe 'BuiltForZeroReport::WarehouseReports::Bfz client access', type: 
         get details_built_for_zero_report_warehouse_reports_bfz_index_path(details_params)
 
         expect(response).to have_http_status(:success)
-        expect(response.body).to include('Alice')
+        expect(name_cells_for(visible_destination_client)).to eq(['Visible', 'Alice'])
+        expect(name_cells_for(hidden_destination_client)).to eq([GrdaWarehouse::PiiProvider::NAME_REDACTED] * 2)
         expect(response.body).not_to include('Bob')
-        expect(response.body.scan(GrdaWarehouse::PiiProvider::NAME_REDACTED).size).to eq(2)
+      end
+
+      it 'returns not found when the key is missing' do
+        get details_built_for_zero_report_warehouse_reports_bfz_index_path(report: { section: 'adults' })
+
+        expect(response).to have_http_status(:not_found)
       end
 
       it 'returns not found for a section that is not enabled' do
@@ -108,6 +122,8 @@ RSpec.describe 'BuiltForZeroReport::WarehouseReports::Bfz client access', type: 
       expect(response).to have_http_status(:success)
       expect(response.body).to include('Housing Placements')
       expect(response.body).not_to include(details_path)
+      count_cell = Nokogiri::HTML(response.body).at_xpath("//td[normalize-space()='Housing Placements']/following-sibling::td[1]")
+      expect(count_cell.text.strip).to match(/\A\d+\z/)
     end
 
     it 'links counts to the details modal for a user with client access' do
