@@ -108,11 +108,11 @@ module GrdaWarehouse::Tasks
 
     private def add_error(filename, column, message, example = nil)
       self.errors ||= {}
-      self.errors[filename] ||= {}
-      self.errors[filename][column] ||= {}
-      self.errors[filename][column][message] ||= { count: 0, example: example }
-      self.errors[filename][column][message][:count] += 1
-      self.errors[filename][column][message][:example] ||= example
+      errors[filename] ||= {}
+      errors[filename][column] ||= {}
+      errors[filename][column][message] ||= { count: 0, example: example }
+      errors[filename][column][message][:count] += 1
+      errors[filename][column][message][:example] ||= example
     end
 
     private def validations(klass)
