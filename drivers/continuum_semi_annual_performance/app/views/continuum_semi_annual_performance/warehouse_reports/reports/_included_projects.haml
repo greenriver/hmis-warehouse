@@ -1,0 +1,14 @@
+%h2.mt-4.mb-3 Included Projects
+.table-responsive
+  %table#included-projects.table.table-striped
+    %thead
+      %tr
+        %th Project type
+        %th Organization
+        %th Project
+    %tbody
+      - @report.included_projects(current_user).each do |row|
+        %tr
+          %td= tab_title(row[:project_type])
+          %td= row[:organization_name]
+          %td= row[:project_name]

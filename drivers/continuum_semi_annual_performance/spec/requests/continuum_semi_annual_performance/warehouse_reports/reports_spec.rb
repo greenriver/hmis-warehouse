@@ -294,9 +294,60 @@ RSpec.describe 'CoC semi-annual performance reports', type: :request, exclude_fi
         end
       end
 
+      describe 'included projects on the summary tab' do
+        include_context 'report visibility users'
+        let(:report_attributes) { { options: { coc_codes: ['XX-500'] }, completed_at: Time.current } }
+        let(:data_source) { create(:grda_warehouse_data_source) }
+        let(:organization) { create(:hud_organization, data_source: data_source, OrganizationName: 'Shelter Org') }
+
+        def project(name, confidential: false)
+          create(:hud_project, data_source: data_source, OrganizationID: organization.OrganizationID, ProjectName: name, ProjectType: 0, confidential: confidential)
+        end
+
+        before do
+          projects = [project('Open Shelter'), project('Hidden Shelter', confidential: true)]
+          hud_report = create(:hud_reports_report_instance, report_name: 'Test APR', user_id: own_reports_user.id, project_ids: projects.map(&:id))
+          ContinuumSemiAnnualPerformance::CellSnapshot.new(report: own_report, project_type: :es, hud_report: hud_report).save!
+          sign_in(own_reports_user)
+        end
+
+        it 'lists each project with its organization, hiding confidential names from a user without access' do
+          get report_path.call(own_report)
+
+          rows = Nokogiri::HTML(response.body).css('#included-projects tbody tr').map { |tr| tr.css('td').map { |td| td.text.strip } }
+          es = ContinuumSemiAnnualPerformance::ReportsHelper.tab_title(:es)
+          expect(rows).to contain_exactly(
+            [es, 'Shelter Org', 'Open Shelter'],
+            [es, 'Shelter Org', GrdaWarehouse::Hud::Project.confidential_project_name],
+          )
+          expect(response.body).not_to include('Hidden Shelter')
+        end
+      end
+
       describe 'the report list' do
         include_context 'report visibility users'
         let(:report_attributes) { { options: { coc_codes: ['XX-500'] }, completed_at: Time.current } }
+
+        it 'marks only runs whose newest approval is an approval' do
+          unapproved_report = report_class.create!(user_id: own_reports_user.id, **report_attributes)
+          withdrawn_report = report_class.create!(user_id: own_reports_user.id, **report_attributes)
+          own_report.approve!(user: own_reports_user, approved: true)
+          withdrawn_report.approve!(user: own_reports_user, approved: true)
+          withdrawn_report.approve!(user: own_reports_user, approved: false)
+          sign_in(own_reports_user)
+
+          get index_path
+
+          notes = Nokogiri::HTML(response.body).css('tbody.report-listing tr').to_h do |tr|
+            status = tr.at_css('td')
+            [status.at_css('a')['href'], status.at_css('.text-muted')&.text&.strip]
+          end
+          expect(notes).to eq(
+            report_path.call(own_report) => 'Approved',
+            report_path.call(unapproved_report) => nil,
+            report_path.call(withdrawn_report) => nil,
+          )
+        end
 
         it 'links to the user own reports and not to another user\'s' do
           sign_in(own_reports_user)

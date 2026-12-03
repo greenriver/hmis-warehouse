@@ -182,6 +182,14 @@ module ContinuumSemiAnnualPerformance
       approvals.newest_first.first&.approved || false
     end
 
+    # Shown under the status in the shared run history table. Reads the loaded approvals,
+    # so the list preloads them instead of querying per row.
+    def history_status_note
+      return unless completed?
+
+      'Approved' if approvals.max_by { |approval| [approval.created_at, approval.id] }&.approved
+    end
+
     def archival_csv_config
       report_type = self.class.name.gsub('::', '-').underscore
       {
@@ -216,6 +224,20 @@ module ContinuumSemiAnnualPerformance
 
     def hud_report_ids
       summary_data.transform_values { |data| data['hud_report_id'] }
+    end
+
+    # The projects each sub-report covered when it ran, which can differ from what the filter selects today.
+    # Names are resolved and sorted for the viewer so confidential names stay hidden.
+    # @return [Array<Hash>] { project_type:, organization_name:, project_name: }
+    def included_projects(user)
+      ids_by_type = project_types.to_h { |project_type| [project_type, summary_data.dig(project_type, 'project_ids') || []] }
+      projects = GrdaWarehouse::Hud::Project.where(id: ids_by_type.values.flatten).preload(:organization).index_by(&:id)
+      ids_by_type.flat_map do |project_type, ids|
+        rows = projects.values_at(*ids).compact.map do |project|
+          { project_type: project_type, organization_name: project.organization&.name(user).to_s, project_name: project.name(user) }
+        end
+        rows.sort_by { |row| [row[:organization_name], row[:project_name]] }
+      end
     end
 
     private def reset_memos

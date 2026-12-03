@@ -34,7 +34,7 @@ A user picks one CoC (exactly one is required), a date range, and optionally nar
 1. `SubReportRunner` resolves the selection to project ids once.
 2. For each project type the report has (Mid-Year: ES, HP, SO, RRH; End of Year adds the CE tab, keyed `ce_tab` because it is not limited to project type 14) with at least one project, it builds a `HudReports::ReportInstance` and runs the APR (or the CE APR for the CE tab). A type with no projects gets no sub-report, no tab and no summary row.
 3. Each APR receives only the selected projects of its type. The CE APR receives every selected project, whatever its type, so narrowing the selection narrows CE too.
-4. `CellSnapshot` copies the cells the row definitions name into `simple_report_cells`. A re-run deletes the report's previous cells first.
+4. `CellSnapshot` copies the cells the row definitions name into `simple_report_cells`, and stores each sub-report's project ids in its `<type>.summary` cell, which the summary tab's included-projects list reads. A re-run deletes the report's previous cells first.
 
 Sub-reports run as the requesting user, not `User.system_user`. The user owns them and their project visibility and PII policy apply. Projects the user can't see are excluded.
 

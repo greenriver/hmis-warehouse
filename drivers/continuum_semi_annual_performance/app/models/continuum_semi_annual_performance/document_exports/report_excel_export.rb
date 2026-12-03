@@ -32,6 +32,7 @@ module ContinuumSemiAnnualPerformance::DocumentExports
             end
           end
         end
+        add_included_projects(package.workbook, styles) if selected_tabs.include?(:summary)
         add_report_info(package.workbook, styles)
       end
     end
@@ -72,11 +73,27 @@ module ContinuumSemiAnnualPerformance::DocumentExports
     end
 
     private def add_tab_rows(sheet, styles, rows)
+      sheet.add_row(['Category', 'Source', 'Value'], style: styles[:bold])
       rows.each do |row|
         if row.header
           sheet.add_row([row.label], style: row.level.to_i == 1 ? styles[:bold] : styles[:italic])
         else
           sheet.add_row([row.label, row.source, row.value], style: [nil, nil, styles[row.format.to_sym]])
+        end
+      end
+    end
+
+    private def add_included_projects(workbook, styles)
+      workbook.add_worksheet(name: 'Included Projects') do |sheet|
+        sheet.add_row(['Project type', 'Organization', 'Project'], style: styles[:bold])
+        report.included_projects(user).each do |row|
+          sheet.add_row(
+            [
+              ContinuumSemiAnnualPerformance::ReportsHelper.tab_title(row[:project_type]),
+              row[:organization_name],
+              row[:project_name],
+            ],
+          )
         end
       end
     end
