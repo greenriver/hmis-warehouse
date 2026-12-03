@@ -14,11 +14,12 @@
         = link_to 'Configure ETO API', new_data_source_api_config_path(data_source_id: @data_source), class: 'dropdown-item'
       - if Rails.application.config.custom_imports.any?
         = link_to 'Custom Imports', data_source_custom_imports_path(@data_source), class: 'dropdown-item'
-      - if can_manage_config? || can_upload_dashboard_extras?
+      - can_upload_extras = GrdaWarehouse::DataSource.non_hmis_uploadable_by(current_user).exists?(@data_source.id)
+      - if can_manage_config? || can_upload_extras
         .dropdown-divider
         %h6.dropdown-header RARELY CHANGED
         - if can_manage_config?
           = link_to 'Supplemental Data Sets', data_source_hmis_supplemental_data_sets_path(data_source_id: @data_source.id), class: 'dropdown-item'
-        - if can_upload_dashboard_extras?
+        - if can_upload_extras
           = link_to new_data_source_non_hmis_upload_path(@data_source), class: 'dropdown-item' do
             = "Upload #{GrdaWarehouse::Config.active_supplemental_enrollment_importer_class.title}"
