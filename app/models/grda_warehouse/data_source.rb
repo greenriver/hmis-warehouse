@@ -192,6 +192,12 @@ class GrdaWarehouse::DataSource < GrdaWarehouseBase
     # END_ACL
   end
 
+  # Data sources the user may list, download and upload Dashboard Extras files for. Needs the
+  # upload permission on a grant covering the data source itself, not only one of its projects.
+  scope :non_hmis_uploadable_by, ->(user) do
+    directly_viewable_by(user, permission: :can_upload_dashboard_extras)
+  end
+
   scope :authoritative, -> do
     where(authoritative: true)
   end
