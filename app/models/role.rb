@@ -226,7 +226,7 @@ class Role < ApplicationRecord
         sub_category: 'General Client Access',
       },
       can_view_restricted_clients: {
-        description: 'Removes client restriction for clients who are or have been enrolled at projects where this permission is assigned. Their name, SSN, date of birth, photo, and HIV status follow the user\'s other client permissions, they can be found by name and SSN in client search, and HMIS CSV exports run by the user include them unredacted. Those exports stay unredacted for anyone who can download them, including users who can view all reports. Clients hidden by data retention stay hidden.',
+        description: 'Lets the user see restricted clients as if they were not restricted, for clients with an enrollment at a project where this permission is assigned. The user can search for these clients by name and SSN. Whether the user sees their name, SSN, date of birth, photo, or HIV status still depends on the user\'s other permissions. Note: downloads the user creates, including HMIS CSV exports, may include unredacted records for restricted clients for anyone who can download them.',
         administrative: false,
         category: 'Client Access',
         sub_category: 'General Client Access',
