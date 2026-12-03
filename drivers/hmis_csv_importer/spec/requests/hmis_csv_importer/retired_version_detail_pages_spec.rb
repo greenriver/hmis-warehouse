@@ -146,10 +146,6 @@ RSpec.describe 'Import detail pages for FY2020, FY2022 and FY2024 imports', type
     let(:importer_log) { seeded[:importer_log] }
     let(:importer_validation_type) { 'HmisCsvImporter::HmisCsvValidation::InclusionInSet' }
     let(:importer_error_type) { 'HmisCsvImporter::HmisCsvValidation::NonBlank' }
-    let(:fy2022_pending_reason) do
-      'FY2022 Importer rows read the FY2026 column list and FY2022 Loader rows return no values; ' \
-        'Task 8 fixes both when the FY2022 classes become read-only stubs'
-    end
 
     it 'shows the import log with a link to every detail page' do
       get import_path(seeded[:import_log])
@@ -168,8 +164,6 @@ RSpec.describe 'Import detail pages for FY2020, FY2022 and FY2024 imports', type
     end
 
     it 'shows the loaded Client row' do
-      pending(fy2022_pending_reason) if version == '2022'
-
       get hmis_csv_importer_loaded_path(loader_log, file: 'Client.csv')
 
       expect(response).to have_http_status(:ok)
@@ -177,8 +171,6 @@ RSpec.describe 'Import detail pages for FY2020, FY2022 and FY2024 imports', type
     end
 
     it 'shows the imported Client row' do
-      pending(fy2022_pending_reason) if version == '2022'
-
       get hmis_csv_importer_imported_path(importer_log, file: 'Client.csv')
 
       expect(response).to have_http_status(:ok)
@@ -207,8 +199,6 @@ RSpec.describe 'Import detail pages for FY2020, FY2022 and FY2024 imports', type
     end
 
     it 'shows the selected HmisCsvImporter validation flag with its source row' do
-      pending(fy2022_pending_reason) if version == '2022'
-
       get hmis_csv_importer_importer_validation_path(importer_log, file: 'Client'), params: validation_filter(importer_validation_type, 'VeteranStatus')
 
       expect(response).to have_http_status(:ok)
@@ -216,8 +206,6 @@ RSpec.describe 'Import detail pages for FY2020, FY2022 and FY2024 imports', type
     end
 
     it 'shows the selected HmisCsvImporter validation error with its source row' do
-      pending(fy2022_pending_reason) if version == '2022'
-
       get hmis_csv_importer_importer_validation_error_path(importer_log, file: 'Client'), params: validation_filter(importer_error_type, 'FirstName')
 
       expect(response).to have_http_status(:ok)
@@ -243,8 +231,6 @@ RSpec.describe 'Import detail pages for FY2020, FY2022 and FY2024 imports', type
     end
 
     it 'downloads the validation flags for one file without HmisCsvValidation-typed rows' do
-      pending(fy2022_pending_reason) if version == '2022'
-
       get hmis_csv_importer_importer_validation_download_path(importer_log, 'Client')
 
       expect(response).to have_http_status(:ok)
@@ -415,9 +401,6 @@ RSpec.describe 'Import detail pages for FY2020, FY2022 and FY2024 imports', type
   # Detail pages render rows through hmis_data and key the link column on hud_key.
   ['2020', '2022', '2024'].each do |version|
     describe "FY#{version} staging classes" do
-      let(:fy2022_importers_reading_fy2026_columns) do
-        ['Export', 'Project', 'Client', 'Enrollment', 'EnrollmentCoc', 'Exit', 'HealthAndDv', 'IncomeBenefit', 'Service', 'CurrentLivingSituation']
-      end
       let!(:loader_log) { HmisCsvImporter::Loader::LoaderLog.create!(data_source_id: data_source.id, status: 'loaded') }
       let!(:importer_log) { HmisCsvImporter::Importer::ImporterLog.create!(data_source_id: data_source.id, status: 'completed') }
 
@@ -426,10 +409,7 @@ RSpec.describe 'Import detail pages for FY2020, FY2022 and FY2024 imports', type
         'Importer' => :importable_files,
       }.each do |phase, files_method|
         HmisCsvImporter::Loader::LoaderLog.data_lake_module(version).public_send(files_method).each_value do |klass|
-          it "reads a seeded #{klass.name} row back through hmis_data" do
-            broken_in_fy2022 = phase == 'Loader' || fy2022_importers_reading_fy2026_columns.include?(klass.name.demodulize)
-            pending('FY2022 detail pages were already broken before this change; fixed in Branch B Task 8 stubs') if version == '2022' && broken_in_fy2022
-
+          it "reads a seeded #{klass.name} row back through hmis_data with the FY#{version} columns" do
             structure_keys = klass.hmis_structure(version: version).keys
             expect(klass.table_exists?).to be(true)
             expect(structure_keys).not_to be_empty
@@ -443,6 +423,7 @@ RSpec.describe 'Import detail pages for FY2020, FY2022 and FY2024 imports', type
             end
             row = klass.create!(klass.hud_key => key_value, data_source_id: data_source.id, **required)
 
+            expect(row.hmis_data.keys).to eq(structure_keys.map(&:to_s))
             expect(row.hmis_data[klass.hud_key]).to eq(key_value)
           end
         end

@@ -15,7 +15,7 @@ module GrdaWarehouse::Tasks
   class HmisCsvValidator
     include Memery
     attr_accessor :errors, :project_ids, :enrollment_ids, :export_id, :path, :version
-    def initialize(path, version: '2024')
+    def initialize(path, version: HudHelper.current_version)
       @path = path
       @version = version
     end
@@ -25,10 +25,6 @@ module GrdaWarehouse::Tasks
 
       Rails.logger.debug "Processing HMIS data from #{path} as #{@version}"
       klass = case @version
-      when '2022'
-        HmisCsvTwentyTwentyTwo
-      when '2024'
-        HmisCsvTwentyTwentyFour
       when '2026'
         HmisCsvTwentyTwentySix
       else
