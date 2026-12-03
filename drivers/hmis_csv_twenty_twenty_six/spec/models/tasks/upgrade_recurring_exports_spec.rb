@@ -56,5 +56,32 @@ RSpec.describe HmisCsvTwentyTwentySix::Tasks::UpgradeRecurringExports do
       expect(export2.reload.options['version']).to eq('2026')
       expect(export3.reload.options['version']).to eq('2026')
     end
+
+    ['2022', '2024'].each do |legacy_version|
+      it "moves a #{legacy_version} export to 2026 and schedules the FY2026 export job" do
+        export = create(
+          :recurring_hmis_export,
+          :with_s3_settings,
+          user: user,
+          options: {
+            version: legacy_version,
+            start_date: 2.weeks.ago.to_date.iso8601,
+            end_date: 1.week.ago.to_date.iso8601,
+            hash_status: 4,
+            project_ids: [],
+          },
+        )
+
+        described_class.upgrade!
+        export.reload
+
+        expect(export.options['version']).to eq('2026')
+        expect(export.options['hash_status']).to eq(4)
+        expect([export.s3_region, export.s3_bucket]).to eq(['us-east-1', 'test-bucket'])
+
+        expect { export.run }.to have_enqueued_job(HmisCsvTwentyTwentySix::ExportJob).
+          with(hash_including(version: '2026', hash_status: 4, recurring_hmis_export_id: export.id), report_url: nil)
+      end
+    end
   end
 end

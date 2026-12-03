@@ -428,10 +428,10 @@ RSpec.describe WarehouseReports::HmisExportsController, type: :request do
 
       good_job = Delayed::Job.last
       # The `note:` line keeps this within Delayed::Job.jobs_for_class's `handler LIKE
-      # "%HmisCsvTwentyTwentyFour::ExportJob%"` scope (see config/initializers/delayed_job.rb),
+      # "%HmisCsvTwentyTwentySix::ExportJob%"` scope (see config/initializers/delayed_job.rb),
       # same as a real HmisExport job's handler would be, while the top-level `!ruby/object:`
       # tag is a class YAML.safe_load must reject.
-      malicious_yaml = "--- !ruby/object:Gem::Requirement\nrequirements: []\nnote: HmisCsvTwentyTwentyFour::ExportJob\n"
+      malicious_yaml = "--- !ruby/object:Gem::Requirement\nrequirements: []\nnote: HmisCsvTwentyTwentySix::ExportJob\n"
       poisoned_job = Delayed::Job.create!(handler: malicious_yaml, run_at: Time.current)
 
       get warehouse_reports_hmis_exports_path
