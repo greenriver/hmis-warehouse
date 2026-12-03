@@ -55,7 +55,7 @@ module GrdaWarehouse
     has_many :access_controls, through: :collections
     has_many :users, through: :access_controls
 
-    attr_accessor :client_ids, :participant_ids, :viewer_ids, :user_ids # TODO: START_ACL remove :user_ids after permission migration is complete
+    attr_accessor :client_ids, :participant_ids, :viewer_ids, :manager_ids, :user_ids # TODO: START_ACL remove :user_ids after permission migration is complete
 
     scope :active, -> do
       where(active_cohort: true)
@@ -119,6 +119,15 @@ module GrdaWarehouse
         none
       end
       # END_ACL
+    end
+
+    # Cohorts the user can list: any view, participate, manage-data or configure permission.
+    # Legacy users get their access-group cohorts only when their roles carry one of those flags.
+    scope :listable_by, ->(user) do
+      permissions = viewable_permissions + editable_permissions + [:can_configure_cohorts]
+      return none if user.present? && !user.using_acls? && permissions.none? { |perm| user.send("#{perm}?") }
+
+      viewable_by(user, permission: permissions)
     end
 
     scope :editable_by, ->(user) do
@@ -207,6 +216,16 @@ module GrdaWarehouse
       cohort_tabs.find_by(name: 'Active Clients')
     end
 
+    # Cohort clients in any tab the user can see; deleted-client tabs count only when asked for
+    def visible_cohort_clients(user, include_deleted_tabs: false)
+      tabs = cohort_tabs.select { |tab| tab.show_for?(user) }
+      tabs = tabs.reject { |tab| tab.base_scope.to_s == 'only_deleted' } unless include_deleted_tabs
+      conditions = tabs.map { |tab| cohort_clients.where(id: clients_for_tab(user, tab.name, tab).select(:id)) }
+      return cohort_clients.none if conditions.empty?
+
+      conditions.reduce(:or)
+    end
+
     def clients_for_tab(user, population, tab = nil)
       active_tab = tab || active_tab(user, population)
       cohort_clients.joins(:client).
@@ -286,10 +305,9 @@ module GrdaWarehouse
       user.can_access_some_cohorts
     end
 
-    def user_can_edit_cohort_clients user
-      self.class.editable_by(user).where(id: id).exists?
+    def policy_class
+      GrdaWarehouse::AuthPolicies::CohortPolicy
     end
-    memoize :user_can_edit_cohort_clients
 
     # Used in cohort columns, cached here so we don't have to re-fetch
     def window_project_ids
@@ -386,6 +404,8 @@ module GrdaWarehouse
 
       attr_accessor accessor_name
     end
+
+    validates :default_sort_direction, inclusion: { in: ->(record) { record.class.sort_directions.keys } }, allow_blank: true
 
     def self.sort_directions
       {
@@ -820,6 +840,54 @@ module GrdaWarehouse
 
     private def cohort_client_changes_source
       GrdaWarehouse::CohortClientChange
+    end
+
+    # Adds the +:manager+ scope, which grants can_configure_cohorts on this cohort only.
+    def replace_access(users, scope:)
+      return super unless scope == :manager
+
+      users = Array.wrap(users)
+      manager_access_control # Ensure access controls are present
+      user_group = system_manager_user_group
+      # reload: the memoized group may hold a stale association from an earlier call on this instance
+      to_remove = user_group.users.reload - users
+      user_group.remove(to_remove) if to_remove.present?
+      user_group.add(users) if users.present?
+    end
+
+    def manager_access_control
+      @manager_access_control ||= AccessControl.where(
+        collection: system_collection,
+        role: manager_role,
+        user_group: system_manager_user_group,
+      ).first_or_create!
+    end
+
+    def system_manager_user_group
+      @system_manager_user_group ||= begin
+        ug = UserGroup.system.where(source: self, context: :manager).first_or_initialize
+        ug.update!(name: manager_group_name)
+        ug
+      end
+    end
+
+    # Never creates the group
+    def rename_manager_group
+      UserGroup.system.find_by(source: self, context: :manager)&.update!(name: manager_group_name)
+    end
+
+    # @return [Array<Integer>] ids of users in this cohort's manager group, empty when there is none
+    def manager_user_ids
+      group = UserGroup.system.find_by(source: self, context: :manager)
+      group ? group.users.pluck(:id) : []
+    end
+
+    private def manager_group_name
+      "#{name} [manager]"
+    end
+
+    def manager_role
+      @manager_role ||= Role.system.where(name: 'System Role - Can Configure Cohorts', can_configure_cohorts: true).first_or_create!
     end
 
     private def editable_role_name

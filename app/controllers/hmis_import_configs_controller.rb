@@ -19,7 +19,9 @@ class HmisImportConfigsController < ApplicationController
 
   def edit
     @bucket_objects_list = []
-    @error = false
+    @error = @config.s3_bucket_name.blank?
+    return if @error
+
     begin
       @bucket_objects_list = @config.relevant_object_list(25)
     rescue Aws::S3::Errors::InvalidAccessKeyId,

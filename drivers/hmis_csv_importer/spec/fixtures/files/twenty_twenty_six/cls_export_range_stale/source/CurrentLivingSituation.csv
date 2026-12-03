@@ -1,0 +1,4 @@
+CurrentLivingSitID,EnrollmentID,PersonalID,InformationDate,CurrentLivingSituation,CLSSubsidyType,VerifiedBy,LeaveSituation14Days,SubsequentResidence,ResourcesToObtain,LeaseOwn60Day,MovedTwoOrMore,LocationDetails,DateCreated,DateUpdated,UserID,DateDeleted,ExportID
+CLS-PRE-SENT,E-1,C-1,2022-06-01,116,,,,,,,,stale,2022-06-01 10:00:00,2023-08-01 10:00:00,user,,XR-3
+CLS-KEPT,E-1,C-1,2023-06-01,116,,,,,,,,,2023-06-01 10:00:00,2023-06-01 10:00:00,user,,XR-3
+CLS-NEW,E-1,C-1,2023-08-01,116,,,,,,,,,2023-08-01 10:00:00,2023-08-01 10:00:00,user,,XR-3

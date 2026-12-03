@@ -176,7 +176,10 @@ RSpec.describe GrdaWarehouse::Hud::Client, type: :model do
     describe 'text_search with HMIS restriction' do
       let!(:hmis_ds) { create(:hmis_primary_data_source) }
       let!(:hmis_user) { create(:hmis_user, data_source: hmis_ds) }
-      let!(:restricted_source_client) { create(:hmis_hud_client, data_source: hmis_ds, first_name: 'Zzrestrict', last_name: 'Zzclient', ssn: '999887777', dob: Date.new(1980, 5, 5)) }
+      # A hex PersonalID, as the HMIS assigns. The hmis_hud_client and warehouse client factories keep
+      # separate PersonalID sequences that both start at 100, so a sequence value can collide with the
+      # PersonalID of a client from the outer 'searching' setup, depending on which specs ran first.
+      let!(:restricted_source_client) { create(:hmis_hud_client, data_source: hmis_ds, PersonalID: SecureRandom.hex(16), first_name: 'Zzrestrict', last_name: 'Zzclient', ssn: '999887777', dob: Date.new(1980, 5, 5)) }
       let!(:restricted_destination_client) { create(:grda_warehouse_hud_client) }
       let!(:unrestricted_source_client) { create(:hmis_hud_client, data_source: hmis_ds, first_name: 'Zzopen', last_name: 'Zzclient', ssn: '111223333', dob: Date.new(1981, 6, 6)) }
       let!(:unrestricted_destination_client) { create(:grda_warehouse_hud_client) }
@@ -379,6 +382,8 @@ RSpec.describe GrdaWarehouse::Hud::Client, type: :model do
     end
     context 'when consent validity is one year' do
       before(:each) do
+        # consent_validity_period reads release_duration from Config, not the instance
+        GrdaWarehouse::Config.first_or_create.update!(release_duration: 'One Year')
         client.instance_variable_set(:@release_duration, 'One Year')
         client_signed_yesterday.instance_variable_set(:@release_duration, 'One Year')
         client_signed_2_years_ago_short_consent.instance_variable_set(:@release_duration, 'One Year')
@@ -413,12 +418,7 @@ RSpec.describe GrdaWarehouse::Hud::Client, type: :model do
         client_signed_yesterday.save
         client_signed_2_years_ago.save
         client_signed_2_years_ago_short_consent.save
-        config = GrdaWarehouse::Config.first
-        if config.present?
-          config.update(release_duration: 'One Year')
-        else
-          GrdaWarehouse::Config.create(release_duration: 'One Year')
-        end
+        GrdaWarehouse::Config.first_or_create.update!(release_duration: 'One Year')
         GrdaWarehouse::Hud::Client.revoke_expired_consent
         expect(GrdaWarehouse::Hud::Client.full_housing_release_on_file.count).to eq(1)
       end
@@ -469,12 +469,7 @@ RSpec.describe GrdaWarehouse::Hud::Client, type: :model do
         client_signed_2_years_ago_short_consent.update(consent_form_signed_on: 2.years.ago.to_date - 1.day)
         client_signed_3_years_ago_short_consent.save
 
-        config = GrdaWarehouse::Config.first
-        if config.present?
-          config.update(release_duration: 'Two Years')
-        else
-          GrdaWarehouse::Config.create(release_duration: 'Two Years')
-        end
+        GrdaWarehouse::Config.first_or_create.update!(release_duration: 'Two Years')
         GrdaWarehouse::Hud::Client.revoke_expired_consent
         expect(GrdaWarehouse::Hud::Client.full_housing_release_on_file.count).to eq(1)
       end
