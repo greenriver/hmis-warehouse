@@ -48,11 +48,12 @@ module HmisCsvImporter::GrdaWarehouse
         end
       end
 
-      # Only the FY2026 importer can resume a paused import.
+      # Only the FY2026 importer can resume a paused import. Reads the stored version
+      # because inference from files raises on older logs with empty or unknown files.
       def resumable?
         return false unless importer_log&.paused?
 
-        hmis_csv_version == '2026'
+        importer_log.version == '2026'
       end
     end
   end
