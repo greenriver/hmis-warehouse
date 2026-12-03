@@ -408,6 +408,25 @@ RSpec.describe 'Validate import files', type: :model do
   end
 end
 
+RSpec.describe 'FY2026 importer validation classes', type: :model do
+  let(:importer_classes) { Rails.application.config.hmis_data_lakes['2026'].constantize.importable_files.values }
+  let(:configured_classes) do
+    importer_classes.flat_map do |klass|
+      klass.hmis_validations.to_h.values.flatten.map { |check| check[:class] }
+    end
+  end
+
+  it 'configures validations on the FY2026 importer classes' do
+    expect(configured_classes).not_to be_empty
+  end
+
+  it 'uses only HmisCsvImporter validation classes' do
+    outside_namespace = configured_classes.reject { |klass| klass.name.start_with?('HmisCsvImporter::') }
+
+    expect(outside_namespace).to eq([])
+  end
+end
+
 RSpec.describe HmisCsvTwentyTwentySix::Importer::Client, type: :model do
   describe '.hmis_validations' do
     let(:row) { { 'PersonalID' => '', 'importer_log_id' => 1, 'source_id' => 2, 'source_type' => 'HmisCsvTwentyTwentySix::Loader::Client' } }

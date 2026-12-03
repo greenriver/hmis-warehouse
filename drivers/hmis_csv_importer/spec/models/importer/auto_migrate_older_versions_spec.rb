@@ -26,6 +26,7 @@ RSpec.describe 'Auto-migrating an older HMIS CSV upload to FY2026', type: :model
   {
     'FY2020' => 'spec/fixtures/files/importers/twenty_twenty/minimal',
     'FY2022' => 'spec/fixtures/files/importers/twenty_twenty_two/baseline',
+    'FY2024' => 'spec/fixtures/files/importers/twenty_twenty_four/baseline',
   }.each do |label, fixture_dir|
     it "loads and imports a #{label} upload as FY2026" do
       import_fixture(fixture_dir)
