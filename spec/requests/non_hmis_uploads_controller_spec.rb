@@ -73,12 +73,14 @@ RSpec.describe NonHmisUploadsController, type: :request do
         get data_source_non_hmis_upload_path(data_source, other_upload)
 
         expect(response).to have_http_status(:not_found)
+        expect(response.headers['Content-Disposition']).to be_nil
       end
 
       it 'returns 404 for an upload on a data source reached only through a project' do
         get data_source_non_hmis_upload_path(other_data_source, other_upload)
 
         expect(response).to have_http_status(:not_found)
+        expect(response.headers['Content-Disposition']).to be_nil
       end
     end
 
@@ -109,7 +111,7 @@ RSpec.describe NonHmisUploadsController, type: :request do
     let(:user) { create(:acl_user) }
     let(:upload_collection) { create(:collection) }
     let(:project_collection) { create(:collection) }
-    let(:project_role) { create(:role, can_view_projects: true) }
+    let(:project_role) { create(:role, can_view_projects: true, can_upload_dashboard_extras: true) }
 
     before do
       upload_collection.set_viewables({ data_sources: [data_source.id] })
@@ -133,5 +135,32 @@ RSpec.describe NonHmisUploadsController, type: :request do
     end
 
     include_examples 'upload scoping'
+  end
+
+  context 'with a legacy user assigned the data source but without the upload permission' do
+    let(:user) { create(:user) }
+    let(:edit_role) { create(:role, can_view_projects: true, can_edit_data_sources: true) }
+
+    before do
+      user.legacy_roles << edit_role
+      user.add_viewable(data_source)
+      sign_in user
+    end
+
+    it 'does not serve the data source upload' do
+      get data_source_non_hmis_upload_path(data_source, upload)
+
+      expect(response).not_to have_http_status(:ok)
+      expect(response.headers['Content-Disposition']).to be_nil
+    end
+
+    it 'creates no upload and queues no job' do
+      expect do
+        post data_source_non_hmis_uploads_path(data_source), params: { grda_warehouse_non_hmis_upload: { file: pdf } }
+      end.to not_change(GrdaWarehouse::NonHmisUpload, :count).
+        and not_change(Delayed::Job, :count)
+
+      expect(response).not_to have_http_status(:ok)
+    end
   end
 end

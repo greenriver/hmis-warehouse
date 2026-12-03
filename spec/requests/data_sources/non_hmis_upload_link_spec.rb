@@ -49,4 +49,35 @@ RSpec.describe DataSourcesController, type: :request do
       expect(response.body).not_to include(%(href="#{upload_link}"))
     end
   end
+
+  describe 'GET show, upload link for a legacy user' do
+    let(:legacy_user) { create(:user) }
+    let(:legacy_edit_role) { create(:role, can_view_projects: true, can_edit_data_sources: true) }
+    let(:legacy_roles) { [legacy_edit_role] }
+
+    before do
+      legacy_roles.each { |legacy_role| legacy_user.legacy_roles << legacy_role }
+      legacy_user.add_viewable(data_source)
+      sign_in legacy_user
+    end
+
+    it 'is absent without the upload permission' do
+      get data_source_path(data_source)
+
+      expect(response).to have_http_status(:ok)
+      expect(response.body).to include('External HMIS Configuration')
+      expect(response.body).not_to include(%(href="#{upload_link}"))
+    end
+
+    context 'with the upload permission' do
+      let(:legacy_roles) { [legacy_edit_role, upload_role] }
+
+      it 'is present' do
+        get data_source_path(data_source)
+
+        expect(response).to have_http_status(:ok)
+        expect(response.body).to include(%(href="#{upload_link}"))
+      end
+    end
+  end
 end
