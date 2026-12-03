@@ -28,7 +28,8 @@
 #      b. mark_incoming_older  — staging DateUpdated < warehouse → remove from the PendingSet
 #      c. apply_updates        — everything still pending → overwrite warehouse from staging
 #   3. remove_pending_deletes — soft-delete anything still in the PendingSet that
-#                            is not already soft-deleted
+#                            is not already soft-deleted; Enrollment.csv goes last
+#                            so rows depending on a removed enrollment are deleted too
 #   4. remove_exits_before_export_range — soft-delete exits dated before
 #                            ExportStartDate for enrollments in Enrollment.csv
 #                            whose ExitID is not in Exit.csv (outside the
@@ -44,10 +45,11 @@
 #   "involved scope" / "in-scope" — the set of warehouse rows this import is
 #       authoritative over, defined by involved_warehouse_scope(data_source_id,
 #       project_ids, date_range). Each per-file model implements this scope.
-#   "aggregation" — optional enrollment combining for Night-by-Night ES projects
-#       (see CombineEnrollments). Accommodates vendors that submit NbN ES stays
-#       as a new Entry-Exit enrollment per night; aggregation merges those into a
-#       single continuous enrollment. When active, staging data may include
+#   "aggregation" — optional enrollment combining (see CombineEnrollments). Some
+#       HMIS installations run shelters as ES Entry/Exit where ES NbN fits: instead
+#       of recording a service for each night, they create a one-day enrollment for
+#       each night the client stays. Aggregation merges those into a single
+#       continuous enrollment. When active, staging data may include
 #       enrollments outside the import date range so contiguous stays can be
 #       merged correctly.
 #
@@ -564,11 +566,13 @@ module HmisCsvImporter::Importer
 
         log("Rebuilding aggregated enrollments with #{klass.name}")
         aggregators.each do |aggregator_klass|
-          aggregator_klass.new(
+          aggregator = aggregator_klass.new(
             importer_log: @importer_log,
             date_range: date_range,
             version: @current_version,
-          ).rebuild_warehouse_data
+          )
+          aggregator.after_ingest!
+          aggregator.rebuild_warehouse_data
         end
       end
     end
@@ -586,6 +590,7 @@ module HmisCsvImporter::Importer
             date_range: date_range,
             version: @current_version,
           )
+          aggregator.prepare!
           aggregator.remove_deleted_overlapping_data!
           aggregator.copy_incoming_data!
           aggregator.aggregate!
@@ -741,14 +746,22 @@ module HmisCsvImporter::Importer
       cleanups.sort_by.with_index { |cleanup_klass, index| [cleanup_klass.run_order, index] }
     end
 
-    # Lets a data source's cleanups narrow the warehouse rows an import may delete for a file.
+    # Lets a data source's cleanups and aggregators narrow the warehouse rows an import may delete for a file.
     # Applied only at delete time, so rows outside the narrowed scope still go through the
     # unchanged, incoming-older, and update checks when the file sends them.
     private def narrow_deletable_scope(klass, scope)
-      Array(cleanups_from_class(klass, data_source)).inject(scope) do |narrowed, cleanup_klass|
+      scope = Array(cleanups_from_class(klass, data_source)).inject(scope) do |narrowed, cleanup_klass|
         next narrowed unless cleanup_klass.respond_to?(:narrow_deletable_scope)
 
         cleanup_klass.narrow_deletable_scope(narrowed, date_range: date_range)
+      end
+      deletion_aggregators.inject(scope) { |narrowed, aggregator| aggregator.narrow_deletable_scope(klass, narrowed) }
+    end
+
+    # One instance per aggregator configured on the data source, for any file.
+    private def deletion_aggregators
+      @deletion_aggregators ||= importable_files.each_value.flat_map { |klass| Array(aggregators_from_class(klass, @data_source)) }.uniq.map do |aggregator_klass|
+        aggregator_klass.new(importer_log: @importer_log, date_range: date_range, version: @current_version)
       end
     end
 
@@ -800,6 +813,7 @@ module HmisCsvImporter::Importer
       result
     end
 
+    # Writes only to the PendingSet temp tables, never to warehouse rows, so it needs no retry_on_deadlock.
     def mark_tree_as_dead
       file_count = 0
       importable_files.each_value do |klass|
@@ -867,8 +881,7 @@ module HmisCsvImporter::Importer
 
         destination_class = klass.reflect_on_association(:destination_record).klass
 
-        # When enrollment aggregation is active (Night-by-Night ES projects),
-        # CombineEnrollments writes consolidated enrollments into the staging
+        # When enrollment aggregation is active, CombineEnrollments writes consolidated enrollments into the staging
         # table that can span beyond the import's date range. This means the
         # "added" count in the log may be larger than expected.
         upsert = !destination_class.name.in?(un_updateable_warehouse_classes)
@@ -1007,8 +1020,12 @@ module HmisCsvImporter::Importer
     #   prevent_import_deletions? — some file types opt out of deletions entirely;
     #   Client (PersonalID) — partial data sources may not include all clients;
     #   Everything else — batched soft-delete (set DateDeleted).
+    #
+    # Enrollment.csv is processed last. A dependent file's scope inner-joins live
+    # enrollments, so once an enrollment is soft-deleted its dependents no longer
+    # match and would stay live.
     def remove_pending_deletes
-      importable_files.each do |file_name, klass|
+      importable_files.partition { |file_name, _| file_name != 'Enrollment.csv' }.flatten(1).each do |file_name, klass|
         # Never delete Exports
         next if klass.hud_key == :ExportID
         # Augmented data should never delete records since it should only update existing records
