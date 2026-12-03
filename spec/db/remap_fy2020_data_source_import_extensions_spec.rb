@@ -43,6 +43,54 @@ RSpec.describe RemapFy2020DataSourceImportExtensions do
     expect(ds.import_aggregators).to eq('Enrollment' => ['HmisCsvImporter::Aggregated::CombineEnrollments'])
   end
 
+  it 'maps the remaining FY2020 cleanup names' do
+    ds = create_source(
+      cleanups: {
+        'Organization' => ['HmisCsvTwentyTwenty::HmisCsvCleanup::PrependOrganizationId'],
+        'Enrollment' => ['HmisCsvTwentyTwenty::HmisCsvCleanup::EnforceRelationshipToHoh'],
+      },
+    )
+
+    run_up
+
+    expect(ds.reload.import_cleanups).to eq(
+      'Organization' => ['HmisCsvImporter::HmisCsvCleanup::PrependOrganizationId'],
+      'Enrollment' => ['HmisCsvImporter::HmisCsvCleanup::EnforceRelationshipToHoh'],
+    )
+  end
+
+  it 'lists a name once when the FY2020 name and its HmisCsvImporter equivalent share a key' do
+    ds = create_source(
+      cleanups: {
+        'Project' => ['HmisCsvTwentyTwenty::HmisCsvCleanup::PrependProjectId', 'HmisCsvImporter::HmisCsvCleanup::PrependProjectId'],
+      },
+    )
+
+    run_up
+
+    expect(ds.reload.import_cleanups).to eq('Project' => ['HmisCsvImporter::HmisCsvCleanup::PrependProjectId'])
+  end
+
+  it 'moves ForceValidEnrollmentCoc from the EnrollmentCoc key to Enrollment, merging with existing names' do
+    ds = create_source(
+      cleanups: {
+        'EnrollmentCoc' => ['HmisCsvTwentyTwenty::HmisCsvCleanup::ForceValidEnrollmentCoc'],
+        'Enrollment' => ['HmisCsvTwentyTwenty::HmisCsvCleanup::DeleteEmptyEnrollments'],
+      },
+    )
+
+    run_up
+    cleanups = ds.reload.import_cleanups
+
+    expect(cleanups.keys).to eq(['Enrollment'])
+    expect(cleanups['Enrollment']).to match_array(
+      [
+        'HmisCsvImporter::HmisCsvCleanup::ForceValidEnrollmentCoc',
+        'HmisCsvImporter::HmisCsvCleanup::DeleteEmptyEnrollments',
+      ],
+    )
+  end
+
   it 'drops an unmapped name, removes a file key left empty, and logs the data source id' do
     ds = create_source(
       cleanups: {
@@ -51,12 +99,16 @@ RSpec.describe RemapFy2020DataSourceImportExtensions do
       },
     )
     allow(Rails.logger).to receive(:warn)
+    migration = described_class.new
+    allow(migration).to receive(:say)
 
-    run_up
+    migration.exec_migration(GrdaWarehouseBase.connection, :up)
 
     expect(ds.reload.import_cleanups).to eq('Enrollment' => ['HmisCsvImporter::HmisCsvCleanup::MoveInOutsideEnrollment'])
     expect(Rails.logger).to have_received(:warn).with(/NoSuchCleanup.*data source #{ds.id}/)
     expect(Rails.logger).to have_received(:warn).with(/AnotherMissing.*data source #{ds.id}/)
+    expect(migration).to have_received(:say).with(/NoSuchCleanup.*data source #{ds.id}/)
+    expect(migration).to have_received(:say).with(/AnotherMissing.*data source #{ds.id}/)
   end
 
   it 'leaves data sources without FY2020 names unchanged' do

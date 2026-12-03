@@ -18,6 +18,10 @@ class RemapFy2020DataSourceImportExtensions < ActiveRecord::Migration[8.1]
     'HmisCsvTwentyTwenty::HmisCsvCleanup::EnforceRelationshipToHoh' => 'HmisCsvImporter::HmisCsvCleanup::EnforceRelationshipToHoh',
     'HmisCsvTwentyTwenty::Aggregated::CombineEnrollments' => 'HmisCsvImporter::Aggregated::CombineEnrollments',
   }.freeze
+  # FY2020 stored this cleanup under 'EnrollmentCoc'; HmisCsvImporter reads it under 'Enrollment'.
+  FILE_KEY_MOVES = {
+    'HmisCsvImporter::HmisCsvCleanup::ForceValidEnrollmentCoc' => 'Enrollment',
+  }.freeze
   COLUMNS = ['import_cleanups', 'import_aggregators'].freeze
 
   def up
@@ -37,16 +41,17 @@ class RemapFy2020DataSourceImportExtensions < ActiveRecord::Migration[8.1]
 
   private def remap(config, data_source_id, column)
     config.each_with_object({}) do |(file, names), result|
-      kept = Array(names).filter_map do |name|
+      Array(names).each do |name|
         new_name = name.start_with?('HmisCsvTwentyTwenty::') ? RENAMES[name] : name
         if new_name&.safe_constantize
-          new_name
+          target = FILE_KEY_MOVES[new_name] || file
+          result[target] = (result[target] || []) | [new_name]
         else
-          Rails.logger.warn("Dropping #{column} entry #{name} for #{file} on data source #{data_source_id}: no HmisCsvImporter equivalent")
-          nil
+          message = "Dropping #{column} entry #{name} for #{file} on data source #{data_source_id}: no HmisCsvImporter equivalent"
+          Rails.logger.warn(message)
+          say(message)
         end
       end
-      result[file] = kept if kept.any?
     end
   end
 end
