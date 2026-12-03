@@ -84,9 +84,12 @@ module ContinuumSemiAnnualPerformance::DocumentExports
     end
 
     private def add_included_projects(workbook, styles)
+      rows = report.included_projects(user)
+      return if rows.empty?
+
       workbook.add_worksheet(name: 'Included Projects') do |sheet|
         sheet.add_row(['Project type', 'Organization', 'Project'], style: styles[:bold])
-        report.included_projects(user).each do |row|
+        rows.each do |row|
           sheet.add_row(
             [
               ContinuumSemiAnnualPerformance::ReportsHelper.tab_title(row[:project_type]),

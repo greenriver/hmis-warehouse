@@ -311,16 +311,27 @@ RSpec.describe 'CoC semi-annual performance reports', type: :request, exclude_fi
           sign_in(own_reports_user)
         end
 
-        it 'lists each project with its organization, hiding confidential names from a user without access' do
+        it 'lists each project with its organization, hiding confidential project and organization names from a user without access' do
           get report_path.call(own_report)
 
           rows = Nokogiri::HTML(response.body).css('#included-projects tbody tr').map { |tr| tr.css('td').map { |td| td.text.strip } }
           es = ContinuumSemiAnnualPerformance::ReportsHelper.tab_title(:es)
           expect(rows).to contain_exactly(
             [es, 'Shelter Org', 'Open Shelter'],
-            [es, 'Shelter Org', GrdaWarehouse::Hud::Project.confidential_project_name],
+            [es, GrdaWarehouse::Hud::Organization.confidential_organization_name, GrdaWarehouse::Hud::Project.confidential_project_name],
           )
           expect(response.body).not_to include('Hidden Shelter')
+        end
+
+        it 'omits the section when the run stored no project ids' do
+          summary = own_report.report_cells.find_by!(name: 'es.summary')
+          summary.update!(structured_data: summary.structured_data.except('project_ids'))
+
+          get report_path.call(own_report)
+
+          expect(response.body).to include('Persons served')
+          expect(response.body).not_to include('Included Projects')
+          expect(Nokogiri::HTML(response.body).css('#included-projects')).to be_empty
         end
       end
 

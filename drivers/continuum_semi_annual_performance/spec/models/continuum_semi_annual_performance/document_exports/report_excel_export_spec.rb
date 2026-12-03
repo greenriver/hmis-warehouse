@@ -78,8 +78,15 @@ RSpec.describe ContinuumSemiAnnualPerformance::DocumentExports::ReportExcelExpor
       expect(book.row(1)).to eq(['Project type', 'Organization', 'Project'])
       expect((2..book.last_row).map { |i| book.row(i) }).to contain_exactly(
         [es, 'Shelter Org', 'Open Shelter'],
-        [es, 'Shelter Org', GrdaWarehouse::Hud::Project.confidential_project_name],
+        [es, GrdaWarehouse::Hud::Organization.confidential_organization_name, GrdaWarehouse::Hud::Project.confidential_project_name],
       )
+    end
+
+    it 'leaves out the Included Projects sheet when the run stored no project ids' do
+      summary = own_report.report_cells.find_by!(name: 'es.summary')
+      summary.update!(structured_data: summary.structured_data.except('project_ids'))
+
+      expect(sheets('all').sheets).to eq(['Summary', 'ES', 'Report Info'])
     end
 
     it 'refuses a purged report' do

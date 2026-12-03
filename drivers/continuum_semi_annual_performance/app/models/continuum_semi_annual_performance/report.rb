@@ -234,7 +234,7 @@ module ContinuumSemiAnnualPerformance
       projects = GrdaWarehouse::Hud::Project.where(id: ids_by_type.values.flatten).preload(:organization).index_by(&:id)
       ids_by_type.flat_map do |project_type, ids|
         rows = projects.values_at(*ids).compact.map do |project|
-          { project_type: project_type, organization_name: project.organization&.name(user).to_s, project_name: project.name(user) }
+          { project_type: project_type, organization_name: project.organization_name(user).to_s, project_name: project.name(user) }
         end
         rows.sort_by { |row| [row[:organization_name], row[:project_name]] }
       end
