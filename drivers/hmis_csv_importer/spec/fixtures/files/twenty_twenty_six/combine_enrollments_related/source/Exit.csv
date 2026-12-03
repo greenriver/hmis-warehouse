@@ -1,0 +1,12 @@
+ExitID,EnrollmentID,PersonalID,ExitDate,Destination,DestinationSubsidyType,OtherDestination,HousingAssessment,SubsidyInformation,ProjectCompletionStatus,EarlyExitReason,ExchangeForSex,ExchangeForSexPastThreeMonths,CountOfExchangeForSex,AskedOrForcedToExchangeForSex,AskedOrForcedToExchangeForSexPastThreeMonths,WorkPlaceViolenceThreats,WorkplacePromiseDifference,CoercedToContinueWork,LaborExploitPastThreeMonths,CounselingReceived,IndividualCounseling,FamilyCounseling,GroupCounseling,SessionCountAtExit,PostExitCounselingPlan,SessionsInPlan,DestinationSafeClient,DestinationSafeWorker,PosAdultConnections,PosPeerConnections,PosCommunityConnections,AftercareDate,AftercareProvided,EmailSocialMedia,Telephone,InPersonIndividual,InPersonGroup,CMExitReason,DateCreated,DateUpdated,UserID,DateDeleted,ExportID
+X-E-1,E-1,C-1,2025-01-02,101,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,2024-12-01 00:00:00,2024-12-01 00:00:00,user,,COMBINE-TEST
+X-E-2,E-2,C-1,2025-01-03,101,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,2024-12-01 00:00:00,2024-12-01 00:00:00,user,,COMBINE-TEST
+X-E-3,E-3,C-1,2025-01-05,101,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,2024-12-01 00:00:00,2024-12-01 00:00:00,user,,COMBINE-TEST
+X-E-9,E-9,C-1,2025-01-05,101,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,2024-12-01 00:00:00,2024-12-01 00:00:00,user,,COMBINE-TEST
+X-E-21,E-21,C-2,2025-01-11,101,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,2024-12-01 00:00:00,2024-12-01 00:00:00,user,,COMBINE-TEST
+X-E-22,E-22,C-2,2025-01-12,101,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,2024-12-01 00:00:00,2024-12-01 00:00:00,user,,COMBINE-TEST
+X-E-41,E-41,C-4,2025-01-08,101,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,2024-12-01 00:00:00,2024-12-01 00:00:00,user,,COMBINE-TEST
+X-E-51,E-51,C-5,2025-01-04,101,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,2024-12-01 00:00:00,2024-12-01 00:00:00,user,,COMBINE-TEST
+X-E-52,E-52,C-5,2025-01-05,101,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,2024-12-01 00:00:00,2024-12-01 00:00:00,user,,COMBINE-TEST
+X-E-53,E-53,C-5,2025-01-11,101,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,2024-12-01 00:00:00,2024-12-01 00:00:00,user,,COMBINE-TEST
+X-E-54,E-54,C-5,2025-01-12,101,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,2024-12-01 00:00:00,2024-12-01 00:00:00,user,,COMBINE-TEST

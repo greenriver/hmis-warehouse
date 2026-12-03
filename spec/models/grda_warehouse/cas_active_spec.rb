@@ -58,24 +58,24 @@ RSpec.describe GrdaWarehouse::ServiceHistoryService, type: :model do
 
     it 'finds two clients who are active for CAS' do
       # Feb 2016: both clients have extrapolated service in ES/SO/CE
-      travel_to Time.local(2016, 2, 15) { expect_active_cas_count(2) }
+      travel_to(Time.local(2016, 2, 15)) { expect_active_cas_count(2) }
     end
 
     it 'finds no client who is active for CAS' do
       # Mar 2016: outside sync range, no one active
-      travel_to Time.local(2016, 3, 15) { expect_active_cas_count(0) }
+      travel_to(Time.local(2016, 3, 15)) { expect_active_cas_count(0) }
     end
 
     it 'excludes clients enrolled in non-Homeless/non-CE project types' do
       # Day Shelter (11) is not homeless/CE; no one qualifies without override
       GrdaWarehouse::Hud::Project.update_all(ProjectType: 11)
-      travel_to Time.local(2016, 2, 15) { expect_active_cas_count(0) }
+      travel_to(Time.local(2016, 2, 15)) { expect_active_cas_count(0) }
     end
 
     it 'includes clients enrolled in projects active_homeless_status_override' do
       # Day Shelter with override counts as homeless; both clients qualify
       GrdaWarehouse::Hud::Project.update_all(ProjectType: 11, active_homeless_status_override: true)
-      travel_to Time.local(2016, 2, 15) { expect_active_cas_count(2) }
+      travel_to(Time.local(2016, 2, 15)) { expect_active_cas_count(2) }
     end
   end
 
@@ -132,13 +132,13 @@ RSpec.describe GrdaWarehouse::ServiceHistoryService, type: :model do
 
     it 'excludes clients whose only service is in excluded projects' do
       # Client 1-1: only in ES (excluded) -> not active. Client 1-2: SO+CE (in group) -> active
-      travel_to Time.local(2016, 2, 15) { expect_active_cas_count(1) }
+      travel_to(Time.local(2016, 2, 15)) { expect_active_cas_count(1) }
     end
 
     it 'with no project group set, uses default homeless+CE (2 clients with extrapolated)' do
       # Clearing project group falls back to all homeless+CE; both clients qualify
       @config.update(cas_sync_project_group_id: nil)
-      travel_to Time.local(2016, 2, 15) { expect_active_cas_count(2) }
+      travel_to(Time.local(2016, 2, 15)) { expect_active_cas_count(2) }
       @config.update(cas_sync_project_group_id: @cas_project_group.id)
     end
   end
@@ -158,7 +158,7 @@ RSpec.describe GrdaWarehouse::ServiceHistoryService, type: :model do
 
     it 'includes es_project enrollment when project group has no exclusions' do
       # Both clients active: 1-1 via ES, 1-2 via SO/CE
-      travel_to Time.local(2016, 2, 15) { expect_active_cas_count(2) }
+      travel_to(Time.local(2016, 2, 15)) { expect_active_cas_count(2) }
     end
   end
 
@@ -180,13 +180,13 @@ RSpec.describe GrdaWarehouse::ServiceHistoryService, type: :model do
 
     it 'does not auto-include override projects when project group is set' do
       # Client 1-1 only in ES (override, not in group) -> not active. Client 1-2 in SO/CE -> active
-      travel_to Time.local(2016, 2, 15) { expect_active_cas_count(1) }
+      travel_to(Time.local(2016, 2, 15)) { expect_active_cas_count(1) }
     end
 
     it 'with no project group, override projects are included (2 clients)' do
       # No project group: default includes homeless+CE+override; both clients qualify
       @config.update(cas_sync_project_group_id: nil)
-      travel_to Time.local(2016, 2, 15) { expect_active_cas_count(2) }
+      travel_to(Time.local(2016, 2, 15)) { expect_active_cas_count(2) }
       @config.update(cas_sync_project_group_id: @cas_project_group.id)
     end
   end
@@ -206,7 +206,7 @@ RSpec.describe GrdaWarehouse::ServiceHistoryService, type: :model do
 
     it 'finds no client when project group has no projects' do
       # No projects in group -> no one qualifies by service (no sync_with_cas set in this setup)
-      travel_to Time.local(2016, 2, 15) { expect_active_cas_count(0) }
+      travel_to(Time.local(2016, 2, 15)) { expect_active_cas_count(0) }
     end
   end
 
@@ -230,7 +230,7 @@ RSpec.describe GrdaWarehouse::ServiceHistoryService, type: :model do
 
     it 'active_in_cas? returns true for client with sync_with_cas when no one qualifies by service' do
       # Instance method also respects sync_with_cas override when project_ids blank
-      travel_to Time.local(2016, 2, 15) { expect(@client_with_flag.active_in_cas?).to be true }
+      travel_to(Time.local(2016, 2, 15)) { expect(@client_with_flag.active_in_cas?).to be true }
     end
   end
 

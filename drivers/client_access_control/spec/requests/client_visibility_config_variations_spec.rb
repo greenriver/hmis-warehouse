@@ -29,24 +29,7 @@ RSpec.describe ClientAccessControl::ClientsController, type: :request, vcr: true
     GrdaWarehouse::Utility.clear!
   end
 
-  configs_variations = []
-  GrdaWarehouse::Config.available_cas_methods.values.product( # cas available method
-    [true, false], # consent visible to all
-    [true, false], # expose coc code
-    [0, 20, 65], # health priority age
-    [true, false], # multi coc installation
-  ) do |combination|
-    variation = [
-      [
-        :cas_available_method,
-        :consent_visible_to_all,
-        :expose_coc_code,
-        :health_priority_age,
-        :multi_coc_installation,
-      ], combination
-    ].transpose.to_h
-    configs_variations.append(variation)
-  end
+  configs_variations = ClientAccessControl::ConfigVariationPairs.variations
 
   configs_variations.each do |variation|
     context "when using variable configs #{variation}" do

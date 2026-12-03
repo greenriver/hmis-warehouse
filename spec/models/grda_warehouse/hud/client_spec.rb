@@ -176,7 +176,10 @@ RSpec.describe GrdaWarehouse::Hud::Client, type: :model do
     describe 'text_search with HMIS restriction' do
       let!(:hmis_ds) { create(:hmis_primary_data_source) }
       let!(:hmis_user) { create(:hmis_user, data_source: hmis_ds) }
-      let!(:restricted_source_client) { create(:hmis_hud_client, data_source: hmis_ds, first_name: 'Zzrestrict', last_name: 'Zzclient', ssn: '999887777', dob: Date.new(1980, 5, 5)) }
+      # A hex PersonalID, as the HMIS assigns. The hmis_hud_client and warehouse client factories keep
+      # separate PersonalID sequences that both start at 100, so a sequence value can collide with the
+      # PersonalID of a client from the outer 'searching' setup, depending on which specs ran first.
+      let!(:restricted_source_client) { create(:hmis_hud_client, data_source: hmis_ds, PersonalID: SecureRandom.hex(16), first_name: 'Zzrestrict', last_name: 'Zzclient', ssn: '999887777', dob: Date.new(1980, 5, 5)) }
       let!(:restricted_destination_client) { create(:grda_warehouse_hud_client) }
       let!(:unrestricted_source_client) { create(:hmis_hud_client, data_source: hmis_ds, first_name: 'Zzopen', last_name: 'Zzclient', ssn: '111223333', dob: Date.new(1981, 6, 6)) }
       let!(:unrestricted_destination_client) { create(:grda_warehouse_hud_client) }

@@ -128,7 +128,10 @@ module HmisStructure::Base
     end
 
     def upsert_column_names(version: hud_csv_version)
-      @upsert_column_names ||= (hud_csv_headers(version: version) +
+      # Memoize per version: a process that imports an older-spec file must not reuse that
+      # spec's columns (e.g. FY2024 Enrollment.SexualOrientation) for a later import.
+      @upsert_column_names ||= {}
+      @upsert_column_names[version] ||= (hud_csv_headers(version: version) +
         [:source_hash, :pending_date_deleted] +
         additional_upsert_columns -
         conflict_target).uniq
