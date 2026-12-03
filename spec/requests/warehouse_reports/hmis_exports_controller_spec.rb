@@ -103,7 +103,8 @@ RSpec.describe WarehouseReports::HmisExportsController, type: :request do
         expect(response).to redirect_to(warehouse_reports_hmis_exports_path)
       end
 
-      it 'accepts custom_file_types for older versions (graceful handling)' do
+      it 'queues the FY2026 export when an unregistered older version is requested' do
+        allow_any_instance_of(Filters::HmisExport).to receive(:schedule_job).and_call_original
         params = base_params.deep_merge(
           filter: {
             version: '2024',
@@ -111,7 +112,10 @@ RSpec.describe WarehouseReports::HmisExportsController, type: :request do
           },
         )
 
-        post warehouse_reports_hmis_exports_path, params: params
+        expect do
+          post warehouse_reports_hmis_exports_path, params: params
+        end.to have_enqueued_job(HmisCsvTwentyTwentySix::ExportJob).with(hash_including(version: '2026'), report_url: anything)
+
         expect(response).to redirect_to(warehouse_reports_hmis_exports_path)
       end
     end
@@ -428,11 +432,12 @@ RSpec.describe WarehouseReports::HmisExportsController, type: :request do
 
       good_job = Delayed::Job.last
       # The `note:` line keeps this within Delayed::Job.jobs_for_class's `handler LIKE
-      # "%HmisCsvTwentyTwentySix::ExportJob%"` scope (see config/initializers/delayed_job.rb),
-      # same as a real HmisExport job's handler would be, while the top-level `!ruby/object:`
-      # tag is a class YAML.safe_load must reject.
-      malicious_yaml = "--- !ruby/object:Gem::Requirement\nrequirements: []\nnote: HmisCsvTwentyTwentySix::ExportJob\n"
+      # "%<job class>%"` scope (see config/initializers/delayed_job.rb), same as a real
+      # HmisExport job's handler would be, while the top-level `!ruby/object:` tag is a
+      # class YAML.safe_load must reject.
+      malicious_yaml = "--- !ruby/object:Gem::Requirement\nrequirements: []\nnote: #{Filters::HmisExport.job_classes.first}\n"
       poisoned_job = Delayed::Job.create!(handler: malicious_yaml, run_at: Time.current)
+      expect(Delayed::Job.jobs_for_class(Filters::HmisExport.job_classes)).to include(poisoned_job)
 
       get warehouse_reports_hmis_exports_path
 

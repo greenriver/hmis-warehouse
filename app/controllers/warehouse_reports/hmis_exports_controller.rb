@@ -61,6 +61,8 @@ module WarehouseReports
       options = report_params.merge(user_id: current_user.id)
       # options that are specific to recurring exports should be stored on the recurring export, not the filter
       options = options.except(*recurrence_param_keys)
+      # A version without a registered exporter falls back to the filter's default
+      options = options.except(:version) unless options[:version].to_s.in?(::Filters::HmisExport.available_versions.map(&:version_str))
       @filter = ::Filters::HmisExport.new(options)
       if @filter.valid?
         frequency = recurrence_params[:every_n_days].to_i || 0
