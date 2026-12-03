@@ -13,7 +13,7 @@ class HmisCsvImporter::ImporterRestartsController < ApplicationController
     @import = GrdaWarehouse::ImportLog.viewable_by(current_user).
       find(params[:id].to_i)
     unless @import.resumable?
-      flash[:alert] = Translation.translate('Only a paused FY2026 import can be resumed.')
+      flash[:alert] = Translation.translate('Only a paused import from a supported HMIS CSV version can be resumed.')
       redirect_to(import_path(@import))
       return
     end

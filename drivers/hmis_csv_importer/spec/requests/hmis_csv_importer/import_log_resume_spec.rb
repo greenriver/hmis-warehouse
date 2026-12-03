@@ -18,10 +18,10 @@ RSpec.describe 'Resume Import link on a paused import log', type: :request do
     sign_in(user)
   end
 
-  def paused_import(version:, files:)
+  def paused_import(version:, files:, status: 'paused')
     upload = create(:grda_warehouse_upload, data_source: data_source, percent_complete: 100, completed_at: Time.current)
     loader_log = HmisCsvImporter::Loader::LoaderLog.create!(data_source_id: data_source.id, upload_id: upload.id, status: 'loaded', version: version, summary: {})
-    importer_log = HmisCsvImporter::Importer::ImporterLog.create!(data_source_id: data_source.id, upload_id: upload.id, status: 'paused', version: version, summary: {})
+    importer_log = HmisCsvImporter::Importer::ImporterLog.create!(data_source_id: data_source.id, upload_id: upload.id, status: status, version: version, summary: {})
     GrdaWarehouse::ImportLog.create!(
       type: 'HmisCsvImporter::ImportLog',
       data_source: data_source,
@@ -41,6 +41,34 @@ RSpec.describe 'Resume Import link on a paused import log', type: :request do
 
     expect(response).to have_http_status(:ok)
     expect(response.body).to include('Paused for review', hmis_csv_importer_importer_restart_path(import))
+  end
+
+  it 'shows Resume Import for a paused import from a version newer than the minimum' do
+    import = paused_import(version: '2028', files: [['HmisCsvTwentyTwentySix::Loader::Client', 'Client.csv']])
+
+    get import_path(import)
+
+    expect(response.body).to include('Paused for review', hmis_csv_importer_importer_restart_path(import))
+  end
+
+  it 'hides Resume Import for a paused import stored as FY2024' do
+    import = paused_import(version: '2024', files: [['HmisCsvTwentyTwentyFour::Loader::Client', 'Client.csv']])
+
+    get import_path(import)
+
+    expect(response).to have_http_status(:ok)
+    expect(response.body).to include('Paused for review')
+    expect(response.body).not_to include(hmis_csv_importer_importer_restart_path(import))
+  end
+
+  it 'hides Resume Import for an FY2026 import that is not paused' do
+    import = paused_import(version: '2026', files: [['HmisCsvTwentyTwentySix::Loader::Client', 'Client.csv']], status: 'complete')
+
+    get import_path(import)
+
+    expect(response).to have_http_status(:ok)
+    expect(response.body).not_to include('Paused for review')
+    expect(response.body).not_to include(hmis_csv_importer_importer_restart_path(import))
   end
 
   it 'hides Resume Import for a paused FY2024 import with no stored version' do
@@ -74,6 +102,28 @@ RSpec.describe 'Resume Import link on a paused import log', type: :request do
       expect(response).to redirect_to(data_source_uploads_path(data_source_id: data_source.id))
       expect(import.importer_log.reload.status).to eq('resuming')
       expect(import.reload.completed_at).to be_nil
+    end
+
+    it 'refuses an FY2026 import that is not paused' do
+      import = paused_import(version: '2026', files: [['HmisCsvTwentyTwentySix::Loader::Client', 'Client.csv']], status: 'complete')
+
+      expect do
+        put hmis_csv_importer_importer_restart_path(import)
+      end.not_to have_enqueued_job(Importing::HudZip::ResumeHmisImportJob)
+
+      expect(response).to redirect_to(import_path(import))
+      expect(import.importer_log.reload.status).to eq('complete')
+    end
+
+    it 'leaves a paused import stored as FY2024 paused' do
+      import = paused_import(version: '2024', files: [['HmisCsvTwentyTwentyFour::Loader::Client', 'Client.csv']])
+
+      expect do
+        put hmis_csv_importer_importer_restart_path(import)
+      end.not_to have_enqueued_job(Importing::HudZip::ResumeHmisImportJob)
+
+      expect(response).to redirect_to(import_path(import))
+      expect(import.importer_log.reload.status).to eq('paused')
     end
 
     it 'leaves a paused FY2024 import paused' do
