@@ -95,7 +95,8 @@ RSpec.describe HudReports::DrilldownContext, type: :model do
   describe 'searching' do
     let(:model) { double('ClientModel') }
     let(:base_scope) { double('ActiveRecord::Relation', model: model) }
-    let(:context) { described_class.new(generator: generator, search_term: 'John') }
+    let(:viewer) { instance_double(User) }
+    let(:context) { described_class.new(generator: generator, search_term: 'John', viewer: viewer) }
 
     before do
       allow(context).to receive(:base_scope).and_return(base_scope)
@@ -118,7 +119,7 @@ RSpec.describe HudReports::DrilldownContext, type: :model do
       it 'applies search_clients when searching' do
         allow(context).to receive(:searchable?).and_return(true)
         allow(model).to receive(:respond_to?).with(:search_clients).and_return(true)
-        expect(model).to receive(:search_clients).with(base_scope, 'John').and_return(:filtered)
+        expect(model).to receive(:search_clients).with(base_scope, 'John', viewer: viewer).and_return(:filtered)
 
         expect(context.filtered_scope).to eq(:filtered)
       end
@@ -135,10 +136,11 @@ RSpec.describe HudReports::DrilldownContext, type: :model do
     end
 
     describe '#apply_search_query!' do
-      it 'extracts search term from search query object' do
+      it 'extracts the search term and records the viewer' do
         search_query = double('SearchQuery', query_params: { q: 'Jane' })
-        context.apply_search_query!(search_query)
-        expect(context.search_term).to eq('Jane')
+        searcher = instance_double(User)
+        context.apply_search_query!(search_query, viewer: searcher)
+        expect([context.search_term, context.viewer]).to eq(['Jane', searcher])
       end
     end
   end

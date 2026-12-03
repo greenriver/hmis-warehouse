@@ -1,8 +1,9 @@
 - content_for :modal_title, 'Client Restriction'
 
 %p
-  A restricted client's name, SSN, date of birth, photo, and HIV status are hidden from every
-  warehouse user, and the client is left out of name and SSN searches.
+  A restricted client's name, SSN, date of birth, photo, and HIV status are hidden, and the client
+  is left out of name and SSN searches, for every warehouse user except those who can view
+  restricted clients at a project where the client is or was enrolled.
   The restriction applies to every record merged into this client. It does not restrict the client in HMIS.
 - if @restriction.restricted_in_hmis?
   .alert.alert-warning

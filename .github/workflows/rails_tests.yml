@@ -215,6 +215,13 @@ jobs:
           echo "Setting up .pgpass"
           echo "postgres:*:*:postgres:postgres" > ~/.pgpass
           chmod 600 ~/.pgpass
+          # Throwaway CI database: skip crash-safety disk syncs, which are slow on hosted runners.
+          # All three settings take effect on reload, so the service container needs no restart.
+          for setting in fsync synchronous_commit full_page_writes; do
+            psql -h postgres -U postgres -c "ALTER SYSTEM SET ${setting} = off"
+          done
+          psql -h postgres -U postgres -c "SELECT pg_reload_conf()"
+          psql -h postgres -U postgres -c "SELECT name, setting FROM pg_settings WHERE name IN ('fsync', 'synchronous_commit', 'full_page_writes')"
           bin/db_prep
 
       - name: Precompile assets
@@ -397,6 +404,13 @@ jobs:
           echo "Setting up .pgpass"
           echo "postgres:*:*:postgres:postgres" > ~/.pgpass
           chmod 600 ~/.pgpass
+          # Throwaway CI database: skip crash-safety disk syncs, which are slow on hosted runners.
+          # All three settings take effect on reload, so the service container needs no restart.
+          for setting in fsync synchronous_commit full_page_writes; do
+            psql -h postgres -U postgres -c "ALTER SYSTEM SET ${setting} = off"
+          done
+          psql -h postgres -U postgres -c "SELECT pg_reload_conf()"
+          psql -h postgres -U postgres -c "SELECT name, setting FROM pg_settings WHERE name IN ('fsync', 'synchronous_commit', 'full_page_writes')"
           bin/db_prep
 
       - name: Precompile assets
@@ -471,6 +485,13 @@ jobs:
           echo "Setting up .pgpass"
           echo "postgres:*:*:postgres:postgres" > ~/.pgpass
           chmod 600 ~/.pgpass
+          # Throwaway CI database: skip crash-safety disk syncs, which are slow on hosted runners.
+          # All three settings take effect on reload, so the service container needs no restart.
+          for setting in fsync synchronous_commit full_page_writes; do
+            psql -h postgres -U postgres -c "ALTER SYSTEM SET ${setting} = off"
+          done
+          psql -h postgres -U postgres -c "SELECT pg_reload_conf()"
+          psql -h postgres -U postgres -c "SELECT name, setting FROM pg_settings WHERE name IN ('fsync', 'synchronous_commit', 'full_page_writes')"
           bin/db_prep
 
       - name: Precompile assets

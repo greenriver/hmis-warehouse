@@ -341,6 +341,13 @@ RSpec.describe Hmis::Form::Definition, type: :model do
       expect(new_form).to be_valid
     end
 
+    it 'allows a retired form to keep a key that another form now holds' do
+      create(:hmis_form_definition, data_source: ds1, external_form_object_key: 'pit', role: :EXTERNAL_FORM, status: Hmis::Form::Definition::PUBLISHED)
+
+      retired = build(:hmis_form_definition, data_source: ds1, external_form_object_key: 'pit', role: :EXTERNAL_FORM, status: Hmis::Form::Definition::RETIRED)
+      expect(retired).to be_valid
+    end
+
     it 'does not allow reusing a key held by an active form in another data source' do
       ds2 = create(:hmis_data_source)
       create(:hmis_form_definition, data_source: ds2, external_form_object_key: 'pit', role: :EXTERNAL_FORM, status: Hmis::Form::Definition::PUBLISHED)

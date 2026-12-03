@@ -12,10 +12,16 @@ module Admin::Dashboard
     def index
       sti_col = GrdaWarehouse::ImportLog.inheritance_column
       GrdaWarehouse::ImportLog.inheritance_column = :_disabled
-      @imports = data_source_scope.map do |d|
-        GrdaWarehouse::ImportLog.where(data_source_id: d.id).
-          diet.
-          order(id: :desc).first_or_initialize
+      data_sources = data_source_scope.to_a
+      latest_import_ids = GrdaWarehouse::ImportLog.where(data_source_id: data_sources.map(&:id)).
+        group(:data_source_id).
+        maximum(:id)
+      imports_by_data_source = GrdaWarehouse::ImportLog.where(id: latest_import_ids.values).
+        diet.
+        preload(:data_source, :loader_log, :importer_log).
+        index_by(&:data_source_id)
+      @imports = data_sources.map do |d|
+        imports_by_data_source[d.id] || GrdaWarehouse::ImportLog.new(data_source: d)
       end
 
       @duplicates = GrdaWarehouse::IdentifyDuplicatesLog.last
