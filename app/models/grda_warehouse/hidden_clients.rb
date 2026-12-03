@@ -17,6 +17,9 @@
 # - #hidden_ids_in: a whole scope, so the sets are materialized once as IN (subquery) hashes.
 # - #not_hidden: a row predicate, as correlated NOT EXISTS probes. Postgres does not push the
 #   correlated column into a UNION, so the predicate can't be built from the unions below.
+#
+# These sets are the same for every user. The can_view_restricted_clients override is applied on
+# top of them by UserBaseContext#client_restricted? and by #not_hidden(viewer:), which a spec pins equal.
 module GrdaWarehouse::HiddenClients
   # The members of +client_ids+ (source or destination ids) that are inactive, in one query.
   # @param client_ids [Enumerable<Integer>]
@@ -73,11 +76,18 @@ module GrdaWarehouse::HiddenClients
   end
 
   # Predicate that is true when +column+ is not a hidden client id. Every branch is a correlated
-  # NOT EXISTS over an indexed column, so Postgres plans each as an anti-join probe per candidate
-  # row, and a NULL column is kept.
+  # NOT EXISTS over an indexed column, and a NULL column is kept. Without a permitted user the
+  # branches are ANDed, so Postgres plans each as an anti-join probe per candidate row.
+  #
+  # With +viewer+, a restricted client stays visible when the viewer can view it under
+  # can_view_restricted_clients, matching UserBaseContext#client_restricted?. Inactive clients stay hidden.
+  # The restricted branches then sit inside an OR with the enrollment check. Postgres only turns
+  # top-level ANDed NOT EXISTS into anti-joins, so these run as correlated subplans: still one
+  # index probe per candidate row. The inactive branches stay ANDed and remain anti-joins.
   # @param column [Arel::Attributes::Attribute, Arel::Nodes::Node]
+  # @param viewer [User, nil] nil hides every restricted client
   # @return [Arel::Nodes::Node]
-  def self.not_hidden(column)
+  def self.not_hidden(column, viewer: nil)
     rr_t = Hmis::RestrictedRecord.arel_table
     marks_t = GrdaWarehouse::ClientRetentionMark.arel_table
     me = GrdaWarehouse::WarehouseClient.arel_table.alias(:hidden_me)
@@ -106,9 +116,53 @@ module GrdaWarehouse::HiddenClients
       join(marks_t).on(marks_t[:client_id].eq(src[:source_id])).
       where(src[:deleted_at].eq(nil).and(src[:destination_id].eq(column)))
 
-    [directly_restricted, sibling_restricted, source_restricted, destination_restricted, directly_marked, source_marked].
-      map { |subquery| subquery.exists.not }.
-      inject(:and)
+    not_restricted = [directly_restricted, sibling_restricted, source_restricted, destination_restricted].map { |subquery| subquery.exists.not }.inject(:and)
+    not_inactive = [directly_marked, source_marked].map { |subquery| subquery.exists.not }.inject(:and)
+
+    project_ids = viewer&.policy_context&.restricted_client_project_ids
+    return not_restricted.and(not_inactive) if project_ids.blank?
+
+    not_inactive.and(not_restricted.or(enrolled_in_identity(column, project_ids)))
+  end
+
+  # True when a source client in +column+'s warehouse identity is enrolled at one of +project_ids+.
+  # Each probe ends in OFFSET 0 so Postgres runs it per candidate row instead of hashing every
+  # enrollment at the given projects.
+  # @param column [Arel::Attributes::Attribute, Arel::Nodes::Node] a source or destination client id
+  # @param project_ids [Enumerable<Integer>]
+  # @return [Arel::Nodes::Node]
+  def self.enrolled_in_identity(column, project_ids)
+    ids = project_ids.to_a
+    wc_t = GrdaWarehouse::WarehouseClient.arel_table
+    me = wc_t.alias(:viewable_me)
+    sib = wc_t.alias(:viewable_sib)
+    viewable_client_t = GrdaWarehouse::Hud::Client.arel_table.alias(:viewable_client)
+    viewable_enrollment_t = GrdaWarehouse::Hud::Enrollment.arel_table.alias(:viewable_enrollment)
+    viewable_project_t = GrdaWarehouse::Hud::Project.arel_table.alias(:viewable_project)
+
+    join_enrollments = lambda do |manager|
+      manager.
+        join(viewable_enrollment_t).on(viewable_enrollment_t[:PersonalID].eq(viewable_client_t[:PersonalID]).and(viewable_enrollment_t[:data_source_id].eq(viewable_client_t[:data_source_id])).and(viewable_enrollment_t[:DateDeleted].eq(nil))).
+        join(viewable_project_t).on(viewable_project_t[:ProjectID].eq(viewable_enrollment_t[:ProjectID]).and(viewable_project_t[:data_source_id].eq(viewable_enrollment_t[:data_source_id])).and(viewable_project_t[:DateDeleted].eq(nil)).and(viewable_project_t[:id].in(ids)))
+    end
+
+    # column is itself an enrolled source
+    direct = join_enrollments.call(Arel::SelectManager.new.from(viewable_client_t).project(Arel.sql('1'))).
+      where(viewable_client_t[:id].eq(column).and(viewable_client_t[:DateDeleted].eq(nil))).
+      skip(0)
+    # column is a destination with an enrolled source
+    as_destination = join_enrollments.call(
+      Arel::SelectManager.new.from(sib).project(Arel.sql('1')).
+        join(viewable_client_t).on(viewable_client_t[:id].eq(sib[:source_id]).and(viewable_client_t[:DateDeleted].eq(nil))),
+    ).where(sib[:deleted_at].eq(nil).and(sib[:destination_id].eq(column))).skip(0)
+    # column is a source whose destination has an enrolled source
+    as_source = join_enrollments.call(
+      Arel::SelectManager.new.from(me).project(Arel.sql('1')).
+        join(sib).on(sib[:destination_id].eq(me[:destination_id]).and(sib[:deleted_at].eq(nil))).
+        join(viewable_client_t).on(viewable_client_t[:id].eq(sib[:source_id]).and(viewable_client_t[:DateDeleted].eq(nil))),
+    ).where(me[:deleted_at].eq(nil).and(me[:source_id].eq(column))).skip(0)
+
+    direct.exists.or(as_destination.exists).or(as_source.exists)
   end
 
   # UNION of the directly restricted client ids, the destinations they merge into, and every
@@ -151,5 +205,5 @@ module GrdaWarehouse::HiddenClients
       where(wc_t[:deleted_at].eq(nil))
     Arel::Nodes::Union.new(sources, destinations)
   end
-  private_class_method :restricted_ids_union, :inactive_ids_union
+  private_class_method :restricted_ids_union, :inactive_ids_union, :enrolled_in_identity
 end

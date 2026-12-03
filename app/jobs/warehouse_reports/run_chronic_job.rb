@@ -107,6 +107,11 @@ module WarehouseReports
       Rails.logger.info '=' * msg.length if underline
     end
 
+    # The concern's name search reads current_user, as a controller would provide it.
+    private def current_user
+      @current_user ||= User.find_by(id: params[:current_user_id])
+    end
+
     def client_source
       GrdaWarehouse::Hud::Client.destination
     end

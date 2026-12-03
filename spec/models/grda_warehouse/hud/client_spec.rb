@@ -176,7 +176,10 @@ RSpec.describe GrdaWarehouse::Hud::Client, type: :model do
     describe 'text_search with HMIS restriction' do
       let!(:hmis_ds) { create(:hmis_primary_data_source) }
       let!(:hmis_user) { create(:hmis_user, data_source: hmis_ds) }
-      let!(:restricted_source_client) { create(:hmis_hud_client, data_source: hmis_ds, first_name: 'Zzrestrict', last_name: 'Zzclient', ssn: '999887777', dob: Date.new(1980, 5, 5)) }
+      # A hex PersonalID, as the HMIS assigns. The hmis_hud_client and warehouse client factories keep
+      # separate PersonalID sequences that both start at 100, so a sequence value can collide with the
+      # PersonalID of a client from the outer 'searching' setup, depending on which specs ran first.
+      let!(:restricted_source_client) { create(:hmis_hud_client, data_source: hmis_ds, PersonalID: SecureRandom.hex(16), first_name: 'Zzrestrict', last_name: 'Zzclient', ssn: '999887777', dob: Date.new(1980, 5, 5)) }
       let!(:restricted_destination_client) { create(:grda_warehouse_hud_client) }
       let!(:unrestricted_source_client) { create(:hmis_hud_client, data_source: hmis_ds, first_name: 'Zzopen', last_name: 'Zzclient', ssn: '111223333', dob: Date.new(1981, 6, 6)) }
       let!(:unrestricted_destination_client) { create(:grda_warehouse_hud_client) }
@@ -205,6 +208,72 @@ RSpec.describe GrdaWarehouse::Hud::Client, type: :model do
 
       it 'still finds a restricted client by exact PersonalID' do
         expect(GrdaWarehouse::Hud::Client.text_search(restricted_source_client.PersonalID).to_a).to eq([restricted_destination_client])
+      end
+
+      context 'when the user can view restricted clients' do
+        let(:user) { create(:acl_user) }
+        let!(:p1) { create(:hud_project, data_source: hmis_ds) }
+        let!(:p2) { create(:hud_project, data_source: hmis_ds) }
+        let(:viewer_role) { create(:role, can_view_clients: true, can_search_own_clients: true, can_view_restricted_clients: true) }
+        let(:plain_role) { create(:role, can_view_clients: true, can_search_own_clients: true) }
+
+        before do
+          create(:hud_enrollment, data_source_id: hmis_ds.id, PersonalID: restricted_source_client.PersonalID, ProjectID: p1.ProjectID)
+        end
+
+        it 'finds the restricted client by name when the permission is at its project' do
+          grant_project_access(user, viewer_role, [p1], mode: :acl)
+          expect(GrdaWarehouse::Hud::Client.text_search('Zzrestrict Zzclient', user: user).to_a).to eq([restricted_destination_client])
+        end
+
+        it 'does not find it by SSN when the permission is only at another project' do
+          grant_project_access(user, plain_role, [p1], mode: :acl)
+          grant_project_access(user, viewer_role, [p2], mode: :acl)
+          expect(GrdaWarehouse::Hud::Client.text_search('999-88-7777', user: user).to_a).to eq([])
+        end
+
+        it 'finds it through viewer without a searchable_to filter' do
+          grant_project_access(user, viewer_role, [p1], mode: :acl)
+          expect(GrdaWarehouse::Hud::Client.text_search('Zzrestrict Zzclient', viewer: user).to_a).to eq([restricted_destination_client])
+        end
+
+        it 'still excludes it when called with no viewer' do
+          grant_project_access(user, viewer_role, [p1], mode: :acl)
+          expect(GrdaWarehouse::Hud::Client.text_search('Zzrestrict Zzclient').to_a).to eq([])
+        end
+
+        describe 'strict_search' do
+          let(:criteria) { { first_name: 'Zzrestrict', last_name: 'Zzclient', ssn: '999887777', dob: nil } }
+
+          before { grant_project_access(user, viewer_role, [p1], mode: :acl) }
+
+          it 'finds the restricted client for a viewer with the permission at its project' do
+            expect(GrdaWarehouse::Hud::Client.strict_search(criteria, client_scope: GrdaWarehouse::Hud::Client, viewer: user).to_a).to eq([restricted_destination_client])
+          end
+
+          it 'excludes it with no viewer' do
+            expect(GrdaWarehouse::Hud::Client.strict_search(criteria, client_scope: GrdaWarehouse::Hud::Client).to_a).to eq([])
+          end
+        end
+
+        describe '#potential_matches' do
+          # A second identity whose source shares the restricted client's name; DOB nil skips the age filter.
+          let!(:searcher) { create(:grda_warehouse_hud_client) }
+          let!(:searcher_source) { create(:hmis_hud_client, data_source: hmis_ds, first_name: 'Zzrestrict', last_name: 'Zzclient', dob: nil) }
+
+          before do
+            GrdaWarehouse::WarehouseClient.create!(destination_id: searcher.id, source_id: searcher_source.id, data_source_id: hmis_ds.id, id_in_source: searcher_source.id.to_s)
+            grant_project_access(user, viewer_role, [p1], mode: :acl)
+          end
+
+          it 'lists the restricted client for a viewer with the permission at its project' do
+            expect(searcher.potential_matches(viewer: user)[:by_name].to_a).to eq([restricted_destination_client])
+          end
+
+          it 'omits it with no viewer' do
+            expect(searcher.potential_matches).to eq({})
+          end
+        end
       end
     end
 

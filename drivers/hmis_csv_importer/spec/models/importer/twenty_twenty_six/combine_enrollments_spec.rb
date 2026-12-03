@@ -25,6 +25,11 @@ RSpec.describe 'Combine Enrollments', type: :model do
     )
   end
 
+  after(:all) do
+    GrdaWarehouse::Utility.clear!
+    HmisCsvImporter::Utility.clear!
+  end
+
   it 'includes all clients' do
     expect(GrdaWarehouse::Hud::Client.count).to eq(2)
   end
@@ -58,6 +63,11 @@ RSpec.describe 'Combine Enrollments when a later import changes the PersonalID',
       end
       import_hmis_csv_fixture(dir, **import_args)
     end
+  end
+
+  after(:all) do
+    GrdaWarehouse::Utility.clear!
+    HmisCsvImporter::Utility.clear!
   end
 
   it 'does not keep aggregated enrollments under the superseded PersonalID' do

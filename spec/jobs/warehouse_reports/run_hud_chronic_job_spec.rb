@@ -16,4 +16,10 @@ RSpec.describe WarehouseReports::RunHudChronicJob, type: :job do
 
     expect(GrdaWarehouse::WarehouseReports::HudChronicReport.last.user_id).to eq(user.id)
   end
+
+  describe 'name filter' do
+    let(:report_filter) { { min_age: 0, last_service_after: 30 } }
+
+    it_behaves_like 'a chronic report job name filter', chronic_factory: :hud_chronic, report_class: GrdaWarehouse::WarehouseReports::HudChronicReport
+  end
 end

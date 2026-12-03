@@ -71,4 +71,18 @@ RSpec.describe HmisStructure::Base, type: :model do
       expect(participation.most_recent_import_year).to be_nil
     end
   end
+
+  describe '.upsert_column_names' do
+    it 'returns each HUD version its own columns after another version is cached' do
+      klass = GrdaWarehouse::Hud::Enrollment
+
+      # Cache the FY2024 columns first, as a process that imports an FY2024 file would
+      fy2024_columns = klass.upsert_column_names(version: '2024')
+      fy2026_columns = klass.upsert_column_names(version: '2026')
+
+      expect(fy2024_columns).to include(:SexualOrientation)
+      expect(fy2026_columns).to include(:MentalHealthConsultation)
+      expect(fy2026_columns).not_to include(:SexualOrientation)
+    end
+  end
 end

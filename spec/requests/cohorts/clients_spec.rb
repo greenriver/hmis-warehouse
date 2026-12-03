@@ -195,6 +195,61 @@ RSpec.describe Cohorts::ClientsController, type: :request do
           expect(response.body).to include('XXX-XX-6666')
           expect(response.body).not_to include('444556666')
         end
+
+        context 'when the user can view restricted clients' do
+          let!(:enrolled_project) { create(:hud_project, data_source: hmis_ds) }
+          let!(:other_project) { create(:hud_project, data_source: hmis_ds) }
+          let(:viewer_role) { create(:role, can_view_clients: true, can_view_restricted_clients: true) }
+          let(:report_date) { Date.current }
+
+          before do
+            create(:hud_enrollment, data_source_id: hmis_ds.id, PersonalID: restricted_source_client.PersonalID, ProjectID: enrolled_project.ProjectID)
+          end
+
+          def add_hud_chronic(destination)
+            create(:hud_chronic, client_id: destination.id, date: report_date, age: 40)
+            she = create(:she_entry, client: destination, project_type: 1)
+            create(:service_history_service, client_id: destination.id, service_history_enrollment_id: she.id, record_type: 'service', date: report_date, project_type: 1, homeless: true, literally_homeless: true)
+          end
+
+          it 'finds the restricted client by name when the permission is at its project' do
+            grant_project_access(user, viewer_role, [enrolled_project], mode: :acl)
+
+            get cohort_cohort_client_search_query_path(cohort_id: cohort.id, id: search_query.id)
+
+            expect(response.body).to include('Sensitive')
+            expect(response.body).to include('Open')
+          end
+
+          describe 'HUD chronic name filter' do
+            before do
+              add_hud_chronic(restricted_destination_client)
+              add_hud_chronic(open_destination_client)
+            end
+
+            def filter_by_name
+              get new_cohort_cohort_client_path(cohort), params: { hud_filter: { on: report_date.to_s, name: 'CohortClient' } }
+            end
+
+            it 'lists the restricted client when the permission is at its project' do
+              grant_project_access(user, viewer_role, [enrolled_project], mode: :acl)
+
+              filter_by_name
+
+              expect(response.body).to include('Sensitive')
+              expect(response.body).to include('Open')
+            end
+
+            it 'leaves the restricted client out when the permission is only at another project' do
+              grant_project_access(user, viewer_role, [other_project], mode: :acl)
+
+              filter_by_name
+
+              expect(response.body).not_to include('Sensitive')
+              expect(response.body).to include('Open')
+            end
+          end
+        end
       end
     end
   end

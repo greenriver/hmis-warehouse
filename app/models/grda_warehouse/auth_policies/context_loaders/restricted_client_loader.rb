@@ -15,15 +15,17 @@ module GrdaWarehouse::AuthPolicies::ContextLoaders
     def initialize(miss_tracker: nil)
       @miss_tracker = miss_tracker
       @hidden = {}
+      @inactive = {}
     end
 
+    # True when the client is hidden for any reason: restricted or retention-inactive.
     def restricted?(client_id)
-      return false unless client_id # keep first: callers rely on nil costing no query
-      return @hidden[client_id] if @hidden.key?(client_id)
+      lookup(@hidden, client_id)
+    end
 
-      @miss_tracker&.call(:client_restrictions, client_id)
-      preload([client_id])
-      @hidden[client_id]
+    # True when the client is hidden because its identity is retention-inactive.
+    def inactive?(client_id)
+      lookup(@inactive, client_id)
     end
 
     # @param identity_links [Array<Array(Integer, Integer)>, nil] identity links covering +client_ids+, when the caller has them
@@ -31,8 +33,21 @@ module GrdaWarehouse::AuthPolicies::ContextLoaders
       missing = client_ids.compact.uniq.reject { |id| @hidden.key?(id) }
       return if missing.empty?
 
-      found = GrdaWarehouse::HiddenClients.restricted_subset(missing, identity_links: identity_links) | GrdaWarehouse::HiddenClients.inactive_subset(missing)
-      missing.each { |id| @hidden[id] = found.include?(id) }
+      inactive = GrdaWarehouse::HiddenClients.inactive_subset(missing)
+      found = GrdaWarehouse::HiddenClients.restricted_subset(missing, identity_links: identity_links) | inactive
+      missing.each do |id|
+        @hidden[id] = found.include?(id)
+        @inactive[id] = inactive.include?(id)
+      end
+    end
+
+    private def lookup(answers, client_id)
+      return false unless client_id # keep first: callers rely on nil costing no query
+      return answers[client_id] if answers.key?(client_id)
+
+      @miss_tracker&.call(:client_restrictions, client_id)
+      preload([client_id])
+      answers[client_id]
     end
   end
 end
