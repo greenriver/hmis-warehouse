@@ -33,8 +33,10 @@ RSpec.describe 'PickList service-related dropdowns', type: :request do
     HmisUtil::JsonForms.seed_all(data_source_id: ds2.id) # creates system form instances
     ds2_csc = create(:hmis_custom_service_category, data_source: ds2, name: 'Other HMIS Custom Cat')
     ds2_cst = create(:hmis_custom_service_type, custom_service_category: ds2_csc, data_source: ds2, name: 'Other HMIS Custom Type')
-    create(:hmis_form_instance, data_source: ds2, custom_service_category: ds2_csc, definition: create(:hmis_form_definition, identifier: 'service_1', data_source: ds2, role: :SERVICE))
-    create(:hmis_form_instance, data_source: ds2, custom_service_type: ds2_cst, definition: create(:hmis_form_definition, identifier: 'service_2', data_source: ds2, role: :SERVICE))
+    # entity: nil, or the factory's default entity creates a project in a new HMIS data source. That
+    # project is committed outside the example transaction and after(:all) doesn't clean it up.
+    create(:hmis_form_instance, data_source: ds2, entity: nil, custom_service_category: ds2_csc, definition: create(:hmis_form_definition, identifier: 'service_1', data_source: ds2, role: :SERVICE))
+    create(:hmis_form_instance, data_source: ds2, entity: nil, custom_service_type: ds2_cst, definition: create(:hmis_form_definition, identifier: 'service_2', data_source: ds2, role: :SERVICE))
   end
 
   after(:all) do
