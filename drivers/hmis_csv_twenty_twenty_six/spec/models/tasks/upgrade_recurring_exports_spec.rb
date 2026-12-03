@@ -84,4 +84,14 @@ RSpec.describe HmisCsvTwentyTwentySix::Tasks::UpgradeRecurringExports do
       end
     end
   end
+
+  it 'runs from the TaskQueue key' do
+    export = create(:recurring_hmis_export, options: { version: '2022' })
+    task = TaskQueue.create!(task_key: :hmis_twenty_twenty_six_upgrade_recurring_exports_from_retired_versions, queued_at: Time.current)
+
+    task.run!
+
+    expect(task.reload.completed_at).to be_present
+    expect(export.reload.options['version']).to eq('2026')
+  end
 end
