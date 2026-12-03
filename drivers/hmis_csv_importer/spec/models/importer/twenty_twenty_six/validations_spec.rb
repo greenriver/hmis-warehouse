@@ -407,3 +407,25 @@ RSpec.describe 'Validate import files', type: :model do
     expect(GrdaWarehouse::Hud::User.where(UserFirstName: 'FAILURE').count).to eq(0)
   end
 end
+
+RSpec.describe HmisCsvTwentyTwentySix::Importer::Client, type: :model do
+  describe '.hmis_validations' do
+    let(:row) { { 'PersonalID' => '', 'importer_log_id' => 1, 'source_id' => 2, 'source_type' => 'HmisCsvTwentyTwentySix::Loader::Client' } }
+
+    it 'flags a blank PersonalID with an HmisCsvImporter NonBlank validation' do
+      failures = described_class.hmis_validations[:PersonalID].map do |check|
+        check[:class].check_validity!(row, :PersonalID)
+      end
+
+      expect(failures.map(&:type)).to eq(['HmisCsvImporter::HmisCsvValidation::NonBlank'])
+    end
+
+    it 'produces a flag of a class the importer log counts as an error' do
+      failures = described_class.hmis_validations[:PersonalID].map do |check|
+        check[:class].check_validity!(row, :PersonalID)
+      end
+
+      expect(HmisCsvImporter::HmisCsvValidation::Base.error_classes).to include(*failures.map(&:class))
+    end
+  end
+end

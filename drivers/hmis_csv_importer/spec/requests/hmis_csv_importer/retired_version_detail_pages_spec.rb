@@ -147,7 +147,8 @@ RSpec.describe 'Import detail pages for FY2020, FY2022 and FY2024 imports', type
     let(:importer_validation_type) { 'HmisCsvImporter::HmisCsvValidation::InclusionInSet' }
     let(:importer_error_type) { 'HmisCsvImporter::HmisCsvValidation::NonBlank' }
     let(:fy2022_pending_reason) do
-      'FY2022 Importer rows read the FY2026 column list and FY2022 Loader rows return no values'
+      'FY2022 Importer rows read the FY2026 column list and FY2022 Loader rows return no values; ' \
+        'Task 8 fixes both when the FY2022 classes become read-only stubs'
     end
 
     it 'shows the import log with a link to every detail page' do
@@ -253,9 +254,6 @@ RSpec.describe 'Import detail pages for FY2020, FY2022 and FY2024 imports', type
     end
 
     it 'downloads the error report, skipping HmisCsvValidation-typed rows' do
-      pending('the error report loads every validation row through HmisCsvImporter::HmisCsvValidation::Base, ' \
-              'including HmisCsvValidation-typed rows')
-
       get hmis_csv_importer_importer_errors_path(importer_log, format: :xlsx)
 
       expect(response).to have_http_status(:ok)
@@ -430,7 +428,7 @@ RSpec.describe 'Import detail pages for FY2020, FY2022 and FY2024 imports', type
         HmisCsvImporter::Loader::LoaderLog.data_lake_module(version).public_send(files_method).each_value do |klass|
           it "reads a seeded #{klass.name} row back through hmis_data" do
             broken_in_fy2022 = phase == 'Loader' || fy2022_importers_reading_fy2026_columns.include?(klass.name.demodulize)
-            pending('FY2022 Loader classes return no values and these FY2022 Importer classes read the FY2026 column list') if version == '2022' && broken_in_fy2022
+            pending('FY2022 detail pages were already broken before this change; fixed in Branch B Task 8 stubs') if version == '2022' && broken_in_fy2022
 
             structure_keys = klass.hmis_structure(version: version).keys
             expect(klass.table_exists?).to be(true)
