@@ -46,6 +46,18 @@ RSpec.describe ClientsController, '#create restricted client duplicate check', t
     expect(flash[:notice]).to match(/created/)
   end
 
+  it 'flags the restricted client as a duplicate on a name and DOB match when the user can view restricted clients at its project' do
+    hmis_project = create(:hud_project, data_source: hmis_ds)
+    create(:hud_enrollment, data_source_id: hmis_ds.id, PersonalID: restricted_source_client.PersonalID, ProjectID: hmis_project.ProjectID)
+    grant_project_access(user, create(:role, can_view_restricted_clients: true), [hmis_project], mode: :legacy)
+
+    expect do
+      post clients_path, params: base_params(SSN: '111-22-3333')
+    end.not_to change(GrdaWarehouse::Hud::Client, :count)
+
+    expect(flash[:notice]).to be_nil
+  end
+
   it 'creates the client outright when name and DOB match only a retention-inactive client' do
     aged_source = create(:grda_warehouse_hud_client, data_source: source_ds, FirstName: 'Zzaged', LastName: 'Zzclient', SSN: '444556666', DOB: Date.new(1982, 7, 7))
     aged_destination = create(:grda_warehouse_hud_client, FirstName: 'Zzaged', LastName: 'Zzclient', SSN: '444556666', DOB: Date.new(1982, 7, 7))

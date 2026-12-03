@@ -73,7 +73,8 @@ module HmisCsvImporter::Loader
       begin
         ensure_file_naming
         @export = load_export_file
-        return complete_load(status: :failed, err: 'Unable to find a valid Export.csv') unless export_file_valid?
+        error = export_file_error
+        return complete_load(status: :failed, failure_message: error) if error
 
         load_source_files!
         complete_load(status: :loaded)
@@ -400,27 +401,26 @@ module HmisCsvImporter::Loader
       )
     end
 
-    private def export_file_valid?
+    # Returns a message when Export.csv stops the import, nil when loading may proceed.
+    private def export_file_error
       if @export.blank?
         log('Exiting, failed to find a valid Export record')
-        return false
+        return 'Import stopped: Export.csv was missing or invalid. No data was loaded.'
       end
       source_id = @export[:SourceID]
       if @source_id_override
         log("SourceID check overridden: Export.csv SourceID '#{source_id}', data source source_id '#{data_source.source_id}'")
-        return true
+        return
       end
-      return true if data_source.source_id.blank? || data_source.source_id.casecmp(source_id)&.zero?
+      return if data_source.source_id.blank? || data_source.source_id.casecmp(source_id)&.zero?
 
-      # Construct a valid file_path for add_error
-      file_path = File.join(@file_path, 'Export.csv')
-      msg = "SourceID '#{source_id}' from Export.csv does not match '#{data_source.source_id}' specified in the data source"
-      log(msg)
-      add_error(file_path: file_path, message: msg, line: '')
-
+      file_id = source_id.presence&.to_s&.truncate(64) || '(blank)'
+      ds_id = data_source.source_id.to_s.truncate(64)
+      msg = "Import stopped: SourceID '#{file_id}' in Export.csv does not match SourceID '#{ds_id}' on the data source. No data was loaded."
+      setup_summary('Export.csv')
       @loader_log.summary['Export.csv']['total_lines'] = 1
-      complete_load(status: :failed)
-      false
+      add_error(file_path: File.join(@file_path, 'Export.csv'), message: msg, line: '')
+      msg
     end
 
     private def correct_file_names
@@ -449,7 +449,8 @@ module HmisCsvImporter::Loader
       log("Starting load for #{hash_as_log_str(log_ids)}.")
     end
 
-    private def complete_load(status:, err: nil)
+    # err is logged only. failure_message must be text the loader wrote itself; it is shown on the import log page.
+    private def complete_load(status:, err: nil, failure_message: nil)
       elapsed = Time.current - @loaded_at
       @loader_log.update(
         completed_at: Time.current,
@@ -457,10 +458,12 @@ module HmisCsvImporter::Loader
       )
       status = "#{status} error:#{err}" if err
       log("Completed loading in #{elapsed_time(elapsed)} #{hash_as_log_str(log_ids)}. status:#{status} #{summary_as_log_str(@loader_log.summary)}")
-      @import_log&.update(
+      attributes = {
         loader_log: loader_log,
         files: loadable_files.transform_values(&:name).invert.to_a,
-      )
+      }
+      attributes[:import_errors] = [{ 'message' => failure_message }] if failure_message.present?
+      @import_log&.update(attributes)
     end
 
     private def setup_summary(file)

@@ -8,6 +8,11 @@
 = render 'breadcrumbs'
 - content_for :title, "#{@project.name(ignore_confidential_status: can_edit_projects?)} at #{@project.organization.name(ignore_confidential_status: can_edit_organizations?)}"
 %h1= content_for :title
+- if @project.combine_enrollments? && !@project.combine_enrollments_extension_enabled?
+  .alert.alert-warning
+    Enrollments are not being combined for this project because the data source's Combine Enrollments import extension is off.
+    - if @project.can_set_combine_enrollments?(current_user)
+      = link_to 'Edit import extensions', edit_hmis_csv_importer_importer_extension_path(@project.data_source_id)
 .row.mb-6
   .col-sm-4
     .card

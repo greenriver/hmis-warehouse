@@ -134,8 +134,8 @@ RSpec.describe 'Performance Measurement and SPM Alignment', type: :model do
       @spm_report, @pm_report = setup_reports(projects: [@es_project, @es_nbn_project, @th_project])
     end
 
-    it 'has the same average length of time homeless in both reports' do
-      # SPM report average LOT homeless
+    it 'matches the SPM for average and median length of time homeless and client count', :aggregate_failures do
+      # average length of time homeless
       spm_average = @spm_report.answer(question: '1a', cell: 'D3').summary
 
       # PM report average LOT homeless
@@ -147,10 +147,8 @@ RSpec.describe 'Performance Measurement and SPM Alignment', type: :model do
       # Client 3: 110 days (60 days in ES-NbN + 50 days in ES)
       # Average = (75 + 90 + 110) / 3 = 91.67 days
       compare_spm_and_pm_values(spm_average, pm_average, 92)
-    end
 
-    it 'has the same median length of time homeless in both reports' do
-      # SPM report median LOT homeless
+      # median length of time homeless
       spm_median = @spm_report.answer(question: '1a', cell: 'G3').summary
 
       # PM report median LOT homeless
@@ -162,10 +160,8 @@ RSpec.describe 'Performance Measurement and SPM Alignment', type: :model do
       # Client 3: 110 days
       # Median = 90 days
       compare_spm_and_pm_values(spm_median, pm_median, 90)
-    end
 
-    it 'has the same client count in both reports' do
-      # SPM report universe count
+      # client count
       spm_client_count = @spm_report.answer(question: '1a', cell: 'B3').summary
 
       # PM report client count
@@ -235,7 +231,8 @@ RSpec.describe 'Performance Measurement and SPM Alignment', type: :model do
       @spm_report, @pm_report = setup_reports(projects: [@es_project, @ph_project])
     end
 
-    it 'has the same 6-month return rate in both reports' do
+    it 'matches the SPM for 6-month and 24-month return rates and permanent housing exits', :aggregate_failures do
+      # 6-month return rate
       # SPM report 6-month return percentage
       spm_percentage = @spm_report.answer(question: '2a and 2b', cell: 'D7').summary
 
@@ -245,9 +242,8 @@ RSpec.describe 'Performance Measurement and SPM Alignment', type: :model do
 
       # 2 out of 3 clients returned within 6 months (66.6%)
       compare_spm_and_pm_values(spm_percentage, pm_percentage, 67)
-    end
 
-    it 'has the same 24-month return rate in both reports' do
+      # 24-month return rate
       # SPM report 24-month return percentage
       spm_percentage = @spm_report.answer(question: '2a and 2b', cell: 'J7').summary
 
@@ -257,9 +253,8 @@ RSpec.describe 'Performance Measurement and SPM Alignment', type: :model do
 
       # 2 out of 3 clients returned within 24 months (66.67%)
       compare_spm_and_pm_values(spm_percentage, pm_percentage, 67)
-    end
 
-    it 'has the same count of total exits to permanent housing' do
+      # count of total exits to permanent housing
       # SPM report total exits to permanent housing
       spm_count = @spm_report.answer(question: '2a and 2b', cell: 'B7').summary
 
@@ -312,7 +307,8 @@ RSpec.describe 'Performance Measurement and SPM Alignment', type: :model do
       @spm_report, @pm_report = setup_reports(projects: [@es_project])
     end
 
-    it 'has the same count of homeless clients in both reports' do
+    it 'matches the SPM for homeless and sheltered homeless client counts', :aggregate_failures do
+      # homeless client count
       # SPM report total sheltered homeless count
       spm_count = @spm_report.answer(question: '3.2', cell: 'C2').summary
 
@@ -322,9 +318,8 @@ RSpec.describe 'Performance Measurement and SPM Alignment', type: :model do
 
       # 3 total homeless clients but only 2 in the ES project the report includes
       compare_spm_and_pm_values(spm_count, pm_count, 2)
-    end
 
-    it 'has the same count of sheltered homeless clients' do
+      # sheltered homeless client count
       # SPM report sheltered count
       spm_count = @spm_report.answer(question: '3.2', cell: 'C3').summary
 
@@ -441,7 +436,8 @@ RSpec.describe 'Performance Measurement and SPM Alignment', type: :model do
       @spm_report, @pm_report = setup_reports(projects: [@psh_project])
     end
 
-    it 'has the same rate of income increase for stayers in both reports' do
+    it 'matches the SPM for stayer and leaver income increase rates and stayer count', :aggregate_failures do
+      # income increase rate for stayers
       # SPM report income increase percentage for stayers
       spm_percentage = @spm_report.answer(question: '4.3', cell: 'C4').summary
 
@@ -451,9 +447,8 @@ RSpec.describe 'Performance Measurement and SPM Alignment', type: :model do
 
       # 1 out of 2 stayers had increased income (50%)
       compare_spm_and_pm_values(spm_percentage, pm_percentage, 50)
-    end
 
-    it 'has the same rate of income increase for leavers in both reports' do
+      # income increase rate for leavers
       # SPM report income increase percentage for leavers
       spm_percentage = @spm_report.answer(question: '4.6', cell: 'C4').summary
 
@@ -463,9 +458,8 @@ RSpec.describe 'Performance Measurement and SPM Alignment', type: :model do
 
       # 1 out of 1 leavers had increased income (100%)
       compare_spm_and_pm_values(spm_percentage, pm_percentage, 100)
-    end
 
-    it 'has the same count of stayers' do
+      # count of stayers
       # SPM report count of stayers
       spm_count = @spm_report.answer(question: '4.3', cell: 'C2').summary
 
@@ -525,7 +519,8 @@ RSpec.describe 'Performance Measurement and SPM Alignment', type: :model do
       @spm_report, @pm_report = setup_reports(projects: [@es_project, @th_project, @ph_project])
     end
 
-    it 'has the same first-time homeless count in both reports for ES, SH, TH' do
+    it 'matches the SPM for first-time homeless count and total entries', :aggregate_failures do
+      # first-time homeless count for ES, SH, TH
       # SPM report first-time homeless in ES, SH, TH
       spm_count = @spm_report.answer(question: '5.2', cell: 'C4').summary
 
@@ -535,9 +530,8 @@ RSpec.describe 'Performance Measurement and SPM Alignment', type: :model do
 
       # 3 first-time homeless clients, client 1, 2 and 3 (all project types are included in 5.2)
       compare_spm_and_pm_values(spm_count, pm_count, 3)
-    end
 
-    it 'counts the same total entries in the reporting period' do
+      # total entries in the reporting period
       # SPM report total universe
       spm_count = @spm_report.answer(question: '5.2', cell: 'C2').summary
 
@@ -607,7 +601,8 @@ RSpec.describe 'Performance Measurement and SPM Alignment', type: :model do
       @spm_report, @pm_report = setup_reports(projects: [@es_project, @th_project, @rrh_project, @psh_project, @so_project])
     end
 
-    it 'has the same successful SO placement rate in both reports' do
+    it 'matches the SPM for placement rates, PH retention, and exit count', :aggregate_failures do
+      # successful SO placement rate
       # SPM report successful placement percentage for SO
       spm_percentage = @spm_report.answer(question: '7a.1', cell: 'C5').summary
 
@@ -617,9 +612,8 @@ RSpec.describe 'Performance Measurement and SPM Alignment', type: :model do
 
       # 1 out of 1 SO exits to temporary destination (100%)
       compare_spm_and_pm_values(spm_percentage, pm_percentage, 100)
-    end
 
-    it 'has the same permanent housing exit rate for ES, SH, TH, RRH in both reports' do
+      # permanent housing exit rate for ES, SH, TH, RRH
       # SPM report successful placement percentage for ES/SH/TH/RRH exits
       spm_percentage = @spm_report.answer(question: '7b.1', cell: 'C4').summary
 
@@ -629,9 +623,8 @@ RSpec.describe 'Performance Measurement and SPM Alignment', type: :model do
 
       # 2 out of 2 exits to permanent housing (client 2 from ES and client 4 from RRH) (100%)
       compare_spm_and_pm_values(spm_percentage, pm_percentage, 100)
-    end
 
-    it 'has the same PH retention or exit rate in both reports' do
+      # PH retention or exit rate
       # SPM report retention percentage for PH projects
       spm_percentage = @spm_report.answer(question: '7b.2', cell: 'C4').summary
 
@@ -641,9 +634,8 @@ RSpec.describe 'Performance Measurement and SPM Alignment', type: :model do
 
       # 2 out of 2 PH clients (client 3 is a stayer with move-in date and client 4 exited to permanent) (100%)
       compare_spm_and_pm_values(spm_percentage, pm_percentage, 100)
-    end
 
-    it 'has the same exit count for ES, SH, TH, RRH in both reports' do
+      # exit count for ES, SH, TH, RRH
       # SPM report count of exits
       spm_count = @spm_report.answer(question: '7b.1', cell: 'C2').summary
 
@@ -711,24 +703,16 @@ RSpec.describe 'Performance Measurement and SPM Alignment', type: :model do
       )
     end
 
-    it 'should correctly sum values from different clients with the same value' do
-      # Get the result from client_sum for the days_homeless_es_sh_th field
-      sum_result = @pm_report.client_sum(:days_homeless_es_sh_th, :reporting)
+    it 'should correctly sum values from different clients with the same and different values', :aggregate_failures do
+      # same value: sum of all client values, even if they're the same.
+      # Runs first because the next step changes a client's value.
+      same_value_sum = @pm_report.client_sum(:days_homeless_es_sh_th, :reporting)
+      expect(same_value_sum).to eq(@days_homeless_value * 2) # 60
 
-      # What we should get is the sum of all client values, even if they're the same
-      expected_result = @days_homeless_value * 2 # 60
-
-      # Check that we're getting the correct sum (both clients' values)
-      expect(sum_result).to eq(expected_result)
-    end
-
-    it 'should correctly sum values from different clients with different values' do
+      # different values
       @pm_report.clients.first.update!(reporting_days_homeless_es_sh_th: @days_homeless_value - 1)
-      sum_result = @pm_report.client_sum(:days_homeless_es_sh_th, :reporting)
-
-      expected_result = (@days_homeless_value * 2) - 1
-
-      expect(sum_result).to eq(expected_result)
+      different_value_sum = @pm_report.client_sum(:days_homeless_es_sh_th, :reporting)
+      expect(different_value_sum).to eq((@days_homeless_value * 2) - 1)
     end
   end
 
@@ -787,7 +771,7 @@ RSpec.describe 'Performance Measurement and SPM Alignment', type: :model do
       )
     end
 
-    it 'should correctly calculate sums per project' do
+    it 'should correctly calculate sums per project', :aggregate_failures do
       # Test each project's sum separately
       es_sum = @pm_report.client_sum(:days_homeless_es_sh_th, :reporting, project_id: @es_project.id)
       th_sum = @pm_report.client_sum(:days_homeless_es_sh_th, :reporting, project_id: @th_project.id)
@@ -869,7 +853,8 @@ RSpec.describe 'Performance Measurement and SPM Alignment', type: :model do
       )
     end
 
-    it 'should not return duplicate values for the same client in system-level client_data' do
+    it 'returns deduplicated client data at system and project level and computes the median', :aggregate_failures do
+      # no duplicate values for the same client in system-level client_data
       # Get the data from client_data for the days_homeless_es_sh_th field
       data_result = @pm_report.client_data(:days_homeless_es_sh_th, :reporting)
 
@@ -887,10 +872,8 @@ RSpec.describe 'Performance Measurement and SPM Alignment', type: :model do
       # Verify the returned array has both expected values
       expect(data_result).to include(@es_days_value, @th_days_value),
                              "Expected data to include both #{@es_days_value} and #{@th_days_value}"
-    end
 
-    it 'should correctly retrieve data per project' do
-      # Get project-specific data
+      # project-specific data
       es_data = @pm_report.client_data(:days_homeless_es_sh_th, :reporting, project_id: @es_project.id)
       th_data = @pm_report.client_data(:days_homeless_es_sh_th, :reporting, project_id: @th_project.id)
 
@@ -903,15 +886,10 @@ RSpec.describe 'Performance Measurement and SPM Alignment', type: :model do
       # Verify each value appears only once in the project data
       expect(es_data.count(@es_days_value)).to eq(1),
                                                "Expected value #{@es_days_value} to appear exactly once in ES data"
-    end
 
-    it 'should handle the median calculation correctly with deduplicated data' do
-      # Calculate the median manually with the expected values
+      # median calculation with deduplicated data
       expected_values = [@es_days_value, @th_days_value]
       expected_median = expected_values.sum / 2 # median of a 2 value array is the average
-
-      # Get the data from client_data and calculate median
-      data_result = @pm_report.client_data(:days_homeless_es_sh_th, :reporting)
       actual_median = @pm_report.send(:median, data_result)
 
       # Verify the median calculation
@@ -1026,18 +1004,21 @@ RSpec.describe 'Performance Measurement and SPM Alignment', type: :model do
         )
       end
 
-      it 'includes project-level income results for CoC funded projects' do
-        @spm_report, pm_report = setup_reports(projects: [@coc_funded_project])
+      it 'includes project-level income results only for CoC funded projects', :aggregate_failures do
+        _spm_report, pm_report = setup_reports(projects: [@non_coc_project, @coc_funded_project])
 
-        result = pm_report.result_for(:stayers_with_increased_income, project_id: @coc_funded_project.id)
-        expect(result).to be_present
-      end
+        # included for the CoC funded project
+        coc_result = pm_report.result_for(:stayers_with_increased_income, project_id: @coc_funded_project.id)
+        expect(coc_result).to be_present
 
-      it 'excludes project-level income results for non-CoC funded projects' do
-        @spm_report, pm_report = setup_reports(projects: [@non_coc_project, @coc_funded_project])
+        # excluded for the non-CoC funded project. The project still has other
+        # project-level results, so the nil below comes from the CoC funding check
+        # rather than the project being left out of the report.
+        non_coc_project_results = pm_report.results.where(project_id: @non_coc_project.id)
+        expect(non_coc_project_results).to exist
 
-        result = pm_report.result_for(:stayers_with_increased_income, project_id: @non_coc_project.id)
-        expect(result).to be_nil
+        non_coc_result = pm_report.result_for(:stayers_with_increased_income, project_id: @non_coc_project.id)
+        expect(non_coc_result).to be_nil
       end
     end
   end

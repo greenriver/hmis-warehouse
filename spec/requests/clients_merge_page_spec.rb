@@ -181,3 +181,56 @@ RSpec.describe ClientsController, '#edit suggested matches', type: :request do
     end
   end
 end
+
+RSpec.describe ClientsController, '#edit match search with a restricted client', type: :request do
+  let(:destination_ds) { create(:destination_data_source) }
+  let(:hmis_ds) { create(:hmis_primary_data_source) }
+  let(:hmis_user) { create(:hmis_user, data_source: hmis_ds) }
+  let(:user) { create(:user) }
+  let!(:enrolled_project) { create(:hud_project, data_source: hmis_ds) }
+  let!(:other_project) { create(:hud_project, data_source: hmis_ds) }
+  let(:viewer_role) { create(:role, can_view_clients: true, can_view_restricted_clients: true) }
+
+  let(:active_ds) { create(:visible_data_source) }
+  let(:destination_client) { create(:hud_client, data_source_id: destination_ds.id) }
+  let(:own_source) { create(:hud_client, FirstName: 'Roberta', LastName: 'Smithers', data_source_id: active_ds.id) }
+  let!(:restricted_destination) { linked_destination(first_name: 'Restrictedfirst') }
+  let!(:open_destination) { linked_destination(first_name: 'Openfirst') }
+
+  # Both share the last name searched for; only the first is restricted in HMIS.
+  def linked_destination(first_name:)
+    source = create(:hmis_hud_client, data_source: hmis_ds, first_name: first_name, last_name: 'Zzmergesearch')
+    destination = create(:hud_client, FirstName: first_name, LastName: 'Zzmergesearch', data_source_id: destination_ds.id)
+    GrdaWarehouse::WarehouseClient.create!(destination_id: destination.id, source_id: source.id, data_source_id: hmis_ds.id, id_in_source: source.id.to_s)
+    create(:hud_enrollment, data_source_id: hmis_ds.id, PersonalID: source.PersonalID, ProjectID: enrolled_project.ProjectID)
+    source.mark_as_restricted!(user: hmis_user) if first_name == 'Restrictedfirst'
+    destination
+  end
+
+  def merge_candidate_ids
+    get edit_client_path(destination_client, q: 'Zzmergesearch')
+    Nokogiri::HTML(response.body).css("input[name='grda_warehouse_hud_client[merge][]']").map { |input| input['value'].to_i }
+  end
+
+  before do
+    user.legacy_roles << create(:can_edit_clients)
+    user.legacy_roles << create(:role, can_view_clients: true, can_view_client_name: true)
+    GrdaWarehouse::WarehouseClient.create!(destination_id: destination_client.id, source_id: own_source.id, id_in_source: own_source.PersonalID)
+    # Search reads the cached source data source ids, which predate hmis_ds.
+    Rails.cache.delete(:source_data_source_ids)
+    Rails.cache.delete(:destination_data_source_ids)
+    sign_in user
+  end
+
+  it 'offers the restricted client for merging when the user can view restricted clients at its project' do
+    grant_project_access(user, viewer_role, [enrolled_project], mode: :legacy)
+
+    expect(merge_candidate_ids).to contain_exactly(restricted_destination.id, open_destination.id)
+  end
+
+  it 'leaves the restricted client out when the user can view restricted clients only at another project' do
+    grant_project_access(user, viewer_role, [other_project], mode: :legacy)
+
+    expect(merge_candidate_ids).to contain_exactly(open_destination.id)
+  end
+end

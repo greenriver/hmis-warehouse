@@ -34,4 +34,33 @@ RSpec.describe 'ServiceScanning::ServicesController#index (last added panel)', t
     expect(response.body).not_to include('Restricted Client')
     expect(response.body).to include('Name Redacted')
   end
+
+  describe 'client search' do
+    let!(:enrolled_project) { create(:hud_project, data_source: hmis_ds) }
+    let(:search_role) { create(:role, can_use_service_register: true, can_view_clients: true, can_search_own_clients: true, can_view_client_name: true) }
+
+    before do
+      create(:hud_enrollment, data_source_id: hmis_ds.id, PersonalID: restricted_source_client.PersonalID, ProjectID: enrolled_project.ProjectID)
+    end
+
+    def search_for_restricted_client
+      get service_scanning_services_path(service: { q: 'Restricted Client', project_id: project.id })
+    end
+
+    it 'finds the restricted client by name for a user who can view restricted clients at its project' do
+      grant_project_access(user, search_role.tap { |r| r.update!(can_view_restricted_clients: true) }, [enrolled_project], mode: :acl)
+
+      search_for_restricted_client
+
+      expect(response.body).to include(client_path(restricted_destination_client))
+    end
+
+    it 'omits the restricted client from a name search for a user without the permission' do
+      grant_project_access(user, search_role, [enrolled_project], mode: :acl)
+
+      search_for_restricted_client
+
+      expect(response.body).not_to include(client_path(restricted_destination_client))
+    end
+  end
 end

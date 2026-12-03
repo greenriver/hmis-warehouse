@@ -81,7 +81,7 @@ RSpec.describe HudReports::CellDrilldownConcern, type: :controller do
     let(:search_query) { create(:grda_warehouse_client_search_query, created_by: user, params: { q: 'John' }) }
 
     it 'applies search query and renders show' do
-      expect(drilldown_context).to receive(:apply_search_query!).with(search_query)
+      expect(drilldown_context).to receive(:apply_search_query!).with(search_query, viewer: user)
 
       get :search, params: { report_id: 1, id: 'A1', table: 'T1', query_id: search_query.id }
       expect(response).to have_http_status(:success)
