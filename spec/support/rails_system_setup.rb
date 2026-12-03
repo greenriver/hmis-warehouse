@@ -87,8 +87,9 @@ RSpec.shared_context 'RailsSystemHelper' do
     page.click_link('Account') unless page.has_link?('Sign Out', wait: 0)
     page.click_link('Sign Out')
 
-    # Wait for the sign-out to finish so a following visit can't cut off the DELETE request
-    page.has_content?('Sign In')
+    # Wait for the sign-out to finish so a following visit can't cut off the DELETE request, and
+    # fail here rather than in a later step if sign-out didn't happen
+    expect(page).to have_content('Sign In')
   end
 
   def fill_in_form(form_data = {})
