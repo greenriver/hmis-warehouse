@@ -10,6 +10,7 @@ module BuiltForZeroReport::WarehouseReports
   class BfzController < ApplicationController
     include WarehouseReportAuthorization
     include AjaxModalRails::Controller
+    before_action :require_can_access_some_version_of_clients!, only: [:details]
     before_action :set_report
 
     def index
@@ -21,8 +22,10 @@ module BuiltForZeroReport::WarehouseReports
     end
 
     def details
-      @key =  report_params[:key]
-      @data = case @key.to_sym
+      return head :not_found if @section.blank?
+
+      @key = report_params[:key]
+      @data = case @key.to_s.to_sym
       when :actively_homeless, # allowlist for methods
         :housed,
         :lot_to_housing,
@@ -33,14 +36,18 @@ module BuiltForZeroReport::WarehouseReports
         :returned_from_inactivity
         @section.data.public_send(report_params[:key])
       end
-      current_user.policy_context.preload_client_dependencies(@data&.keys || [])
+      return head :not_found if @data.nil?
+
+      client_ids = @data.keys
+      current_user.policy_context.preload_client_dependencies(client_ids)
+      @clients = GrdaWarehouse::Hud::Client.where(id: client_ids).preload(:source_clients).index_by(&:id)
     end
 
     def set_report
       @start_date = report_params[:start_date]&.to_date || Date.current.prev_month.beginning_of_month
       @end_date = report_params[:end_date]&.to_date || Date.current.prev_month.end_of_month
       @section_key = report_params[:section]
-      @section = sections[@section_key]&.new(@start_date, @end_date, user: current_user)
+      @section = sections[@section_key]&.new(@start_date, @end_date, user: current_user) if section_enabled?(@section_key)
     end
 
     def report_params
@@ -54,6 +61,10 @@ module BuiltForZeroReport::WarehouseReports
       )
     end
     helper_method :report_params
+
+    private def section_enabled?(section_key)
+      BuiltForZeroReport.sections.values.map(&:to_s).include?(section_key)
+    end
 
     def sections
       BuiltForZeroReport.section_classes

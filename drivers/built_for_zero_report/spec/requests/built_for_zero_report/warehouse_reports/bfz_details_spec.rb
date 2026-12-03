@@ -7,24 +7,28 @@
 # frozen_string_literal: true
 
 require 'rails_helper'
+require 'shared_contexts/hud_enrollment_builders'
 
 RSpec.describe 'BuiltForZeroReport::WarehouseReports::Bfz#details', type: :request do
-  let!(:role) { create(:role, can_view_all_reports: true, can_view_clients: true, can_view_client_name: true) }
-  let!(:user) do
-    user = create(:user)
-    user.legacy_roles << role
-    user
-  end
+  include_context 'HUD enrollment builders'
 
-  let!(:adult_only_cohort) { GrdaWarehouse::SystemCohorts::AdultOnly.create!(name: 'Adults', days_of_inactivity: 90) }
+  let(:role) { create(:role, can_view_all_reports: true, can_view_clients: true, can_view_client_name: true) }
 
   let!(:hmis_ds) { create(:hmis_primary_data_source) }
   let!(:hmis_user) { create(:hmis_user, data_source: hmis_ds) }
-  let!(:restricted_source_client) { create(:hmis_hud_client, data_source: hmis_ds, first_name: 'Restricted', last_name: 'Client') }
-  let!(:restricted_destination_client) { create(:grda_warehouse_hud_client, FirstName: 'Restricted', LastName: 'Client') }
-  let!(:open_destination_client) { create(:grda_warehouse_hud_client, FirstName: 'Open', LastName: 'Doe') }
+  let!(:project) { create_project(project_type: 1) }
+  let!(:restricted_source_client) { create_client_with_warehouse_link(first_name: 'Restricted', last_name: 'Client') }
+  let!(:open_source_client) { create_client_with_warehouse_link(first_name: 'Open', last_name: 'Doe') }
+  let(:restricted_destination_client) { restricted_source_client.destination_client }
+  let(:open_destination_client) { open_source_client.destination_client }
 
   before do
+    GrdaWarehouse::Config.where(id: 1).first_or_create.update!(enable_system_cohorts: true, adult_only_cohort: true)
+    GrdaWarehouse::SystemCohorts::AdultOnly.create!(name: 'Adults', days_of_inactivity: 90)
+    create_enrollment(client: restricted_source_client, project: project, entry_date: Date.current - 30.days)
+    create_enrollment(client: open_source_client, project: project, entry_date: Date.current - 30.days)
+    Hmis::Hud::Client.find(restricted_source_client.id).mark_as_restricted!(user: hmis_user)
+
     allow_any_instance_of(BuiltForZeroReport::WarehouseReports::BfzController).to receive(:report_visible?).and_return(true)
     allow_any_instance_of(BuiltForZeroReport::Calculator).to receive(:source_data).and_return(
       {
@@ -32,17 +36,40 @@ RSpec.describe 'BuiltForZeroReport::WarehouseReports::Bfz#details', type: :reque
         open_destination_client.id => { client_id: open_destination_client.id, first_name: 'Open', last_name: 'Doe', change: 'create', reason: 'Newly identified', changed_at: Date.current },
       },
     )
-    GrdaWarehouse::WarehouseClient.create!(destination_id: restricted_destination_client.id, source_id: restricted_source_client.id, data_source_id: hmis_ds.id, id_in_source: restricted_source_client.id.to_s)
-    restricted_source_client.mark_as_restricted!(user: hmis_user)
-    sign_in(user)
+    Rails.cache.clear
   end
 
-  it 'redacts the restricted client and shows the unrestricted client' do
-    get details_built_for_zero_report_warehouse_reports_bfz_index_path(report: { section: 'adults', key: 'actively_homeless' })
+  context 'with a legacy role and access group on the project' do
+    before do
+      grant_project_access(user, role, [project], mode: :legacy)
+      sign_in(user)
+    end
 
-    expect(response).to have_http_status(:success)
-    expect(response.body).not_to include('Restricted')
-    expect(response.body).to include(GrdaWarehouse::PiiProvider::NAME_REDACTED)
-    expect(response.body).to include('Open')
+    it 'redacts the restricted client and shows the unrestricted client' do
+      get details_built_for_zero_report_warehouse_reports_bfz_index_path(report: { section: 'adults', key: 'actively_homeless' })
+
+      expect(response).to have_http_status(:success)
+      expect(response.body).not_to include('Restricted')
+      expect(response.body).to include(GrdaWarehouse::PiiProvider::NAME_REDACTED)
+      expect(response.body).to include('Open')
+    end
+  end
+
+  context 'with an ACL user who can view restricted clients at the project' do
+    let(:user) { create(:acl_user) }
+    let(:role) { create(:role, can_view_all_reports: true, can_view_clients: true, can_view_client_name: true, can_view_restricted_clients: true) }
+
+    before do
+      grant_project_access(user, role, [project], mode: :acl)
+      sign_in(user)
+    end
+
+    it 'shows the restricted client' do
+      get details_built_for_zero_report_warehouse_reports_bfz_index_path(report: { section: 'adults', key: 'actively_homeless' })
+
+      expect(response.body).to include('Restricted')
+      expect(response.body).to include('Open')
+      expect(response.body).not_to include(GrdaWarehouse::PiiProvider::NAME_REDACTED)
+    end
   end
 end
