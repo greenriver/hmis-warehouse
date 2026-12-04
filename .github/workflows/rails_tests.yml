@@ -207,27 +207,35 @@ jobs:
           cp .rspec.sample .rspec
           cp config/database.yml.ci config/database.yml
 
-      - name: Prepare test db
-        env:
-          TODO_OR_DIE_LOG_ONLY: true
-        run: |
-          pg_isready -h postgres -U postgres
-          echo "Setting up .pgpass"
-          echo "postgres:*:*:postgres:postgres" > ~/.pgpass
-          chmod 600 ~/.pgpass
-          # Throwaway CI database: skip crash-safety disk syncs, which are slow on hosted runners.
-          # All three settings take effect on reload, so the service container needs no restart.
-          for setting in fsync synchronous_commit full_page_writes; do
-            psql -h postgres -U postgres -c "ALTER SYSTEM SET ${setting} = off"
-          done
-          psql -h postgres -U postgres -c "SELECT pg_reload_conf()"
-          psql -h postgres -U postgres -c "SELECT name, setting FROM pg_settings WHERE name IN ('fsync', 'synchronous_commit', 'full_page_writes')"
-          bin/db_prep
+      # Sprockets output is identical across jobs: every job precompiles with the same env (none set
+      # RUN_SYSTEM_TESTS/RUN_RAILS_SYSTEM_TESTS at precompile time), so one key is shared. Precompile
+      # still runs on a hit; the cache only makes it fast. Restore/save are split so a job whose
+      # tests fail still saves the cache. These three steps are anchored here and reused by the
+      # system test jobs below.
+      - &restore_sprockets_cache
+        name: Restore Sprockets cache
+        id: sprockets-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: tmp/cache/assets
+          key: ${{ runner.os }}-sprockets-test-v1-${{ hashFiles('app/assets/**', 'app/javascript/**', 'lib/assets/**', 'vendor/assets/**', 'drivers/*/app/assets/**', 'package.json', 'yarn.lock', 'Gemfile.lock', 'config/initializers/assets.rb', 'config/environments/test.rb', 'config/application.rb') }}
+          restore-keys: |
+            ${{ runner.os }}-sprockets-test-v1-
 
-      - name: Precompile assets
+      # DB prep and asset precompile run concurrently; see the script for details.
+      - &prepare_test_env
+        name: Prepare test db and precompile assets
         env:
           TODO_OR_DIE_LOG_ONLY: true
-        run: bundle exec rails assets:precompile
+        run: bin/ci_prepare_test_env
+
+      - &save_sprockets_cache
+        name: Save Sprockets cache
+        if: steps.sprockets-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: tmp/cache/assets
+          key: ${{ steps.sprockets-cache.outputs.cache-primary-key }}
 
       - name: Configure AWS credentials for OIDC (test kit S3)
         uses: aws-actions/configure-aws-credentials@e6de054238d6b7531b4efff3b6587d9aade6a06c # v6.2.3
@@ -398,23 +406,10 @@ jobs:
           cp .rspec.sample .rspec
           cp config/database.yml.ci config/database.yml
 
-      - name: Prepare test db
-        run: |
-          pg_isready -h postgres -U postgres
-          echo "Setting up .pgpass"
-          echo "postgres:*:*:postgres:postgres" > ~/.pgpass
-          chmod 600 ~/.pgpass
-          # Throwaway CI database: skip crash-safety disk syncs, which are slow on hosted runners.
-          # All three settings take effect on reload, so the service container needs no restart.
-          for setting in fsync synchronous_commit full_page_writes; do
-            psql -h postgres -U postgres -c "ALTER SYSTEM SET ${setting} = off"
-          done
-          psql -h postgres -U postgres -c "SELECT pg_reload_conf()"
-          psql -h postgres -U postgres -c "SELECT name, setting FROM pg_settings WHERE name IN ('fsync', 'synchronous_commit', 'full_page_writes')"
-          bin/db_prep
-
-      - name: Precompile assets
-        run: bundle exec rails assets:precompile
+      # Shared with unit_tests; see the anchors there.
+      - *restore_sprockets_cache
+      - *prepare_test_env
+      - *save_sprockets_cache
 
       - name: "Check HMIS GraphQL schema"
         env:
@@ -479,23 +474,10 @@ jobs:
           cp .rspec.sample .rspec
           cp config/database.yml.ci config/database.yml
 
-      - name: Prepare test db
-        run: |
-          pg_isready -h postgres -U postgres
-          echo "Setting up .pgpass"
-          echo "postgres:*:*:postgres:postgres" > ~/.pgpass
-          chmod 600 ~/.pgpass
-          # Throwaway CI database: skip crash-safety disk syncs, which are slow on hosted runners.
-          # All three settings take effect on reload, so the service container needs no restart.
-          for setting in fsync synchronous_commit full_page_writes; do
-            psql -h postgres -U postgres -c "ALTER SYSTEM SET ${setting} = off"
-          done
-          psql -h postgres -U postgres -c "SELECT pg_reload_conf()"
-          psql -h postgres -U postgres -c "SELECT name, setting FROM pg_settings WHERE name IN ('fsync', 'synchronous_commit', 'full_page_writes')"
-          bin/db_prep
-
-      - name: Precompile assets
-        run: bundle exec rails assets:precompile
+      # Shared with unit_tests; see the anchors there.
+      - *restore_sprockets_cache
+      - *prepare_test_env
+      - *save_sprockets_cache
 
       - name: Run warehouse system tests
         env:
