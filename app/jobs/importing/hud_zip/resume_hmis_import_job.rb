@@ -32,12 +32,6 @@ module Importing::HudZip
 
     private def resume(import)
       importer_log = HmisCsvImporter::Importer::ImporterLog.find(import.importer_log_id)
-      # Checked again under the lock: a later import may have completed after the resume was queued.
-      if importer_log.superseded_by_later_import?
-        importer_log.update!(status: :paused)
-        return
-      end
-
       import.update!(completed_at: nil)
       importer = HmisCsvImporter::Importer::Importer.new(
         loader_id: import.loader_log.id,

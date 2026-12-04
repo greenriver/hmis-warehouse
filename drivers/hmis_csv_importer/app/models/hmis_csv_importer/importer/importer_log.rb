@@ -26,9 +26,13 @@ module HmisCsvImporter::Importer
       status.to_s == 'resuming'
     end
 
-    # Ingesting this import after a later one has completed would overwrite the later
-    # import's warehouse data and soft-delete records only the later import contains.
-    def superseded_by_later_import?
+    # Ingest soft-deletes warehouse rows in this import's projects and date range that its files
+    # don't contain, so it removes rows a later import added to projects both imports share.
+    LATER_IMPORT_RESUME_WARNING = 'A later import for this data source has already completed. ' \
+      'For projects in both imports, resuming will delete records the later import added that this import does not contain, ' \
+      'within this import\'s export date range. Records in projects only the later import includes are not deleted.'
+
+    def later_import_completed?
       self.class.
         where(data_source_id: data_source_id, status: 'complete').
         where(self.class.arel_table[:id].gt(id)).

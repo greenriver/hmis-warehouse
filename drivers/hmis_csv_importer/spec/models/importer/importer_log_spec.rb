@@ -9,7 +9,7 @@
 require 'rails_helper'
 
 RSpec.describe HmisCsvImporter::Importer::ImporterLog, type: :model do
-  describe '#superseded_by_later_import?' do
+  describe '#later_import_completed?' do
     let!(:data_source) { create(:grda_warehouse_data_source) }
     let!(:other_data_source) { create(:grda_warehouse_data_source) }
     let!(:earlier_complete_log) { create(:hmis_csv_importer_log, data_source: data_source, status: 'complete') }
@@ -20,13 +20,13 @@ RSpec.describe HmisCsvImporter::Importer::ImporterLog, type: :model do
       create(:hmis_csv_importer_log, data_source: data_source, status: 'paused', completed_at: nil)
       create(:hmis_csv_importer_log, data_source: data_source, status: 'importing', completed_at: nil)
 
-      expect(paused_log.superseded_by_later_import?).to be(false)
+      expect(paused_log.later_import_completed?).to be(false)
     end
 
     it 'is true when a later import for the same data source has completed' do
       create(:hmis_csv_importer_log, data_source: data_source, status: 'complete')
 
-      expect(paused_log.superseded_by_later_import?).to be(true)
+      expect(paused_log.later_import_completed?).to be(true)
     end
   end
 end

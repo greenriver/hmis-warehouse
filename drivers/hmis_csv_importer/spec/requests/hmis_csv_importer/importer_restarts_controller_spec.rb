@@ -95,17 +95,13 @@ RSpec.describe HmisCsvImporter::ImporterRestartsController, type: :request do
     context 'when a later import for the data source has completed' do
       let!(:later_log) { create(:hmis_csv_importer_log, data_source: data_source, status: 'complete') }
 
-      it 'does not resume the paused import' do
-        completed_at = paused_import.reload.completed_at
-
+      it 'resumes the paused import' do
         expect do
           put hmis_csv_importer_importer_restart_path(paused_import)
-        end.not_to have_enqueued_job(Importing::HudZip::ResumeHmisImportJob)
+        end.to have_enqueued_job(Importing::HudZip::ResumeHmisImportJob).with(import_id: paused_import.id)
 
-        expect(paused_log.reload.status).to eq('paused')
-        expect(paused_import.reload.completed_at).to eq(completed_at)
-        expect(response).to redirect_to(import_path(paused_import))
-        expect(flash[:alert]).to eq('A later import for this data source has completed, so this import cannot be resumed.')
+        expect(paused_log.reload.status).to eq('resuming')
+        expect(response).to redirect_to(data_source_uploads_path(data_source_id: data_source.id))
       end
     end
 
@@ -137,21 +133,29 @@ RSpec.describe HmisCsvImporter::ImporterRestartsController, type: :request do
   end
 
   describe 'GET import log page' do
-    it 'shows the resume link to a user who can upload HUD zips' do
+    let(:warning) { HmisCsvImporter::Importer::ImporterLog::LATER_IMPORT_RESUME_WARNING }
+
+    def resume_link
+      Nokogiri::HTML(response.body).at_css("a[href='#{hmis_csv_importer_importer_restart_path(paused_import)}']")
+    end
+
+    it 'shows the resume link without a warning to a user who can upload HUD zips' do
       get import_path(paused_import)
 
-      expect(response.body).to include(hmis_csv_importer_importer_restart_path(paused_import))
+      expect(resume_link).not_to be_nil
+      expect(resume_link['data-confirm']).to be_nil
+      expect(Nokogiri::HTML(response.body).text).not_to include(warning)
     end
 
     context 'when a later import for the data source has completed' do
       let!(:later_log) { create(:hmis_csv_importer_log, data_source: data_source, status: 'complete') }
 
-      it 'hides the resume link and says why' do
+      it 'shows the resume link with the warning on the page and in its confirmation' do
         get import_path(paused_import)
 
         expect(response).to have_http_status(:ok)
-        expect(response.body).not_to include(hmis_csv_importer_importer_restart_path(paused_import))
-        expect(response.body).to include('A later import for this data source has completed, so this import cannot be resumed.')
+        expect(resume_link['data-confirm']).to eq(warning)
+        expect(Nokogiri::HTML(response.body).text).to include(warning)
       end
     end
 
