@@ -27,6 +27,7 @@ RSpec.describe 'Fix any source indicators', type: :model do
   end
 
   def total_then_income_cleanups
+    # The total cleanup is listed first so the example proves run_order, not stored order, decides.
     [
       'HmisCsvImporter::HmisCsvCleanup::FixMissingTotalMonthlyIncome',
       'HmisCsvImporter::HmisCsvCleanup::FixIncomeFromAnySource',
@@ -72,6 +73,18 @@ RSpec.describe 'Fix any source indicators', type: :model do
         first
       expect(staging_row.InsuranceFromAnySource).to eq(1)
       expect { staging_row.set_source_hash }.not_to change(staging_row, :source_hash)
+    end
+  end
+
+  describe 'with only the insurance cleanup' do
+    before(:all) do
+      travel_to Time.local(2020, 1, 15) do
+        setup(cleanups: ['HmisCsvImporter::HmisCsvCleanup::FixInsuranceFromAnySource'])
+      end
+    end
+
+    it 'sets only InsuranceFromAnySource' do
+      expect(indicators('IB-1')).to eq([0, 0, 1])
     end
   end
 

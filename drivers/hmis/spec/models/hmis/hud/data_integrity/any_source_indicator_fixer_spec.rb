@@ -49,8 +49,9 @@ RSpec.describe Hmis::Hud::DataIntegrity::AnySourceIndicatorFixer, type: :model d
   it 'leaves the indicator alone when no source is 1' do
     none = create_ib(IncomeFromAnySource: 0, Earned: 0)
     refused = create_ib(IncomeFromAnySource: 9, Earned: 99)
+    cross = create_ib(IncomeFromAnySource: 0, Earned: 0, SNAP: 1, Medicaid: 1)
     fix!(:IncomeFromAnySource)
-    expect([reloaded(none).IncomeFromAnySource, reloaded(refused).IncomeFromAnySource]).to eq([0, 9])
+    expect([reloaded(none).IncomeFromAnySource, reloaded(refused).IncomeFromAnySource, reloaded(cross).IncomeFromAnySource]).to eq([0, 9, 0])
   end
 
   it 'changes only the named indicator and no source columns' do
@@ -58,6 +59,7 @@ RSpec.describe Hmis::Hud::DataIntegrity::AnySourceIndicatorFixer, type: :model d
     fix!(:IncomeFromAnySource)
     r = reloaded(ib)
     expect([r.IncomeFromAnySource, r.BenefitsFromAnySource, r.InsuranceFromAnySource, r.Earned, r.EarnedAmount.to_i, r.TotalMonthlyIncome]).to eq([1, 0, 0, 1, 50, nil])
+    expect(r.DateUpdated).to eq(ib.DateUpdated)
   end
 
   it 'does not touch records outside the scope' do

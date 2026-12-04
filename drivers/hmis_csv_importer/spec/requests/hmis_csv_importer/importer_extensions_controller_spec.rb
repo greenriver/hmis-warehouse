@@ -97,16 +97,20 @@ RSpec.describe HmisCsvImporter::ImporterExtensionsController, type: :request do
         expect(HmisCsvImporter::HmisCsvCleanup::KeepCurrentLivingSituationsOutsideExportRange.checked?(data_source)).to eq(true)
       end
 
-      it 'stores the checked FixIncomeFromAnySource cleanup under import_cleanups and reports it as checked' do
+      it 'stores the checked IncomeBenefit cleanups under import_cleanups and reports each as checked' do
+        names = [
+          'HmisCsvImporter::HmisCsvCleanup::FixMissingTotalMonthlyIncome',
+          'HmisCsvImporter::HmisCsvCleanup::FixIncomeFromAnySource',
+          'HmisCsvImporter::HmisCsvCleanup::FixBenefitsFromAnySource',
+          'HmisCsvImporter::HmisCsvCleanup::FixInsuranceFromAnySource',
+        ]
         put hmis_csv_importer_importer_extension_path(data_source), params: {
-          extensions: { 'HmisCsvImporter::HmisCsvCleanup::FixIncomeFromAnySource' => '1' },
+          extensions: names.index_with { '1' },
         }
 
         data_source.reload
-        expect(data_source.import_cleanups).to eq(
-          'IncomeBenefit' => ['HmisCsvImporter::HmisCsvCleanup::FixIncomeFromAnySource'],
-        )
-        expect(HmisCsvImporter::HmisCsvCleanup::FixIncomeFromAnySource.checked?(data_source)).to eq(true)
+        expect(data_source.import_cleanups['IncomeBenefit']).to match_array(names)
+        expect(names.last(3).map { |name| name.constantize.checked?(data_source) }).to eq([true, true, true])
       end
 
       it 'removes a previously enabled extension once its checkbox is unchecked' do
