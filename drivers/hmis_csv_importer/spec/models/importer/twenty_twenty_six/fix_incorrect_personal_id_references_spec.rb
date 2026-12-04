@@ -61,7 +61,7 @@ RSpec.describe 'Fix Incorrect PersonalID References', type: :model do
       }
     else
       GrdaWarehouse::Utility.clear!
-      HmisCsvTwentyTwenty::Utility.clear!
+      HmisCsvImporter::Utility.clear!
       import_cleanups = {}
     end
     @data_source = GrdaWarehouse::DataSource.find_by(name: 'Fix Incorrect Personal IDs') || create(:importer_fix_incorrect_personal_ids_ds)

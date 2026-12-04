@@ -17,7 +17,7 @@ RSpec.describe 'Make Sole Member HoH', type: :model do
     before(:all) do
       travel_to Time.local(2020, 1, 15) do
         GrdaWarehouse::Utility.clear!
-        HmisCsvTwentyTwenty::Utility.clear!
+        HmisCsvImporter::Utility.clear!
         setup(import_cleanups: {})
       end
     end
