@@ -70,6 +70,52 @@ RSpec.describe HmisCsvTwentyTwentySix::Tasks::UpgradeRecurringExports do
       expect(export3.reload.options['version']).to eq('2026')
     end
 
+    it 'keeps updated_at so an export that has never run is not held back a day' do
+      export = create(:recurring_hmis_export, user: user, options: { version: '2024' })
+      export.update_column(:updated_at, 2.days.ago)
+
+      expect do
+        described_class.upgrade!
+      end.not_to(change { export.reload.updated_at })
+      expect(export.options['version']).to eq('2026')
+      expect(export.should_run?).to be(true)
+    end
+
+    context 'when one export fails validation' do
+      # A zip password with no encryption type is invalid, so this row is saved without validation
+      let!(:invalid_export) do
+        build(:recurring_hmis_export, user: user, options: { version: '2024' }, zip_password: 'secret', encryption_type: nil).
+          tap { |export| export.save!(validate: false) }
+      end
+      let!(:valid_export) { create(:recurring_hmis_export, user: user, options: { version: '2022' }) }
+
+      before do
+        allow(Sentry).to receive(:capture_exception_with_info)
+        allow(described_class).to receive(:send_single_notification)
+      end
+
+      it 'reports the failure to Sentry and upgrades the exports after it' do
+        described_class.upgrade!
+
+        expect(valid_export.reload.options['version']).to eq('2026')
+        expect(invalid_export.reload.options['version']).to eq('2024')
+        expect(Sentry).to have_received(:capture_exception_with_info).once.with(
+          instance_of(ActiveRecord::RecordInvalid),
+          "RecurringHmisExport #{invalid_export.id} could not be upgraded to 2026",
+          { recurring_hmis_export_id: invalid_export.id },
+        )
+      end
+
+      it 'lists the failed export in the notification' do
+        described_class.upgrade!
+
+        expect(described_class).to have_received(:send_single_notification).with(
+          "Updated 1 recurring HMIS exports to 2026. Could not update 1, review in Sentry: #{invalid_export.id}",
+          'UpgradeRecurringExports',
+        )
+      end
+    end
+
     ['2022', '2024'].each do |legacy_version|
       it "moves a #{legacy_version} export to 2026 and schedules the FY2026 export job" do
         export = create(
