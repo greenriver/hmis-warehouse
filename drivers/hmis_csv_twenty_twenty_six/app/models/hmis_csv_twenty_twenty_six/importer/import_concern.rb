@@ -145,12 +145,6 @@ module HmisCsvTwentyTwentySix::Importer::ImportConcern
       false
     end
 
-    # Override to limit which warehouse rows an import may soft-delete for this file.
-    # date_range is the import's Export.csv range.
-    def self.narrow_deletable_scope(scope, date_range:) # rubocop:disable Lint/UnusedMethodArgument
-      scope
-    end
-
     def as_destination_record
       # For some odd reason calling build_destination_record sometimes does a find and update
       # using new seems safer
