@@ -126,7 +126,7 @@ RSpec.describe 'Resume Import link on a paused import log', type: :request do
       expect(import.importer_log.reload.status).to eq('paused')
     end
 
-    it 'leaves a paused FY2024 import paused' do
+    it 'leaves a paused import with no stored version paused' do
       import = paused_import(version: nil, files: [['HmisCsvTwentyTwentyFour::Loader::Client', 'Client.csv']])
       completed_at = import.reload.completed_at
 
