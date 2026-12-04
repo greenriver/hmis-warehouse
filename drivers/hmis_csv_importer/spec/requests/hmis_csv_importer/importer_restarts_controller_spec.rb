@@ -53,7 +53,7 @@ RSpec.describe HmisCsvImporter::ImporterRestartsController, type: :request do
       expect(response).to redirect_to(data_source_uploads_path(data_source_id: data_source.id))
     end
 
-    it 'enqueues one job when the same import is resumed twice' do
+    it 'returns not found and enqueues no second job when the import was already resumed' do
       expect do
         put hmis_csv_importer_importer_restart_path(paused_import)
         put hmis_csv_importer_importer_restart_path(paused_import)
@@ -90,6 +90,23 @@ RSpec.describe HmisCsvImporter::ImporterRestartsController, type: :request do
       expect(other_log.reload.status).to eq('paused')
     end
 
+    context 'when a later import for the data source has completed' do
+      let!(:later_log) { create(:hmis_csv_importer_log, data_source: data_source, status: 'complete') }
+
+      it 'does not resume the paused import' do
+        completed_at = paused_import.reload.completed_at
+
+        expect do
+          put hmis_csv_importer_importer_restart_path(paused_import)
+        end.not_to have_enqueued_job(Importing::HudZip::ResumeHmisImportJob)
+
+        expect(paused_log.reload.status).to eq('paused')
+        expect(paused_import.reload.completed_at).to eq(completed_at)
+        expect(response).to redirect_to(import_path(paused_import))
+        expect(flash[:alert]).to eq('A later import for this data source has completed, so this import cannot be resumed.')
+      end
+    end
+
     context 'when the user can view imports but not upload HUD zips' do
       let(:role) { create(:role, can_view_imports: true) }
 
@@ -122,6 +139,18 @@ RSpec.describe HmisCsvImporter::ImporterRestartsController, type: :request do
       get import_path(paused_import)
 
       expect(response.body).to include(hmis_csv_importer_importer_restart_path(paused_import))
+    end
+
+    context 'when a later import for the data source has completed' do
+      let!(:later_log) { create(:hmis_csv_importer_log, data_source: data_source, status: 'complete') }
+
+      it 'hides the resume link and says why' do
+        get import_path(paused_import)
+
+        expect(response).to have_http_status(:ok)
+        expect(response.body).not_to include(hmis_csv_importer_importer_restart_path(paused_import))
+        expect(response.body).to include('A later import for this data source has completed, so this import cannot be resumed.')
+      end
     end
 
     context 'when the user can view imports but not upload HUD zips' do

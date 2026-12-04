@@ -26,6 +26,15 @@ module HmisCsvImporter::Importer
       status.to_s == 'resuming'
     end
 
+    # Ingesting this import after a later one has completed would overwrite the later
+    # import's warehouse data and soft-delete records only the later import contains.
+    def superseded_by_later_import?
+      self.class.
+        where(data_source_id: data_source_id, status: 'complete').
+        where(self.class.arel_table[:id].gt(id)).
+        exists?
+    end
+
     def import_time
       return unless persisted?
       # Historically we didn't set started_at
