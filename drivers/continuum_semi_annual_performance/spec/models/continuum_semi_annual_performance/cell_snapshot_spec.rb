@@ -73,6 +73,55 @@ RSpec.describe ContinuumSemiAnnualPerformance::CellSnapshot, type: :model do
     expect(hud_report.report_cells.count).to eq(6)
   end
 
+  describe 'included projects' do
+    let(:data_source) { create(:grda_warehouse_data_source) }
+    let(:organization) { create(:hud_organization, data_source: data_source, OrganizationName: 'Shelter Org') }
+    let(:included_report) { ContinuumSemiAnnualPerformance::EndOfYearReport.create!(user_id: user.id, options: { coc_codes: ['XX-500'] }) }
+
+    def project(name)
+      create(:hud_project, data_source: data_source, OrganizationID: organization.OrganizationID, ProjectName: name, ProjectType: 0)
+    end
+
+    def snapshot(project_type, projects)
+      sub_report = create(:hud_reports_report_instance, report_name: 'Test APR', user_id: user.id, project_ids: projects.map(&:id))
+      described_class.new(report: included_report, project_type: project_type, hud_report: sub_report).save!
+    end
+
+    it 'lists the projects each sub-report covered, by project type, then organization and project name' do
+      night = project('Night Shelter')
+      alpha = project('Alpha Shelter')
+      rapid = project('Rapid Housing')
+      project('Not Selected')
+      snapshot(:es, [night, alpha])
+      snapshot(:rrh, [rapid])
+
+      rows = included_report.included_projects(user).map { |row| [row[:project_type], row[:project_name]] }
+
+      expect(rows).to eq([[:es, 'Alpha Shelter'], [:es, 'Night Shelter'], [:rrh, 'Rapid Housing']])
+    end
+
+    it 'sorts a project with no name first, as a blank name, beside a named project in the same organization' do
+      snapshot(:es, [project('Alpha Shelter'), project(nil)])
+
+      rows = included_report.included_projects(user).map { |row| [row[:organization_name], row[:project_name]] }
+
+      expect(rows).to eq([['Shelter Org', ''], ['Shelter Org', 'Alpha Shelter']])
+    end
+
+    it 'still lists a project and organization deleted after the run, matching the stored project count' do
+      kept = project('Alpha Shelter')
+      removed = project('Night Shelter')
+      snapshot(:es, [kept, removed])
+      removed.destroy!
+      organization.destroy!
+
+      rows = included_report.included_projects(user).map { |row| [row[:organization_name], row[:project_name]] }
+
+      expect(rows).to eq([['Shelter Org', 'Alpha Shelter'], ['Shelter Org', 'Night Shelter']])
+      expect(included_report.summary_rows.first[:projects]).to eq(rows.size)
+    end
+  end
+
   context 'when the generator wrote NaN' do
     let(:nan_report) { ContinuumSemiAnnualPerformance::EndOfYearReport.create!(user_id: user.id, options: { coc_codes: ['XX-500'] }) }
 

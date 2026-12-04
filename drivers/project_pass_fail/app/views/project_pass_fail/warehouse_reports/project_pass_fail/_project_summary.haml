@@ -1,5 +1,5 @@
 - accordion_class = if @pdf then '' else '' end
-.d-flex
+.d-flex{ id: ProjectPassFail::ProjectPassFail.project_anchor(project) }
   %h3= link_to_if can_view_projects?, project.project&.name(current_user), project_path(project.project)
   - if hud_report_viewable?(:aprs) && project.apr_id.present?
     .ml-auto.mb-4

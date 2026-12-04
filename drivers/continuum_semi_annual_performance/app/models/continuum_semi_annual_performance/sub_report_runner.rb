@@ -48,6 +48,7 @@ module ContinuumSemiAnnualPerformance
         sub_report_filter(project_ids),
         generator.title,
         build_for_questions: RowDefinitions.questions(report.row_set, project_type),
+        parent_report: report,
       )
       generator.new(hud_report).run!(email: false, manual: false)
       hud_report

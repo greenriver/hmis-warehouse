@@ -1,3 +1,4 @@
+= render 'hud_reports/parent_report_crumb', report: @report
 = content_for :crumbs do
   = link_to path_for_report(@report) do
     = "« #{report_short_name} Report"

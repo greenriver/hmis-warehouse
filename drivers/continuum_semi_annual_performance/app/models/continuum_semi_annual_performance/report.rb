@@ -12,6 +12,7 @@ module ContinuumSemiAnnualPerformance
     include Reporting::Status
     include Rails.application.routes.url_helpers
     include ReportArchival
+    include HudReports::SubReportParent
 
     belongs_to :user, optional: true
     has_many :approvals, class_name: 'ContinuumSemiAnnualPerformance::Approval', foreign_key: :report_instance_id, inverse_of: :report, dependent: nil
@@ -182,6 +183,14 @@ module ContinuumSemiAnnualPerformance
       approvals.newest_first.first&.approved || false
     end
 
+    # Shown under the status in the shared run history table. Reads the loaded approvals,
+    # so the list preloads them instead of querying per row.
+    def history_status_note
+      return unless completed?
+
+      'Approved' if approvals.max_by { |approval| [approval.created_at, approval.id] }&.approved
+    end
+
     def archival_csv_config
       report_type = self.class.name.gsub('::', '-').underscore
       {
@@ -216,6 +225,40 @@ module ContinuumSemiAnnualPerformance
 
     def hud_report_ids
       summary_data.transform_values { |data| data['hud_report_id'] }
+    end
+
+    # The tab the sub-report fed, at the row for the drilled-down cell when given.
+    private def sub_report_return(hud_report, table:, cell:)
+      tab = hud_report_ids.key(hud_report.id)
+      return unless tab
+
+      anchor = ContinuumSemiAnnualPerformance::ReportsHelper.drilldown_anchor(table, cell) if table.present? && cell.present?
+      {
+        label: "« #{title}: #{ContinuumSemiAnnualPerformance::ReportsHelper.tab_title(tab)}",
+        path: public_send("#{route_resource_name}_path", self, tab: tab, anchor: anchor),
+      }
+    end
+
+    # The projects each sub-report covered when it ran, which can differ from what the filter selects today.
+    # Projects and organizations deleted since the run are included so the list matches the stored project count.
+    # Names are resolved and sorted for the viewer so confidential names stay hidden.
+    # @return [Array<Hash>] { project_type:, organization_name:, project_name: }
+    def included_projects(user)
+      ids_by_type = project_types.to_h { |project_type| [project_type, summary_data.dig(project_type, 'project_ids') || []] }
+      projects = GrdaWarehouse::Hud::Project.with_deleted.where(id: ids_by_type.values.flatten).to_a
+      ActiveRecord::Associations::Preloader.new(
+        records: projects,
+        associations: :organization,
+        scope: GrdaWarehouse::Hud::Organization.with_deleted,
+      ).call
+      projects = projects.index_by(&:id)
+      user.policy_context.preload_project_dependencies(projects.keys) if projects.any?
+      ids_by_type.flat_map do |project_type, ids|
+        rows = projects.values_at(*ids).compact.map do |project|
+          { project_type: project_type, organization_name: project.organization_name(user).to_s, project_name: project.name(user).to_s }
+        end
+        rows.sort_by { |row| [row[:organization_name], row[:project_name]] }
+      end
     end
 
     private def reset_memos

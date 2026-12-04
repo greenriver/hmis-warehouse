@@ -8,6 +8,7 @@
 
 module ContinuumSemiAnnualPerformance
   class RowDefinitions
+    # The summary tab reads Q7a B6 (persons served) and Q8a B2 (households served).
     ALWAYS_BUILT_QUESTIONS = [7, 8].freeze
 
     def self.deep_freeze(value)
