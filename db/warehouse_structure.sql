@@ -360220,7 +360220,6 @@ ALTER TABLE ONLY public.continuum_semi_annual_performance_approvals
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
-('20261203120000'),
 ('20261124140000'),
 ('20261123120000'),
 ('20261117160000'),
