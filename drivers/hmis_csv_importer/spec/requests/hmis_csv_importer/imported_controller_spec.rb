@@ -30,7 +30,7 @@ RSpec.describe HmisCsvImporter::ImportedController, type: :request do
       HmisCsvTwentyTwentyFour::Importer::Enrollment.create!(
         EnrollmentID: 'E-OWN', PersonalID: 'P-OWN', ProjectID: 'PR-1', EntryDate: Date.current,
         HouseholdID: 'H-1', data_source_id: data_source.id, importer_log_id: own_log.id, pre_processed_at: Time.current,
-        source_id: 1, source_type: 'HmisCsvTwentyTwentyFour::Loader::Enrollment',
+        source_id: 1, source_type: 'HmisCsvTwentyTwentyFour::Loader::Enrollment'
       )
 
       get hmis_csv_importer_imported_path(own_log, file: 'Enrollment.csv')
@@ -42,7 +42,7 @@ RSpec.describe HmisCsvImporter::ImportedController, type: :request do
       HmisCsvTwentyTwentyFour::Importer::Enrollment.create!(
         EnrollmentID: 'E-OTHER', PersonalID: 'P-OTHER', ProjectID: 'PR-1', EntryDate: Date.current,
         HouseholdID: 'H-1', data_source_id: other_data_source.id, importer_log_id: other_log.id, pre_processed_at: Time.current,
-        source_id: 1, source_type: 'HmisCsvTwentyTwentyFour::Loader::Enrollment',
+        source_id: 1, source_type: 'HmisCsvTwentyTwentyFour::Loader::Enrollment'
       )
 
       get hmis_csv_importer_imported_path(other_log, file: 'Enrollment.csv')

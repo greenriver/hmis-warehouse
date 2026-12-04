@@ -1,0 +1,112 @@
+###
+# Copyright Green River Data Group, Inc.
+#
+# License detail: https://github.com/greenriver/hmis-warehouse/blob/production/LICENSE.md
+###
+
+# frozen_string_literal: true
+
+require 'rails_helper'
+
+RSpec.describe HmisCsvImporter::ImporterRestartsController, type: :request do
+  include ActiveJob::TestHelper
+
+  let!(:data_source) { create(:grda_warehouse_data_source) }
+  let!(:other_data_source) { create(:grda_warehouse_data_source) }
+  let!(:user) { create(:acl_user) }
+  let(:role) { create(:role, can_view_imports: true, can_upload_hud_zips: true) }
+  let!(:collection) { create(:collection) }
+  let!(:paused_log) { create(:hmis_csv_importer_log, data_source: data_source, status: 'paused', completed_at: nil) }
+  let!(:upload) { create(:grda_warehouse_upload, data_source: data_source) }
+  let!(:paused_import) { create(:grda_warehouse_import_log, data_source: data_source, importer_log_id: paused_log.id, completed_at: nil, upload: upload, type: 'HmisCsvImporter::ImportLog') }
+
+  def import_for(importer_log)
+    create(:grda_warehouse_import_log, data_source: importer_log.data_source, importer_log_id: importer_log.id)
+  end
+
+  before do
+    collection.set_viewables({ data_sources: [data_source.id] })
+    setup_access_control(user, role, collection)
+    sign_in user
+  end
+
+  describe 'PUT update' do
+    it 'resumes a paused import' do
+      expect do
+        put hmis_csv_importer_importer_restart_path(paused_import)
+      end.to have_enqueued_job(Importing::HudZip::ResumeHmisImportJob).with(import_id: paused_import.id)
+
+      expect(paused_log.reload.status).to eq('resuming')
+      expect(response).to redirect_to(data_source_uploads_path(data_source_id: data_source.id))
+    end
+
+    it 'enqueues one job when the same import is resumed twice' do
+      expect do
+        put hmis_csv_importer_importer_restart_path(paused_import)
+        put hmis_csv_importer_importer_restart_path(paused_import)
+      end.to have_enqueued_job(Importing::HudZip::ResumeHmisImportJob).exactly(:once)
+
+      expect(response).to have_http_status(:not_found)
+    end
+
+    ['complete', 'importing'].each do |status|
+      it "returns not found and changes nothing for an import with status #{status}" do
+        importer_log = create(:hmis_csv_importer_log, data_source: data_source, status: status)
+        import = import_for(importer_log)
+        completed_at = import.reload.completed_at
+
+        expect do
+          put hmis_csv_importer_importer_restart_path(import)
+        end.not_to have_enqueued_job(Importing::HudZip::ResumeHmisImportJob)
+
+        expect(response).to have_http_status(:not_found)
+        expect(importer_log.reload.status).to eq(status)
+        expect(import.reload.completed_at).to eq(completed_at)
+      end
+    end
+
+    it 'returns not found for a paused import in a data source the user cannot view' do
+      other_log = create(:hmis_csv_importer_log, data_source: other_data_source, status: 'paused', completed_at: nil)
+      other_import = import_for(other_log)
+
+      expect do
+        put hmis_csv_importer_importer_restart_path(other_import)
+      end.not_to have_enqueued_job(Importing::HudZip::ResumeHmisImportJob)
+
+      expect(response).to have_http_status(:not_found)
+      expect(other_log.reload.status).to eq('paused')
+    end
+
+    context 'when the user can view imports but not upload HUD zips' do
+      let(:role) { create(:role, can_view_imports: true) }
+
+      it 'does not resume a paused import' do
+        expect do
+          put hmis_csv_importer_importer_restart_path(paused_import)
+        end.not_to have_enqueued_job(Importing::HudZip::ResumeHmisImportJob)
+
+        expect(paused_log.reload.status).to eq('paused')
+        expect(response).to have_http_status(:redirect)
+      end
+    end
+  end
+
+  describe 'GET import log page' do
+    it 'shows the resume link to a user who can upload HUD zips' do
+      get import_path(paused_import)
+
+      expect(response.body).to include(hmis_csv_importer_importer_restart_path(paused_import))
+    end
+
+    context 'when the user can view imports but not upload HUD zips' do
+      let(:role) { create(:role, can_view_imports: true) }
+
+      it 'hides the resume link' do
+        get import_path(paused_import)
+
+        expect(response).to have_http_status(:ok)
+        expect(response.body).not_to include(hmis_csv_importer_importer_restart_path(paused_import))
+      end
+    end
+  end
+end

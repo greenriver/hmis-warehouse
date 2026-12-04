@@ -29,7 +29,7 @@ RSpec.describe HmisCsvImporter::LoadedController, type: :request do
     it 'renders the loaded rows for an import the user can view' do
       HmisCsvTwentyTwentyFour::Loader::Enrollment.create!(
         EnrollmentID: 'E-OWN', PersonalID: 'P-OWN', ProjectID: 'PR-1', EntryDate: Date.current,
-        HouseholdID: 'H-1', data_source_id: data_source.id, loaded_at: Time.current, loader_id: own_loader_log.id,
+        HouseholdID: 'H-1', data_source_id: data_source.id, loaded_at: Time.current, loader_id: own_loader_log.id
       )
 
       get hmis_csv_importer_loaded_path(own_loader_log, file: 'Enrollment.csv')
@@ -40,7 +40,7 @@ RSpec.describe HmisCsvImporter::LoadedController, type: :request do
     it 'returns not found for an import in a data source the user cannot view' do
       HmisCsvTwentyTwentyFour::Loader::Enrollment.create!(
         EnrollmentID: 'E-OTHER', PersonalID: 'P-OTHER', ProjectID: 'PR-1', EntryDate: Date.current,
-        HouseholdID: 'H-1', data_source_id: other_data_source.id, loaded_at: Time.current, loader_id: other_loader_log.id,
+        HouseholdID: 'H-1', data_source_id: other_data_source.id, loaded_at: Time.current, loader_id: other_loader_log.id
       )
 
       get hmis_csv_importer_loaded_path(other_loader_log, file: 'Enrollment.csv')

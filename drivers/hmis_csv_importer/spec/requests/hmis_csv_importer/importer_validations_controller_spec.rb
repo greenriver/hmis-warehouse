@@ -19,13 +19,13 @@ RSpec.describe HmisCsvImporter::ImporterValidationsController, type: :request do
   let!(:own_source_row) do
     HmisCsvTwentyTwentyFour::Loader::Enrollment.create!(
       EnrollmentID: 'E-OWN', PersonalID: 'P-OWN', ProjectID: 'PR-1', EntryDate: Date.current,
-      HouseholdID: 'H-1', data_source_id: data_source.id, loaded_at: Time.current, loader_id: 1,
+      HouseholdID: 'H-1', data_source_id: data_source.id, loaded_at: Time.current, loader_id: 1
     )
   end
   let!(:other_source_row) do
     HmisCsvTwentyTwentyFour::Loader::Enrollment.create!(
       EnrollmentID: 'E-OTHER', PersonalID: 'P-OTHER', ProjectID: 'PR-1', EntryDate: Date.current,
-      HouseholdID: 'H-1', data_source_id: other_data_source.id, loaded_at: Time.current, loader_id: 1,
+      HouseholdID: 'H-1', data_source_id: other_data_source.id, loaded_at: Time.current, loader_id: 1
     )
   end
 
