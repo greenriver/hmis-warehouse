@@ -17,7 +17,7 @@ module Importing
       end
       let!(:importer_log) { create(:hmis_csv_importer_log, data_source: data_source, status: 'resuming', completed_at: nil) }
       let!(:import) do
-        create(:grda_warehouse_import_log, data_source: data_source, importer_log_id: importer_log.id, loader_log_id: loader_log.id)
+        create(:grda_warehouse_import_log, data_source: data_source, importer_log_id: importer_log.id, loader_log_id: loader_log.id, completed_at: nil)
       end
       let(:lock_name) { GrdaWarehouse::DataSource.import_advisory_lock_name(data_source.id) }
       let(:importer_class) { class_double('HmisCsvImporter::Importer::Importer').as_stubbed_const }
@@ -41,13 +41,16 @@ module Importing
         expect(lock_held_during_resume).to be(true)
       end
 
-      it 'does not resume while another import of the data source holds the lock' do
+      it 'requeues instead of resuming while another import of the data source holds the lock' do
         allow(GrdaWarehouse::DataSource).to receive(:with_advisory_lock).and_call_original
         allow(GrdaWarehouse::DataSource).to receive(:with_advisory_lock).with(lock_name, timeout_seconds: 60).and_return(false)
+        job = described_class.new(import_id: import.id)
+        allow(job).to receive(:requeue_at)
 
-        described_class.perform_now(import_id: import.id)
+        job.perform_now
 
         expect(importer).not_to have_received(:resume!)
+        expect(job).to have_received(:requeue_at).with(be_within(1.minute).of(described_class::WAIT_MINUTES.minutes.from_now), anything)
         expect(importer_log.reload.status).to eq('resuming')
       end
 
@@ -58,6 +61,7 @@ module Importing
 
         expect(importer).not_to have_received(:resume!)
         expect(importer_log.reload.status).to eq('paused')
+        expect(import.reload.completed_at).to be_present
       end
     end
   end
