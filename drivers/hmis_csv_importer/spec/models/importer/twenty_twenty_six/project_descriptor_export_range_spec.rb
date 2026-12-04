@@ -11,6 +11,9 @@ require 'rails_helper'
 RSpec.describe 'HMIS CSV import of dated project-level files outside the export range', type: :model do
   FILES = {
     'Inventory.csv' => { klass: GrdaWarehouse::Hud::Inventory, key: :InventoryID, prefix: 'INV', column: :BedInventory, new_value: 7 },
+    'Funder.csv' => { klass: GrdaWarehouse::Hud::Funder, key: :FunderID, prefix: 'FUN', column: :GrantID, new_value: 'new' },
+    'HMISParticipation.csv' => { klass: GrdaWarehouse::Hud::HmisParticipation, key: :HMISParticipationID, prefix: 'HMISP', column: :HMISParticipationType, new_value: 0 },
+    'CEParticipation.csv' => { klass: GrdaWarehouse::Hud::CeParticipation, key: :CEParticipationID, prefix: 'CEP', column: :AccessPoint, new_value: 1 },
   }.freeze
 
   def fixture_dir(name)
