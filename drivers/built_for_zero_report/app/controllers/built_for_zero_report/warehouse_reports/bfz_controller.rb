@@ -10,7 +10,7 @@ module BuiltForZeroReport::WarehouseReports
   class BfzController < ApplicationController
     include WarehouseReportAuthorization
     include AjaxModalRails::Controller
-    before_action :require_can_access_some_version_of_clients!, only: [:details]
+    before_action :require_can_view_details!, only: [:details]
     before_action :set_report
 
     def index
@@ -61,6 +61,15 @@ module BuiltForZeroReport::WarehouseReports
       )
     end
     helper_method :report_params
+
+    private def can_view_details?
+      current_user.can_access_some_version_of_clients?
+    end
+    helper_method :can_view_details?
+
+    private def require_can_view_details!
+      not_authorized! unless can_view_details?
+    end
 
     private def section_enabled?(section_key)
       BuiltForZeroReport.sections.values.map(&:to_s).include?(section_key)
