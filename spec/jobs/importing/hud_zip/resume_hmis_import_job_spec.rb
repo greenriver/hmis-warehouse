@@ -17,8 +17,9 @@ module Importing
       end
       let!(:importer_log) { create(:hmis_csv_importer_log, data_source: data_source, status: 'resuming', completed_at: nil) }
       let!(:import) do
-        create(:grda_warehouse_import_log, data_source: data_source, importer_log_id: importer_log.id, loader_log_id: loader_log.id, completed_at: nil)
+        create(:grda_warehouse_import_log, data_source: data_source, importer_log_id: importer_log.id, loader_log_id: loader_log.id, completed_at: paused_at)
       end
+      let(:paused_at) { 2.days.ago.change(usec: 0) }
       let(:lock_name) { GrdaWarehouse::DataSource.import_advisory_lock_name(data_source.id) }
       let(:importer_class) { class_double('HmisCsvImporter::Importer::Importer').as_stubbed_const }
       let(:importer) { instance_double('HmisCsvImporter::Importer::Importer') }
@@ -29,16 +30,18 @@ module Importing
         allow(importer).to receive(:resume!)
       end
 
-      it 'resumes the import while holding the data source import lock' do
+      it 'clears the import completed_at and resumes while holding the data source import lock' do
         lock_held_during_resume = nil
+        completed_at_during_resume = :not_resumed
         allow(importer).to receive(:resume!) do
           lock_held_during_resume = GrdaWarehouse::DataSource.advisory_lock_exists?(lock_name)
+          completed_at_during_resume = import.reload.completed_at
         end
 
         described_class.perform_now(import_id: import.id)
 
-        expect(importer).to have_received(:resume!)
         expect(lock_held_during_resume).to be(true)
+        expect(completed_at_during_resume).to be_nil
       end
 
       it 'requeues instead of resuming while another import of the data source holds the lock' do
@@ -52,16 +55,17 @@ module Importing
         expect(importer).not_to have_received(:resume!)
         expect(job).to have_received(:requeue_at).with(be_within(1.minute).of(described_class::WAIT_MINUTES.minutes.from_now), anything)
         expect(importer_log.reload.status).to eq('resuming')
+        expect(import.reload.completed_at).to eq(paused_at)
       end
 
-      it 'returns the import to paused without resuming when a later import for the data source has completed' do
+      it 'returns the import to paused, keeping its completed_at, when a later import for the data source has completed' do
         create(:hmis_csv_importer_log, data_source: data_source, status: 'complete')
 
         described_class.perform_now(import_id: import.id)
 
         expect(importer).not_to have_received(:resume!)
         expect(importer_log.reload.status).to eq('paused')
-        expect(import.reload.completed_at).to be_present
+        expect(import.reload.completed_at).to eq(paused_at)
       end
     end
   end

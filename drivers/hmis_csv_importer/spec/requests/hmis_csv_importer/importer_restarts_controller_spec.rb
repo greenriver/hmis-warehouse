@@ -42,14 +42,16 @@ RSpec.describe HmisCsvImporter::ImporterRestartsController, type: :request do
   end
 
   describe 'PUT update' do
-    it 'resumes a paused import' do
+    it 'resumes a paused import, leaving the import completed_at for the job to clear' do
+      completed_at = paused_import.reload.completed_at
+
       expect do
         put hmis_csv_importer_importer_restart_path(paused_import)
       end.to have_enqueued_job(Importing::HudZip::ResumeHmisImportJob).with(import_id: paused_import.id)
 
       expect(paused_log.reload.status).to eq('resuming')
       expect(paused_log.completed_at).to be_nil
-      expect(paused_import.reload.completed_at).to be_nil
+      expect(paused_import.reload.completed_at).to eq(completed_at)
       expect(response).to redirect_to(data_source_uploads_path(data_source_id: data_source.id))
     end
 

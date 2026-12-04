@@ -35,11 +35,10 @@ module Importing::HudZip
       # Checked again under the lock: a later import may have completed after the resume was queued.
       if importer_log.superseded_by_later_import?
         importer_log.update!(status: :paused)
-        # ImportLog#import_time reports a nil completed_at as still processing.
-        import.update!(completed_at: Time.current)
         return
       end
 
+      import.update!(completed_at: nil)
       importer = HmisCsvImporter::Importer::Importer.new(
         loader_id: import.loader_log.id,
         data_source_id: import.data_source_id,

@@ -29,7 +29,6 @@ class HmisCsvImporter::ImporterRestartsController < ApplicationController
     resumed = paused_logs.update_all(status: 'resuming', completed_at: nil, updated_at: Time.current)
     raise ActiveRecord::RecordNotFound unless resumed == 1
 
-    @import.update(completed_at: nil)
     ::Importing::HudZip::ResumeHmisImportJob.perform_later(import_id: @import.id)
     flash[:notice] = "Resuming import for #{@import.data_source.name}"
     redirect_to(data_source_uploads_path(data_source_id: @import.data_source_id))
