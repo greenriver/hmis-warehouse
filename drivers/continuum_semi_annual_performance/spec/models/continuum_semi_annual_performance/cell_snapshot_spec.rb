@@ -107,6 +107,19 @@ RSpec.describe ContinuumSemiAnnualPerformance::CellSnapshot, type: :model do
 
       expect(rows).to eq([['Shelter Org', ''], ['Shelter Org', 'Alpha Shelter']])
     end
+
+    it 'still lists a project and organization deleted after the run, matching the stored project count' do
+      kept = project('Alpha Shelter')
+      removed = project('Night Shelter')
+      snapshot(:es, [kept, removed])
+      removed.destroy!
+      organization.destroy!
+
+      rows = included_report.included_projects(user).map { |row| [row[:organization_name], row[:project_name]] }
+
+      expect(rows).to eq([['Shelter Org', 'Alpha Shelter'], ['Shelter Org', 'Night Shelter']])
+      expect(included_report.summary_rows.first[:projects]).to eq(rows.size)
+    end
   end
 
   context 'when the generator wrote NaN' do

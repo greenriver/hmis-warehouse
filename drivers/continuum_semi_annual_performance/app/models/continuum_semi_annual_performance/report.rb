@@ -240,11 +240,18 @@ module ContinuumSemiAnnualPerformance
     end
 
     # The projects each sub-report covered when it ran, which can differ from what the filter selects today.
+    # Projects and organizations deleted since the run are included so the list matches the stored project count.
     # Names are resolved and sorted for the viewer so confidential names stay hidden.
     # @return [Array<Hash>] { project_type:, organization_name:, project_name: }
     def included_projects(user)
       ids_by_type = project_types.to_h { |project_type| [project_type, summary_data.dig(project_type, 'project_ids') || []] }
-      projects = GrdaWarehouse::Hud::Project.where(id: ids_by_type.values.flatten).preload(:organization).index_by(&:id)
+      projects = GrdaWarehouse::Hud::Project.with_deleted.where(id: ids_by_type.values.flatten).to_a
+      ActiveRecord::Associations::Preloader.new(
+        records: projects,
+        associations: :organization,
+        scope: GrdaWarehouse::Hud::Organization.with_deleted,
+      ).call
+      projects = projects.index_by(&:id)
       user.policy_context.preload_project_dependencies(projects.keys) if projects.any?
       ids_by_type.flat_map do |project_type, ids|
         rows = projects.values_at(*ids).compact.map do |project|
