@@ -232,9 +232,10 @@ module ContinuumSemiAnnualPerformance
     def included_projects(user)
       ids_by_type = project_types.to_h { |project_type| [project_type, summary_data.dig(project_type, 'project_ids') || []] }
       projects = GrdaWarehouse::Hud::Project.where(id: ids_by_type.values.flatten).preload(:organization).index_by(&:id)
+      user.policy_context.preload_project_dependencies(projects.keys) if projects.any?
       ids_by_type.flat_map do |project_type, ids|
         rows = projects.values_at(*ids).compact.map do |project|
-          { project_type: project_type, organization_name: project.organization_name(user).to_s, project_name: project.name(user) }
+          { project_type: project_type, organization_name: project.organization_name(user).to_s, project_name: project.name(user).to_s }
         end
         rows.sort_by { |row| [row[:organization_name], row[:project_name]] }
       end

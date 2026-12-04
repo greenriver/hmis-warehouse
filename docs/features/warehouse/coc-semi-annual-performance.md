@@ -90,9 +90,11 @@ A report that is not `completed?` shows a "Report Running" or "Report Failed" pa
 
 Excel and PDF downloads use the `DocumentExport` pipeline described in [reports-framework.md](reports-framework.md#document-exports) and [document-export.md](document-export.md), one tab or the whole report per download.
 
+The summary tab, its PDF and the Excel export (as an "Included Projects" sheet) list the projects each sub-report covered, by project type, with organization and project names masked by the viewer's confidentiality access. Runs from before the project ids were stored show no list.
+
 ## Approval
 
-Anyone who can view a completed report can approve or unapprove it. Each change of state inserts a `ContinuumSemiAnnualPerformance::Approval` row; a save that leaves the state unchanged writes nothing. The newest row is the current state, and the page lists the history. Approval has no other effect: no locking, visibility change or notification.
+Anyone who can view a completed report can approve or unapprove it. Each change of state inserts a `ContinuumSemiAnnualPerformance::Approval` row; a save that leaves the state unchanged writes nothing. The newest row is the current state, and the page lists the history. The run list marks a completed run "Approved" when its newest row is an approval. Approval has no other effect: no locking, visibility change or notification.
 
 ## Archival
 

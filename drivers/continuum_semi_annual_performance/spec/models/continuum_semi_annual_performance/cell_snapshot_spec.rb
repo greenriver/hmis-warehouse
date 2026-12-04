@@ -99,6 +99,14 @@ RSpec.describe ContinuumSemiAnnualPerformance::CellSnapshot, type: :model do
 
       expect(rows).to eq([[:es, 'Alpha Shelter'], [:es, 'Night Shelter'], [:rrh, 'Rapid Housing']])
     end
+
+    it 'sorts a project with no name first, as a blank name, beside a named project in the same organization' do
+      snapshot(:es, [project('Alpha Shelter'), project(nil)])
+
+      rows = included_report.included_projects(user).map { |row| [row[:organization_name], row[:project_name]] }
+
+      expect(rows).to eq([['Shelter Org', ''], ['Shelter Org', 'Alpha Shelter']])
+    end
   end
 
   context 'when the generator wrote NaN' do
