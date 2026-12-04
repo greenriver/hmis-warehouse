@@ -45,6 +45,19 @@ RSpec.describe HmisCsvTwentyTwentySix::Tasks::UpgradeRecurringExports do
       end.not_to(change { export.reload.updated_at })
     end
 
+    it 'leaves an export on a later version unchanged' do
+      export = create(
+        :recurring_hmis_export,
+        user: user,
+        options: { version: '2028' },
+      )
+
+      expect do
+        described_class.upgrade!
+      end.not_to(change { export.reload.attributes })
+      expect(export.options['version']).to eq('2028')
+    end
+
     it 'updates all 2024 exports in a batch' do
       export1 = create(:recurring_hmis_export, user: user, options: { version: '2024' })
       export2 = create(:recurring_hmis_export, user: user, options: { version: '2024' })

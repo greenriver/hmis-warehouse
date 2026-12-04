@@ -12,7 +12,7 @@ module HmisCsvTwentyTwentySix
       include NotifierConfig
 
       def self.upgrade!
-        exports = ::GrdaWarehouse::RecurringHmisExport.all.filter { |e| e.options.present? && e.options['version'] != '2026' }
+        exports = ::GrdaWarehouse::RecurringHmisExport.all.filter { |e| e.options.present? && e.options['version'].to_i < 2026 }
 
         exports.each do |export|
           updated_options = export.options.deep_dup
