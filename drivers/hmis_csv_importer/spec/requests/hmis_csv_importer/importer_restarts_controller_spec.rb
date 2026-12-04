@@ -41,6 +41,28 @@ RSpec.describe HmisCsvImporter::ImporterRestartsController, type: :request do
     sign_in user
   end
 
+  context 'with a legacy user who can upload HUD zips for the data source' do
+    let!(:user) do
+      legacy_user = create(:user)
+      role.add(legacy_user)
+      access_group = create(:access_group)
+      access_group.add(legacy_user)
+      access_group.add_viewable(data_source)
+      legacy_user
+    end
+
+    it 'shows the resume link and resumes the paused import' do
+      get import_path(paused_import)
+      expect(response.body).to include(hmis_csv_importer_importer_restart_path(paused_import))
+
+      expect do
+        put hmis_csv_importer_importer_restart_path(paused_import)
+      end.to have_enqueued_job(Importing::HudZip::ResumeHmisImportJob).with(import_id: paused_import.id)
+
+      expect(paused_log.reload.status).to eq('resuming')
+    end
+  end
+
   describe 'PUT update' do
     it 'resumes a paused import, leaving the import completed_at for the job to clear' do
       completed_at = paused_import.reload.completed_at

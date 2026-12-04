@@ -32,6 +32,8 @@ module Importing::HudZip
 
     private def resume(import)
       importer_log = HmisCsvImporter::Importer::ImporterLog.find(import.importer_log_id)
+      return unless importer_log.resuming?
+
       import.update!(completed_at: nil)
       importer = HmisCsvImporter::Importer::Importer.new(
         loader_id: import.loader_log.id,

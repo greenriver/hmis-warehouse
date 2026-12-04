@@ -13,7 +13,7 @@ class HmisCsvImporter::ImporterRestartsController < ApplicationController
   def update
     @import = GrdaWarehouse::ImportLog.viewable_by(current_user).
       find(params[:id].to_i)
-    raise ActiveRecord::RecordNotFound unless @import.data_source.directly_viewable_by?(current_user, permission: :can_upload_hud_zips)
+    raise ActiveRecord::RecordNotFound unless current_user.policy_for(@import.data_source).can_resume_imports?
 
     paused_logs = HmisCsvImporter::Importer::ImporterLog.where(id: @import.importer_log_id, status: 'paused')
     # A conditional update_all, not read-then-update, so concurrent requests can't both queue a resume.

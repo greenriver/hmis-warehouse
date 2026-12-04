@@ -74,6 +74,15 @@ module Importing
         expect(import.reload.completed_at).to eq(paused_at)
       end
 
+      it 'keeps the import completed_at and does not resume when the importer log is no longer resuming' do
+        importer_log.update!(status: 'paused')
+
+        described_class.perform_now(import_id: import.id)
+
+        expect(importer).not_to have_received(:resume!)
+        expect(import.reload.completed_at).to eq(paused_at)
+      end
+
       it 'resumes when a later import for the data source has completed' do
         create(:hmis_csv_importer_log, data_source: data_source, status: 'complete')
 
