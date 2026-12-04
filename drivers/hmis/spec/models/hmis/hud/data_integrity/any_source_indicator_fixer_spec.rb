@@ -56,7 +56,7 @@ RSpec.describe Hmis::Hud::DataIntegrity::AnySourceIndicatorFixer, type: :model d
 
   it 'changes only the named indicator and no source columns' do
     ib = create_ib(IncomeFromAnySource: 0, Earned: 1, EarnedAmount: 50, BenefitsFromAnySource: 0, SNAP: 1, InsuranceFromAnySource: 0, Medicaid: 1)
-    fix!(:IncomeFromAnySource)
+    described_class.run!(scope: Hmis::Hud::IncomeBenefit.where(data_source_id: hmis_ds.id), indicator: :IncomeFromAnySource)
     r = reloaded(ib)
     expect([r.IncomeFromAnySource, r.BenefitsFromAnySource, r.InsuranceFromAnySource, r.Earned, r.EarnedAmount.to_i, r.TotalMonthlyIncome]).to eq([1, 0, 0, 1, 50, nil])
     expect(r.DateUpdated).to eq(ib.DateUpdated)

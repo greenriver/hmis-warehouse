@@ -110,7 +110,7 @@ RSpec.describe HmisCsvImporter::ImporterExtensionsController, type: :request do
 
         data_source.reload
         expect(data_source.import_cleanups['IncomeBenefit']).to match_array(names)
-        expect(names.last(3).map { |name| name.constantize.checked?(data_source) }).to eq([true, true, true])
+        expect(names.map { |name| name.constantize.checked?(data_source) }).to eq([true] * 4)
       end
 
       it 'removes a previously enabled extension once its checkbox is unchecked' do
