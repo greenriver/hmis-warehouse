@@ -117,21 +117,14 @@ RSpec.describe Filters::HmisExport, type: :model do
       end
     end
 
-    context 'when version is not 2026' do
-      before { filter.version = '2024' }
+    [['an unregistered version', '2024'], ['a nil version', nil], ['a blank version', '']].each do |label, requested|
+      context "when assigned #{label}" do
+        before { filter.version = requested }
 
-      it 'returns empty array' do
-        available_types = filter.available_custom_file_types
-        expect(available_types).to eq({})
-      end
-    end
-
-    context 'when version is nil' do
-      before { filter.version = nil }
-
-      it 'returns empty array' do
-        available_types = filter.available_custom_file_types
-        expect(available_types).to eq({})
+        it 'falls back to the current version and its custom file types' do
+          expect(filter.version).to eq('2026')
+          expect(filter.available_custom_file_types.values).to include('CustomGender.csv', 'CustomSexualOrientation.csv')
+        end
       end
     end
   end
@@ -192,24 +185,12 @@ RSpec.describe Filters::HmisExport, type: :model do
       expect(available_types).not_to be_empty
     end
 
-    it 'returns empty available types for older versions' do
-      filter.version = '2024'
-      filter.custom_file_types = ['CustomGender.csv'] # This should be allowed but ignored
-      available_types = filter.available_custom_file_types
-      expect(available_types).to be_empty
-    end
-
-    it 'gracefully handles version switching' do
-      # Start with 2026
-      filter.version = '2026'
+    it 'keeps custom file types valid when an unregistered older version is assigned' do
       filter.custom_file_types = ['CustomGender.csv']
-      expect(filter.available_custom_file_types).not_to be_empty
-
-      # Switch to 2024
       filter.version = '2024'
-      expect(filter.available_custom_file_types).to be_empty
-      expect(filter.custom_file_types).to eq(['CustomGender.csv']) # Still stored
-      expect(filter.valid_custom_file_types).to be_empty # But not valid
+
+      expect(filter.version).to eq('2026')
+      expect(filter.valid_custom_file_types).to eq(['CustomGender.csv'])
     end
   end
 
