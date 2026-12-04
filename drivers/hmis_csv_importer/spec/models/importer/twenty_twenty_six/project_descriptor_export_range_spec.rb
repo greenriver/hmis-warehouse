@@ -9,7 +9,7 @@
 require 'rails_helper'
 
 RSpec.describe 'HMIS CSV import of dated project-level files outside the export range', type: :model do
-  FILES = {
+  files = {
     'Inventory.csv' => { klass: GrdaWarehouse::Hud::Inventory, key: :InventoryID, prefix: 'INV', column: :BedInventory, new_value: 7 },
     'Funder.csv' => { klass: GrdaWarehouse::Hud::Funder, key: :FunderID, prefix: 'FUN', column: :GrantID, new_value: 'new' },
     'HMISParticipation.csv' => { klass: GrdaWarehouse::Hud::HmisParticipation, key: :HMISParticipationID, prefix: 'HMISP', column: :HMISParticipationType, new_value: 0 },
@@ -42,13 +42,13 @@ RSpec.describe 'HMIS CSV import of dated project-level files outside the export 
       import('project_descriptor_export_range_update')
     end
 
-    FILES.each do |file, config|
+    files.each do |file, config|
       describe file do
-        let(:scope) { config[:klass].with_deleted.where(data_source_id: @data_source.id) }
+        let(:scope) { config[:klass].where(data_source_id: @data_source.id) }
 
-        it 'keeps rows that ended before ExportStartDate or start after ExportEndDate' do
+        it 'keeps rows outside the export range and rows the file sent' do
           prefix = config[:prefix]
-          expect(scope.without_deleted.pluck(config[:key])).to contain_exactly(
+          expect(scope.pluck(config[:key])).to contain_exactly(
             "#{prefix}-BEFORE", "#{prefix}-NOSTART", "#{prefix}-AFTER", "#{prefix}-PRE-SENT", "#{prefix}-KEPT"
           )
         end
@@ -83,7 +83,7 @@ RSpec.describe 'HMIS CSV import of dated project-level files outside the export 
       import('project_descriptor_export_range_update', dry_run: true)
     end
 
-    FILES.each_key do |file|
+    files.each_key do |file|
       it "counts only the in-range removals of #{file} before ingest" do
         expect(last_summary[file]['removed']).to eq(4)
       end
