@@ -72,8 +72,10 @@ module HudReports
       GrdaWarehouse::AuthPolicies::HudReportPolicy
     end
 
-    def self.from_filter(filter, report_name, build_for_questions:)
+    # Pass parent_report when another report runs this one; see HudReports::SubReportParent.
+    def self.from_filter(filter, report_name, build_for_questions:, parent_report: nil)
       new(
+        parent_report: parent_report,
         report_name: report_name,
         build_for_questions: build_for_questions,
         remaining_questions: build_for_questions,

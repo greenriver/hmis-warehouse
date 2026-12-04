@@ -13,6 +13,7 @@ module ProjectPassFail
     include Filter::FilterScopes
     include Reporting::Status
     include Rails.application.routes.url_helpers
+    include HudReports::SubReportParent
 
     belongs_to :user, optional: true
     has_many :projects, inverse_of: :project_pass_fail
@@ -228,7 +229,7 @@ module ProjectPassFail
 
     private def run_apr(pf_project)
       # We need to pass the correct CoC code to the APR, if we've chosen to run for a CoC, just use that always, otherwise, pull the CoC Codes from the project
-      coc_codes = filter[:coc_codes].presence || pf_project.project&.project_cocs&.map(&:effective_coc_code)
+      coc_codes = filter.coc_codes.presence || pf_project.project&.project_cocs&.map(&:effective_coc_code)
       apr_filter = ::Filters::HudFilterBase.new(
         start: filter.start,
         end: filter.end,
@@ -242,9 +243,25 @@ module ProjectPassFail
         'Question 6',
       ]
       generator = apr_generator
-      apr = HudReports::ReportInstance.from_filter(apr_filter, generator.title, build_for_questions: questions)
+      apr = HudReports::ReportInstance.from_filter(apr_filter, generator.title, build_for_questions: questions, parent_report: self)
       generator.new(apr).run!(email: false, manual: false)
       apr
+    end
+
+    # The summary of the project the APR was run for.
+    private def sub_report_return(hud_report, **)
+      pf_project = projects.find_by(apr_id: hud_report.id)
+      return unless pf_project
+
+      {
+        label: "« #{title}",
+        path: project_pass_fail_warehouse_reports_project_pass_fail_path(self, anchor: self.class.project_anchor(pf_project)),
+      }
+    end
+
+    # Element id of a project's summary on the report page.
+    def self.project_anchor(pf_project)
+      "pass-fail-project-#{pf_project.id}"
     end
 
     private def hmis_projects

@@ -12,6 +12,7 @@ module ContinuumSemiAnnualPerformance
     include Reporting::Status
     include Rails.application.routes.url_helpers
     include ReportArchival
+    include HudReports::SubReportParent
 
     belongs_to :user, optional: true
     has_many :approvals, class_name: 'ContinuumSemiAnnualPerformance::Approval', foreign_key: :report_instance_id, inverse_of: :report, dependent: nil
@@ -226,12 +227,8 @@ module ContinuumSemiAnnualPerformance
       summary_data.transform_values { |data| data['hud_report_id'] }
     end
 
-    # The way back from one of this report's sub-reports: the tab it fed, at the row for the drilled-down cell when given.
-    # @return [Hash, nil] { label:, path: }, or nil when the viewer can't open this report
-    def sub_report_link(hud_report, user:, table: nil, cell: nil)
-      return unless user.can_view_any_reports? && self.class.definition_viewable_by?(user)
-      return unless self.class.viewable_by(user).exists?(id)
-
+    # The tab the sub-report fed, at the row for the drilled-down cell when given.
+    private def sub_report_return(hud_report, table:, cell:)
       tab = hud_report_ids.key(hud_report.id)
       return unless tab
 
