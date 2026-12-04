@@ -45,6 +45,19 @@ RSpec.describe HmisCsvTwentyTwentySix::Tasks::UpgradeRecurringExports do
       end.not_to(change { export.reload.updated_at })
     end
 
+    it 'leaves an export on a later version unchanged' do
+      export = create(
+        :recurring_hmis_export,
+        user: user,
+        options: { version: '2028' },
+      )
+
+      expect do
+        described_class.upgrade!
+      end.not_to(change { export.reload.attributes })
+      expect(export.options['version']).to eq('2028')
+    end
+
     it 'updates all 2024 exports in a batch' do
       export1 = create(:recurring_hmis_export, user: user, options: { version: '2024' })
       export2 = create(:recurring_hmis_export, user: user, options: { version: '2024' })
@@ -56,5 +69,42 @@ RSpec.describe HmisCsvTwentyTwentySix::Tasks::UpgradeRecurringExports do
       expect(export2.reload.options['version']).to eq('2026')
       expect(export3.reload.options['version']).to eq('2026')
     end
+
+    ['2022', '2024'].each do |legacy_version|
+      it "moves a #{legacy_version} export to 2026 and schedules the FY2026 export job" do
+        export = create(
+          :recurring_hmis_export,
+          :with_s3_settings,
+          user: user,
+          options: {
+            version: legacy_version,
+            start_date: 2.weeks.ago.to_date.iso8601,
+            end_date: 1.week.ago.to_date.iso8601,
+            hash_status: 4,
+            project_ids: [],
+          },
+        )
+
+        described_class.upgrade!
+        export.reload
+
+        expect(export.options['version']).to eq('2026')
+        expect(export.options['hash_status']).to eq(4)
+        expect([export.s3_region, export.s3_bucket]).to eq(['us-east-1', 'test-bucket'])
+
+        expect { export.run }.to have_enqueued_job(HmisCsvTwentyTwentySix::ExportJob).
+          with(hash_including(version: '2026', hash_status: 4, recurring_hmis_export_id: export.id), report_url: nil)
+      end
+    end
+  end
+
+  it 'runs from the TaskQueue key' do
+    export = create(:recurring_hmis_export, options: { version: '2022' })
+    task = TaskQueue.create!(task_key: :hmis_twenty_twenty_six_upgrade_recurring_exports_from_retired_versions, queued_at: Time.current)
+
+    task.run!
+
+    expect(task.reload.completed_at).to be_present
+    expect(export.reload.options['version']).to eq('2026')
   end
 end
