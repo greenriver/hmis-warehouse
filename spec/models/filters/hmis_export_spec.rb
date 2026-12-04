@@ -129,6 +129,20 @@ RSpec.describe Filters::HmisExport, type: :model do
     end
   end
 
+  describe 'assigning a registered version' do
+    before do
+      exporter_version = described_class::ExporterVersion
+      allow(described_class).to receive(:available_versions).and_return(
+        [exporter_version.new('FY2026', '2026', nil), exporter_version.new('FY2028', '2028', nil)],
+      )
+    end
+
+    it 'keeps a registered version that is not the current version' do
+      filter.version = '2028'
+      expect(filter.version).to eq('2028')
+    end
+  end
+
   describe '#valid_custom_file_types' do
     before { filter.version = '2026' }
 
