@@ -38,6 +38,7 @@ class HmisCsvImporter::ImporterValidationsController < ApplicationController
   def download
     @import = GrdaWarehouse::ImportLog.viewable_by(current_user).
       find_by(importer_log_id: importer_log.id)
+    raise ActiveRecord::RecordNotFound unless @import
 
     @filename = detect_filename
 
