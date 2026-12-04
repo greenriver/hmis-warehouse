@@ -45,3 +45,6 @@ application.register("client-timeline-chart", ClientTimelineChartController)
 
 import SiteMenuController from "./site_menu_controller.js"
 application.register("site-menu", SiteMenuController)
+
+import ConfirmChangeController from "./confirm_change_controller.js"
+application.register("confirm-change", ConfirmChangeController)

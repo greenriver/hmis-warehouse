@@ -213,7 +213,7 @@ module GrdaWarehouse::Hud
     has_many :chronic_justifications, class_name: 'GrdaWarehouse::ClientNotes::ChronicJustification'
     has_many :window_notes, class_name: 'GrdaWarehouse::ClientNotes::WindowNote'
     has_many :anomaly_notes, class_name: 'GrdaWarehouse::ClientNotes::AnomalyNote'
-    has_many :cohort_notes, class_name: 'GrdaWarehouse::ClientNotes::CohortNote'
+    has_many :cohort_notes, class_name: 'GrdaWarehouse::ClientNotes::CohortNote', inverse_of: :client
     has_many :alert_notes, -> { active }, class_name: 'GrdaWarehouse::ClientNotes::Alert'
 
     has_many :anomalies, class_name: 'GrdaWarehouse::Anomaly'
@@ -226,6 +226,7 @@ module GrdaWarehouse::Hud
     has_many :non_confidential_users, through: :non_confidential_user_clients
 
     has_many :cohort_clients, dependent: :destroy
+    has_many :cohort_clients_with_deleted, -> { with_deleted }, class_name: 'GrdaWarehouse::CohortClient'
     has_many :cohorts, through: :cohort_clients, class_name: 'GrdaWarehouse::Cohort'
 
     has_many :enrollment_change_histories
@@ -2532,7 +2533,7 @@ module GrdaWarehouse::Hud
     def force_full_service_history_rebuild
       # If we're already forcing a rebuild, we don't need to clear things again
       self.class.with_advisory_lock([__method__, self.class.name, id].join('_'), timeout_seconds: 0) do
-        # source_enrollments spans data sources, so this can deadlock with an import's mark_tree_as_dead
+        # source_enrollments spans data sources, so this can deadlock with an import updating or soft-deleting Enrollment rows
         GrdaWarehouseBase.retry_on_deadlock("force_full_service_history_rebuild client #{id}") do
           service_history_enrollments.where(record_type: [:entry, :exit, :service, :extrapolated]).delete_all
           source_enrollments.update_all(processed_as: nil)

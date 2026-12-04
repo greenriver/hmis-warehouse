@@ -49,6 +49,7 @@ class HmisCsvImporter::ImporterExtensionsController < ApplicationController
       HmisCsvImporter::HmisCsvCleanup::FixBlankHouseholdIds,
       HmisCsvImporter::HmisCsvCleanup::FixMissingTotalMonthlyIncome,
       HmisCsvImporter::HmisCsvCleanup::MakeSoleMemberHoh,
+      HmisCsvImporter::HmisCsvCleanup::KeepCurrentLivingSituationsOutsideExportRange,
       HmisCsvImporter::PostIngestCleanup::FixIncorrectPersonalIdReferences,
       HmisCsvImporter::Loader::HudKeyRemapper,
       HmisCsvImporter::Loader::UnlinkedRecordFilter,

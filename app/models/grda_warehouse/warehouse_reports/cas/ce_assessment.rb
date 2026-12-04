@@ -91,8 +91,10 @@ class GrdaWarehouse::WarehouseReports::Cas::CeAssessment < OpenStruct
   end
 
   private def source_clients_with_recent_assessments
+    assessment_window_start = @filter.no_assessment_in.days.ago.to_date
+
     GrdaWarehouse::HmisForm.pathways.
-      where(collected_at: (@filter.no_assessment_in.days.ago.to_date..Date.tomorrow)).
+      where(collected_at: assessment_window_start..).
       distinct
   end
 

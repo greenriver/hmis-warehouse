@@ -108,10 +108,133 @@ RSpec.describe GrdaWarehouse::Hud::Project, 'project CSV driver extensions' do
       end
     end
 
-    it 'cannot be run twice for the same project' do
+    it 'keeps other aggregators already configured on the data source' do
+      data_source.update!(
+        import_aggregators: {
+          'Enrollment' => ['Other::Aggregator'],
+          'Exit' => ['Other::ExitAggregator'],
+        },
+      )
+
       project.convert_to_aggregated!
 
-      expect { project.convert_to_aggregated! }.to raise_error(/can only be run once/)
+      expect(data_source.reload.import_aggregators).to eq(
+        'Enrollment' => ['Other::Aggregator', 'HmisCsvImporter::Aggregated::CombineEnrollments'],
+        'Exit' => ['Other::ExitAggregator'],
+      )
+    end
+
+    it 'copies only this project\'s enrollment and exit' do
+      other_project = create(:hud_project, data_source: data_source, organization: organization)
+      other_data_source = create(:source_data_source)
+      other_organization = create(:hud_organization, data_source: other_data_source)
+      same_id_project = create(
+        :hud_project,
+        data_source: other_data_source,
+        organization: other_organization,
+        ProjectID: project.ProjectID,
+      )
+      [other_project, same_id_project].each do |other|
+        other_client = create(:grda_warehouse_hud_client, data_source: other.data_source)
+        other_enrollment = create(
+          :hud_enrollment,
+          data_source: other.data_source,
+          ProjectID: other.ProjectID,
+          PersonalID: other_client.PersonalID,
+        )
+        create(
+          :hud_exit,
+          data_source: other.data_source,
+          EnrollmentID: other_enrollment.EnrollmentID,
+          PersonalID: other_enrollment.PersonalID,
+        )
+      end
+
+      project.convert_to_aggregated!
+
+      aggregate_failures do
+        expect(HmisCsvImporter::Aggregated::Enrollment.pluck(:EnrollmentID)).to contain_exactly(enrollment.EnrollmentID)
+        expect(HmisCsvImporter::Aggregated::Exit.pluck(:ExitID)).to contain_exactly(exit_record.ExitID)
+      end
+    end
+
+    it 'does not duplicate aggregate rows when called twice' do
+      project.convert_to_aggregated!
+      project.convert_to_aggregated!
+
+      aggregate_failures do
+        expect(HmisCsvImporter::Aggregated::Enrollment.count).to eq(1)
+        expect(HmisCsvImporter::Aggregated::Exit.count).to eq(1)
+        expect(data_source.reload.import_aggregators).to eq(
+          'Enrollment' => ['HmisCsvImporter::Aggregated::CombineEnrollments'],
+        )
+      end
+    end
+
+    it 'keeps aggregate rows when combine_enrollments is turned off' do
+      project.convert_to_aggregated!
+      project.update!(combine_enrollments: false)
+
+      expect(HmisCsvImporter::Aggregated::Enrollment.pluck(:EnrollmentID)).to eq([enrollment.EnrollmentID])
+    end
+  end
+
+  describe 'enable_enrollment_aggregation!' do
+    let(:client) { create(:grda_warehouse_hud_client, data_source: data_source) }
+
+    before do
+      create(:hud_enrollment, data_source: data_source, ProjectID: project.ProjectID, PersonalID: client.PersonalID)
+    end
+
+    it 'keeps other aggregators already configured on the data source' do
+      data_source.update!(
+        import_aggregators: {
+          'Enrollment' => ['Other::Aggregator'],
+          'Exit' => ['Other::ExitAggregator'],
+        },
+      )
+
+      project.enable_enrollment_aggregation!
+
+      aggregate_failures do
+        expect(project.reload.combine_enrollments).to be true
+        expect(data_source.reload.import_aggregators).to eq(
+          'Enrollment' => ['Other::Aggregator', 'HmisCsvImporter::Aggregated::CombineEnrollments'],
+          'Exit' => ['Other::ExitAggregator'],
+        )
+      end
+    end
+
+    it 'leaves the aggregate tables unseeded' do
+      expect { project.enable_enrollment_aggregation! }.
+        to not_change(HmisCsvImporter::Aggregated::Enrollment, :count).
+        and not_change(HmisCsvImporter::Aggregated::Exit, :count)
+
+      expect(project.aggregated_enrollments_seeded?).to be false
+    end
+
+    it 'keeps aggregate rows from an earlier run when re-enabled' do
+      project.convert_to_aggregated!
+      project.update!(combine_enrollments: false)
+      seeded_ids = HmisCsvImporter::Aggregated::Enrollment.where(ProjectID: project.ProjectID).pluck(:id)
+
+      project.enable_enrollment_aggregation!
+
+      aggregate = HmisCsvImporter::Aggregated::Enrollment.where(ProjectID: project.ProjectID)
+      aggregate_failures do
+        expect(seeded_ids).not_to be_empty
+        expect(aggregate.pluck(:id)).to match_array(seeded_ids)
+        expect(project.aggregated_enrollments_seeded?).to be true
+      end
+    end
+  end
+
+  describe 'aggregated_enrollments_seeded?' do
+    it 'is false until aggregate rows exist for the project, then true' do
+      client = create(:grda_warehouse_hud_client, data_source: data_source)
+      create(:hud_enrollment, data_source: data_source, ProjectID: project.ProjectID, PersonalID: client.PersonalID)
+
+      expect { project.seed_aggregated_enrollments! }.to change(project, :aggregated_enrollments_seeded?).from(false).to(true)
     end
   end
 

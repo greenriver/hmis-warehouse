@@ -61,7 +61,7 @@ The table below documents columns on the `data_sources` table. "Admin UI" indica
 | `visible_in_window` | Form | When true, clients from this source may appear in the Window into the Warehouse for users who do not have the data source assigned directly. |
 | `obey_consent` | Form | When true, source client details are exposed when a client has a consent (ROI) on file. When false, only users with direct data-source access can see source client details (subject to other access rules). |
 | `service_scannable` | Form | When true, this authoritative data source is available in the service-scanning workflow for creating clients. Only relevant for authoritative non-HMIS sources. |
-| `import_aggregators` | Importer Extensions | JSON map of CSV file name → list of aggregator class names. Runs pre-import aggregation on staged data. Default `{}`. |
+| `import_aggregators` | Importer Extensions | JSON map of CSV file name → list of aggregator class names. Runs pre-import aggregation on staged data. The Combine Enrollments aggregator is enabled per project from the project edit page. See [Cleanups and aggregators](hmis-csv-importer.md#cleanups-and-aggregators). Default `{}`. |
 | `import_cleanups` | Importer Extensions | JSON map of CSV file name → list of cleanup class names. Runs post-load transformations during import. Default `{}`. |
 | `file_path` | Not exposed | Legacy path segment for manual file drops (`manual_import_path`). Largely unused. |
 | `last_imported_at` | Read-only | Timestamp of the last successful HUD CSV import; set by the importer. |
