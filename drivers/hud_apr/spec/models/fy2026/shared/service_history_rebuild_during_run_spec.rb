@@ -102,7 +102,6 @@ RSpec.describe HudApr::Generators::Apr::Fy2026::QuestionSeven, type: :model, exc
   end
 
   it 'counts a night-by-night client whose service history was rebuilt during the run' do
-    pending('9014 item 5: night-by-night service and PIT bed nights are matched by service history ids memoized for the run')
     rebuild = rebuild_before_client_pass_evaluates_rebuilt_client
 
     question.run_question!
