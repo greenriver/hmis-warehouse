@@ -9,14 +9,18 @@
 require 'rails_helper'
 require_relative 'models/datalab_testkit_context'
 
+# Builds the testkit fixpoints for test_kit_fixpoints.yml, which runs this spec with no fixpoint
+# files present. When the fixpoints already exist (a normal CI run), there is nothing to build,
+# so skip the multi-minute restore that would otherwise be thrown away.
 RSpec.describe 'Empty test to load fixpoints' do
   include_context 'datalab testkit context'
   before(:all) do
-    setup
+    @build_fixpoints = !fixpoints_exist?
+    setup if @build_fixpoints
   end
 
   after(:all) do
-    cleanup
+    cleanup if @build_fixpoints
   end
 
   it 'Always Passes' do

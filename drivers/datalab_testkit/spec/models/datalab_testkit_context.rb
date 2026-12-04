@@ -43,17 +43,7 @@ RSpec.shared_context 'datalab testkit context', shared_context: :metadata do
     GrdaWarehouse::Utility.clear!
 
     # Will use stored fixed point if one exists, instead of reprocessing the fixture, delete the pg_fixture to regenerate
-    warehouse_fixture = PgFixtures.new(
-      directory: 'drivers/datalab_testkit/spec/fixpoints',
-      excluded_tables: default_excluded_tables,
-      model: GrdaWarehouseBase,
-    )
-    app_fixture = PgFixtures.new(
-      directory: 'drivers/datalab_testkit/spec/fixpoints',
-      excluded_tables: default_excluded_tables,
-      model: ApplicationRecord,
-    )
-    if warehouse_fixture.exists? && app_fixture.exists?
+    if fixpoints_exist?
       puts "Restoring Fixtures #{Time.current}"
       warehouse_fixture.restore
       app_fixture.restore
@@ -76,6 +66,26 @@ RSpec.shared_context 'datalab testkit context', shared_context: :metadata do
 
   def cleanup
     GrdaWarehouse::Utility.clear!
+  end
+
+  def fixpoints_exist?
+    warehouse_fixture.exists? && app_fixture.exists?
+  end
+
+  def warehouse_fixture
+    PgFixtures.new(
+      directory: 'drivers/datalab_testkit/spec/fixpoints',
+      excluded_tables: default_excluded_tables,
+      model: GrdaWarehouseBase,
+    )
+  end
+
+  def app_fixture
+    PgFixtures.new(
+      directory: 'drivers/datalab_testkit/spec/fixpoints',
+      excluded_tables: default_excluded_tables,
+      model: ApplicationRecord,
+    )
   end
 
   # Cleanup EnrollmentCoC to match single-CoC projects
