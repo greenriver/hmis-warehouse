@@ -140,10 +140,10 @@ Reports implement drilldowns by including the concern and providing report-speci
 A report that runs HUD reports as part of its own run (CoC Mid-Year/End of Year, Project Pass/Fail) can give those reports a breadcrumb back to itself. To add this to another report:
 
 1. Pass `parent_report: self` to `HudReports::ReportInstance.from_filter`.
-2. Include `HudReports::SubReportParent`. It provides `sub_report_link`, which returns nil unless the viewer has `can_view_any_reports?`, the report definition (`self.class.url`), and the run in `viewable_by`.
+2. Include `HudReports::SubReportParent`. It provides `sub_report_link`, which returns nil unless the viewer has the report definition (`self.class.url`) and the run in `viewable_by`. The definition check implies `can_view_any_reports?`.
 3. Implement private `sub_report_return(hud_report, table:, cell:)`, returning `{ label:, path: }` for the part of the report the HUD report fed. `table` and `cell` are set on a cell drill-down page; link to an element id on that row when the report has one.
 
-The shared report, APR question and cell pages render `hud_reports/_parent_report_crumb`, which asks `ReportInstance#parent_report_link` for the breadcrumb. Other HUD pages (SPM, CAPER question pages) need that partial added before their sub-reports show it.
+`hud_reports/_parent_report_crumb` asks `ReportInstance#parent_report_link` for the breadcrumb. It renders on the shared report page (`hud_reports/_show`), the shared cell drill-down header (`hud_reports/_cell_drilldown_header`, used by APR-family and SPM cells), and the APR, CE APR and CAPER question pages (`hud_apr/questions/result`). The SPM report and measure pages and the HOPWA CAPER question pages need the partial added before their sub-reports show it.
 
 ### Search and Export
 

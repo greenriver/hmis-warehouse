@@ -19,8 +19,8 @@ module HudReports::SubReportParent
   extend ActiveSupport::Concern
 
   # @return [Hash, nil] { label:, path: }, or nil when the viewer can't open this report
+  # The definition check implies can_view_any_reports, so that flag isn't checked separately.
   def sub_report_link(hud_report, user:, table: nil, cell: nil)
-    return unless user.can_view_any_reports?
     return unless GrdaWarehouse::WarehouseReports::ReportDefinition.url_viewable_by?(self.class.url, user)
     return unless self.class.viewable_by(user).exists?(id)
 
