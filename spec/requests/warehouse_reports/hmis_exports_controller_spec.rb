@@ -288,6 +288,15 @@ RSpec.describe WarehouseReports::HmisExportsController, type: :request do
     let!(:hmis_export) { create(:grda_warehouse_hmis_export, user_id: user.id) }
     let!(:export_link) { create(:recurring_hmis_export_link, recurring_hmis_export: recurring_export, hmis_export: hmis_export) }
 
+    it 'runs the FY2026 export when the recurring export is updated to an unregistered older version' do
+      allow_any_instance_of(Filters::HmisExport).to receive(:schedule_job).and_call_original
+      patch warehouse_reports_hmis_export_path(hmis_export), params: { filter: { version: '2024', every_n_days: 7 } }
+
+      expect(response).to redirect_to(warehouse_reports_hmis_exports_path)
+      expect { recurring_export.reload.run }.
+        to have_enqueued_job(HmisCsvTwentyTwentySix::ExportJob).with(hash_including(version: '2026'), report_url: anything)
+    end
+
     context 'with valid parameters' do
       let(:update_params) do
         {
