@@ -18,10 +18,21 @@ RSpec.describe HmisCsvImporter::ImporterRestartsController, type: :request do
   let!(:collection) { create(:collection) }
   let!(:paused_log) { create(:hmis_csv_importer_log, data_source: data_source, status: 'paused', completed_at: nil) }
   let!(:upload) { create(:grda_warehouse_upload, data_source: data_source) }
-  let!(:paused_import) { create(:grda_warehouse_import_log, data_source: data_source, importer_log_id: paused_log.id, completed_at: nil, upload: upload, type: 'HmisCsvImporter::ImportLog') }
+  let!(:paused_import) { create(:grda_warehouse_import_log, data_source: data_source, importer_log_id: paused_log.id, completed_at: Time.current, upload: upload, type: 'HmisCsvImporter::ImportLog') }
 
   def import_for(importer_log)
     create(:grda_warehouse_import_log, data_source: importer_log.data_source, importer_log_id: importer_log.id)
+  end
+
+  shared_context 'when the user can upload HUD zips only for another data source' do
+    let(:role) { create(:role, can_view_imports: true) }
+
+    before do
+      upload_role = create(:role, can_upload_hud_zips: true)
+      upload_collection = create(:collection)
+      upload_collection.set_viewables({ data_sources: [other_data_source.id] })
+      setup_access_control(user, upload_role, upload_collection)
+    end
   end
 
   before do
@@ -37,6 +48,8 @@ RSpec.describe HmisCsvImporter::ImporterRestartsController, type: :request do
       end.to have_enqueued_job(Importing::HudZip::ResumeHmisImportJob).with(import_id: paused_import.id)
 
       expect(paused_log.reload.status).to eq('resuming')
+      expect(paused_log.completed_at).to be_nil
+      expect(paused_import.reload.completed_at).to be_nil
       expect(response).to redirect_to(data_source_uploads_path(data_source_id: data_source.id))
     end
 
@@ -89,6 +102,19 @@ RSpec.describe HmisCsvImporter::ImporterRestartsController, type: :request do
         expect(response).to have_http_status(:redirect)
       end
     end
+
+    context 'when the user can upload HUD zips only for another data source' do
+      include_context 'when the user can upload HUD zips only for another data source'
+
+      it 'returns not found and does not resume the import' do
+        expect do
+          put hmis_csv_importer_importer_restart_path(paused_import)
+        end.not_to have_enqueued_job(Importing::HudZip::ResumeHmisImportJob)
+
+        expect(response).to have_http_status(:not_found)
+        expect(paused_log.reload.status).to eq('paused')
+      end
+    end
   end
 
   describe 'GET import log page' do
@@ -100,6 +126,17 @@ RSpec.describe HmisCsvImporter::ImporterRestartsController, type: :request do
 
     context 'when the user can view imports but not upload HUD zips' do
       let(:role) { create(:role, can_view_imports: true) }
+
+      it 'hides the resume link' do
+        get import_path(paused_import)
+
+        expect(response).to have_http_status(:ok)
+        expect(response.body).not_to include(hmis_csv_importer_importer_restart_path(paused_import))
+      end
+    end
+
+    context 'when the user can upload HUD zips only for another data source' do
+      include_context 'when the user can upload HUD zips only for another data source'
 
       it 'hides the resume link' do
         get import_path(paused_import)

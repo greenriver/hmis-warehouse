@@ -35,9 +35,7 @@ RSpec.describe HmisCsvImporter::ImporterValidationsController, type: :request do
     collection.set_viewables({ data_sources: [data_source.id] })
     setup_access_control(user, role, collection)
     sign_in user
-  end
 
-  before do
     create(:hmis_csv_import_inclusion_validation, importer_log_id: own_log.id, source_id: own_source_row.id)
     create(:hmis_csv_import_inclusion_validation, importer_log_id: other_log.id, source_id: other_source_row.id)
   end
@@ -64,6 +62,8 @@ RSpec.describe HmisCsvImporter::ImporterValidationsController, type: :request do
       get hmis_csv_importer_importer_validation_path(own_log, file: 'Enrollment')
 
       expect(response).to have_http_status(:ok)
+      expect(response.body).to include('E-OWN')
+      expect(response.body).not_to include('E-OTHER')
     end
 
     it 'returns not found for an import in a data source the user cannot view' do
