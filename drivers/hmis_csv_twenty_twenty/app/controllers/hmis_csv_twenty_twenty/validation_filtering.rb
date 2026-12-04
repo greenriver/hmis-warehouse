@@ -12,11 +12,11 @@ module HmisCsvTwentyTwenty::ValidationFiltering
   included do
     private def detect_filename
       filename = params[:file] + '.csv'
-      HmisCsvTwentyTwenty::Importer::Importer.importable_files_map.keys.detect { |v| v == filename }
+      HmisCsvTwentyTwenty.importable_files_map.keys.detect { |v| v == filename }
     end
 
     private def pattern
-      '%::' + HmisCsvTwentyTwenty::Importer::Importer.importable_files_map[@filename].downcase
+      '%::' + HmisCsvTwentyTwenty.importable_files_map[@filename].downcase
     end
 
     private def filter_setup
