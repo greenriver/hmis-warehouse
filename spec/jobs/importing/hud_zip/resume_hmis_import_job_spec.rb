@@ -44,6 +44,22 @@ module Importing
         expect(completed_at_during_resume).to be_nil
       end
 
+      it 'sets the import completed_at when the resumed import completes' do
+        allow(importer).to receive(:resume!) { importer_log.update!(status: 'complete', completed_at: Time.current) }
+
+        described_class.perform_now(import_id: import.id)
+
+        expect(import.reload.completed_at).to be_within(1.minute).of(Time.current)
+      end
+
+      it 'leaves the import completed_at empty when the resume does not complete' do
+        allow(importer).to receive(:resume!) { importer_log.update!(status: 'importing') }
+
+        described_class.perform_now(import_id: import.id)
+
+        expect(import.reload.completed_at).to be_nil
+      end
+
       it 'requeues instead of resuming while another import of the data source holds the lock' do
         allow(GrdaWarehouse::DataSource).to receive(:with_advisory_lock).and_call_original
         allow(GrdaWarehouse::DataSource).to receive(:with_advisory_lock).with(lock_name, timeout_seconds: 60).and_return(false)

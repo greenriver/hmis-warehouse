@@ -45,6 +45,8 @@ module Importing::HudZip
       )
       importer.importer_log = importer_log
       importer.resume!
+      # The importer only updates its own log on resume; nothing else sets the import's completed_at.
+      import.update!(completed_at: Time.current) if importer_log.reload.status.to_s == 'complete'
     end
   end
 end
