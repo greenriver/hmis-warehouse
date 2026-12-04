@@ -15,25 +15,5 @@ module HmisCsvTwentyTwenty::Importer
     self.table_name = 'hmis_2020_users'
 
     has_one :destination_record, **hud_assoc(:UserID, 'User')
-
-    def self.involved_warehouse_scope(data_source_id:, project_ids:, date_range:) # rubocop:disable Lint/UnusedMethodArgument
-      warehouse_class.importable.where(data_source_id: data_source_id)
-    end
-
-    def self.warehouse_class
-      GrdaWarehouse::Hud::User
-    end
-
-    # Don't ever mark these for deletion
-    def self.mark_tree_as_dead(data_source_id:, project_ids:, date_range:, pending_date_deleted:, importer_log_id:)
-    end
-
-    def self.hmis_validations
-      {
-        UserID: [
-          class: HmisCsvValidation::NonBlank,
-        ],
-      }
-    end
   end
 end
