@@ -152,6 +152,13 @@ FactoryBot.define do
     end
   end
 
+  factory :fix_any_source_indicators, class: 'GrdaWarehouse::DataSource' do
+    name { 'Fix any source indicators' }
+    short_name { 'Any Source' }
+    source_type { :sftp }
+    import_cleanups { {} }
+  end
+
   factory :make_sole_member_hoh, class: 'GrdaWarehouse::DataSource' do
     name { 'Make sole member HoH' }
     short_name { 'Sole HoH' }
