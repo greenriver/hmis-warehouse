@@ -1,4 +1,14 @@
-# Shape checked by spec/models/continuum_semi_annual_performance/rows_yaml_shape_spec.rb; keys described in docs/features/warehouse/coc-semi-annual-performance.md.
+# Shape checked by spec/models/continuum_semi_annual_performance/rows_yaml_shape_spec.rb.
+#
+# Sections: mid_year, end_of_year, end_of_year_ce. Entry keys:
+#   label          text shown to the user
+#   order          position per project type, such as `es: 4`; a row appears only for the types listed
+#   header, level  a heading row; level 1 is a question heading, level 2 a sub-heading under it
+#   op             value (one cell), sum (several cells) or sum_range (two cells naming the ends of a column range)
+#   cells          report (apr or ce_apr), table and cell
+#   format         count, percent or decimal
+#   source         plain-language description of the cells, such as `APR Table Q6f - Cell C2`;
+#                  copied into each snapshot row and shown in the Source column on the page and in the exports
 mid_year:
   - label: "Q7a: Number of Persons Served"
     order:
