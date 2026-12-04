@@ -132,6 +132,8 @@ The drilldown system provides shared infrastructure for consistent behavior acro
 
 Reports implement drilldowns by including the concern and providing report-specific configuration (export class, route helpers, scope preloading).
 
+A report instance run by another report (for example a CoC semi-annual report's APRs) has `parent_report` set. The shared report, APR question and cell pages render `hud_reports/_parent_report_crumb`, which asks `ReportInstance#parent_report_link` for a breadcrumb back. The parent supplies the link through `sub_report_link(hud_report, user:, table:, cell:)` and returns nil when the viewer can't open it.
+
 ### Search and Export
 
 Drilldowns support optional client search by name, ID, or Personal ID. Snapshot models opt-in by implementing a search interface.

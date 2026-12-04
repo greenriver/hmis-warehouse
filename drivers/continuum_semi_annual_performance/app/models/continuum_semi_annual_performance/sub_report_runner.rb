@@ -49,6 +49,7 @@ module ContinuumSemiAnnualPerformance
         generator.title,
         build_for_questions: RowDefinitions.questions(report.row_set, project_type),
       )
+      hud_report.parent_report = report
       generator.new(hud_report).run!(email: false, manual: false)
       hud_report
     end

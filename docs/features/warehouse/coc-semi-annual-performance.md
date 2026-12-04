@@ -82,6 +82,8 @@ Each value links to the matching cell of its HUD sub-report. `ReportsHelper#dril
 
 Otherwise the value shows without a link. `HudApr::DrilldownPresenter` applies the viewer's PII policy once the link is followed.
 
+`SubReportRunner` sets each sub-report's `parent_report` to the CoC report. The sub-report's report, question and cell pages then show a breadcrumb back to the tab it fed; from a cell page it lands on the row that links to that cell (`ReportsHelper.drilldown_anchor`). `Report#sub_report_link` builds it and returns nothing unless the viewer could open the CoC report: `can_view_any_reports?`, the report definition, and `viewable_by`. Sub-reports run before `parent_report` existed have no breadcrumb.
+
 ## Access and exports
 
 Access follows the standard warehouse report rules in [reports-framework.md](reports-framework.md#registration-and-per-user-access): the report definition must be assigned to the user, and `SimpleReports::ReportInstance.viewable_by` decides whose runs a user sees. The controllers are V2 controllers: they use `authorize_with` (`can_view_any_reports?` plus the report definition) instead of including `WarehouseReportAuthorization`.

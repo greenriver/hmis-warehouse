@@ -226,6 +226,22 @@ module ContinuumSemiAnnualPerformance
       summary_data.transform_values { |data| data['hud_report_id'] }
     end
 
+    # The way back from one of this report's sub-reports: the tab it fed, at the row for the drilled-down cell when given.
+    # @return [Hash, nil] { label:, path: }, or nil when the viewer can't open this report
+    def sub_report_link(hud_report, user:, table: nil, cell: nil)
+      return unless user.can_view_any_reports? && self.class.definition_viewable_by?(user)
+      return unless self.class.viewable_by(user).exists?(id)
+
+      tab = hud_report_ids.key(hud_report.id)
+      return unless tab
+
+      anchor = ContinuumSemiAnnualPerformance::ReportsHelper.drilldown_anchor(table, cell) if table.present? && cell.present?
+      {
+        label: "« #{title}: #{ContinuumSemiAnnualPerformance::ReportsHelper.tab_title(tab)}",
+        path: public_send("#{route_resource_name}_path", self, tab: tab, anchor: anchor),
+      }
+    end
+
     # The projects each sub-report covered when it ran, which can differ from what the filter selects today.
     # Names are resolved and sorted for the viewer so confidential names stay hidden.
     # @return [Array<Hash>] { project_type:, organization_name:, project_name: }

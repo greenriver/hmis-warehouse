@@ -283,6 +283,63 @@ RSpec.describe 'CoC semi-annual performance reports', type: :request, exclude_fi
           end
         end
 
+        describe 'returning from a drill-down' do
+          let(:es_title) { ContinuumSemiAnnualPerformance::ReportsHelper.tab_title(:es) }
+          let(:return_label) { "« #{own_report.title}: #{es_title}" }
+          let(:tab_path) { "#{report_path.call(own_report)}?tab=es" }
+
+          before do
+            hud_report.update!(parent_report: own_report, report_name: 'Annual Performance Report - FY 2026', options: { 'report_version' => 'fy2026' })
+            grant_apr_definition
+            sign_in(own_reports_user)
+          end
+
+          def crumbs
+            Nokogiri::HTML(response.body).css('.crumbs a').map { |a| [a.text.strip, a['href']] }
+          end
+
+          it 'gives the linked row an id the return link can target' do
+            get report_path.call(own_report), params: { tab: 'es' }
+
+            expect(Nokogiri::HTML(response.body).at_css('tr#cell-q7a-b6 td').text.strip).to eq('Persons Served - Total')
+          end
+
+          it 'links the cell drill-down back to the tab and row of the report that ran the APR' do
+            get drilldown_link
+
+            expect(response).to have_http_status(:ok)
+            expect(crumbs).to include([return_label, "#{tab_path}#cell-q7a-b6"])
+          end
+
+          it 'links the APR question page back to the tab of the report that ran the APR' do
+            get Rails.application.routes.url_helpers.result_hud_reports_apr_question_path(apr_id: hud_report.id, id: 'Question 7')
+
+            expect(response).to have_http_status(:ok)
+            expect(crumbs).to include([return_label, tab_path])
+          end
+
+          it 'leaves out the return link when the viewer cannot open the report that ran the APR' do
+            collection.set_viewables({ reports: [apr_definition.id] })
+            Rails.cache.clear
+
+            get drilldown_link
+
+            expect(response).to have_http_status(:ok)
+            expect(crumbs.map(&:last)).to all(satisfy { |href| !href.start_with?(report_path.call(own_report)) })
+            expect(response.body).not_to include(own_report.title)
+          end
+
+          it 'leaves out the return link for a viewer who can open the APR but not the other user\'s report that ran it' do
+            sign_in(user_with_role(can_view_assigned_reports: true, can_view_all_hud_reports: true))
+
+            get drilldown_link
+
+            expect(response).to have_http_status(:ok)
+            expect(crumbs.map(&:last)).to all(satisfy { |href| !href.start_with?(report_path.call(own_report)) })
+            expect(response.body).not_to include(own_report.title)
+          end
+        end
+
         it 'falls back to the summary tab for an unknown tab' do
           sign_in(own_reports_user)
 
