@@ -435,7 +435,6 @@ RSpec.describe GrdaWarehouse::Tasks::ProjectCleanup, type: :model do
     end
 
     it "keeps the moved project's service history, joined to the project, until the rebuild runs" do
-      pending('9014 item 4: rows of a moved project are deleted and only rebuilt by a queued job')
       expect(service_history_for(moving_enrollment).entry).to exist
       move_project_to_new_organization
       hold_queued_rebuilds
@@ -468,6 +467,25 @@ RSpec.describe GrdaWarehouse::Tasks::ProjectCleanup, type: :model do
       rows_after = service_history_for(unmoved_enrollment).order(:id).pluck(:id, :organization_id, :project_name)
       expect(rows_after).to eq(rows_before)
       expect(entry_rows_joined_to(unmoved_project).where(enrollment_group_id: unmoved_enrollment.EnrollmentID)).to exist
+    end
+
+    # Regression guard for the fix, green before and after: repairing moved projects must not
+    # resurrect rows whose project is really gone.
+    context 'when the project is soft-deleted rather than moved' do
+      def soft_delete_project
+        # As the importer does
+        moving_project.update!(DateDeleted: Time.current)
+      end
+
+      it "removes the deleted project's service history" do
+        expect(service_history_for(moving_enrollment)).to exist
+        soft_delete_project
+        hold_queued_rebuilds
+
+        run_cleanup
+
+        expect(service_history_for(moving_enrollment)).not_to exist
+      end
     end
   end
 end

@@ -85,16 +85,17 @@ The hash covers the enrollment, its exit, its services (for every project type),
 
 Two consequences of what the hash covers:
 
-- The hash covers `ProjectID`, not the project's type. A type change is caught by `ProjectCleanup` (it compares the type on existing service history rows to the project), which forces the rebuild. Until the nightly job runs, flags reflect the old type.
+- The hash covers `ProjectID`, not the project's type. A type change is caught by `ProjectCleanup` (see [Project changes caught by `ProjectCleanup`](#project-changes-caught-by-projectcleanup)), which forces the rebuild. Until the nightly job runs, flags reflect the old type.
 - Current Living Situations are hashed only for Street Outreach projects, so a CLS change on any other enrollment doesn't trigger a rebuild.
 
-Feature code doesn't write to `service_history_enrollments` or `service_history_services`. `GrdaWarehouse::Tasks::ServiceHistory::Enrollment` generates the rows. Besides each enrollment's own rebuild, rows are deleted only by the nightly cleanup and purge tasks, by `Enrollment.ensure_there_are_no_extra_enrollments_in_service_history` after each HMIS CSV import, by `PrepareInvalidatedClientForRebuild` (run from `ServiceHistory::Builder.queue_clients`) for invalidated clients, and by `Client#force_full_service_history_rebuild` (see [Invalidating a destination client](#invalidating-a-destination-client)). Other code invalidates the enrollment or client and lets the builder run. Rebuilds are enqueued through `GrdaWarehouse::Tasks::ServiceHistory::Enrollment.queue_enrollments`, which takes the advisory lock and skips ids already queued, rather than by enqueuing the batch job directly.
+Feature code doesn't write to `service_history_enrollments` or `service_history_services`. `GrdaWarehouse::Tasks::ServiceHistory::Enrollment` generates the rows. Besides each enrollment's own rebuild, rows are deleted only by the cleanup and purge tasks, by `Enrollment.ensure_there_are_no_extra_enrollments_in_service_history` after each HMIS CSV import, by `PrepareInvalidatedClientForRebuild` (run from `ServiceHistory::Builder.queue_clients`) for invalidated clients, and by `Client#force_full_service_history_rebuild` (see [Invalidating a destination client](#invalidating-a-destination-client)). Other code invalidates the enrollment or client and lets the builder run. Rebuilds are enqueued through `GrdaWarehouse::Tasks::ServiceHistory::Enrollment.queue_enrollments`, which takes the advisory lock and skips ids already queued, rather than by enqueuing the batch job directly.
 
-### Automatic Rebuild via Daily Project Cleanup Task
+### Project changes caught by `ProjectCleanup`
 
-A daily `ProjectCleanup` task automatically detects and fixes several types of project-related inconsistencies:
+`ProjectCleanup` runs nightly and after each [HMIS CSV import](hmis-csv-importer.md). It automatically detects and fixes several types of project-related inconsistencies:
 
-- **Project moves:** When a project is moved to a different organization, its service history enrollment rows are deleted and the enrollments invalidated, so they are missing from reports until the rebuild finishes
+- **Project moves:** When a project is moved to a different organization, the organization on its service history rows is updated in place and the enrollments are invalidated, so the rows stay available while the rebuild runs. Rows whose project no longer exists are deleted.
+- **Project type changes:** When the project type on service history rows doesn't match the project, the rows get the project's type and the enrollments are invalidated
 - **Homeless status mismatches:** When the `homeless` or `literally_homeless` flags in service history don't match what they should be for the project's type (checked for the last 2 years), enrollments are invalidated
 - **Project name changes:** Project names in service history are automatically updated when they don't match the source
 
