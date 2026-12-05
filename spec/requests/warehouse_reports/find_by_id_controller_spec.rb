@@ -284,12 +284,13 @@ RSpec.describe 'WarehouseReports::FindByIdController', type: :request do
       expect(html_rows.map(&:first)).to eq([open_destination_client.id.to_s])
     end
 
-    it 'counts a zero-padded id longer than 18 digits as the same id' do
+    it 'counts a plain id and its zero-padded form longer than 18 digits as one id' do
       stub_const('WarehouseReports::FindByIdController::MAX_IDS', 1)
 
-      search([open_destination_client.id.to_s.rjust(22, '0')])
+      search([open_destination_client.id, open_destination_client.id.to_s.rjust(22, '0')])
 
       expect(html_rows.map(&:first)).to eq([open_destination_client.id.to_s])
+      expect(response.body).not_to include('Search at most 1 ids at a time.')
     end
 
     it 'counts a repeated id once' do
