@@ -33,7 +33,7 @@ RSpec.describe 'WarehouseReports::FindByIdController', type: :request do
   let!(:restricted_source_client) { create(:hmis_hud_client, data_source: hmis_ds, first_name: 'Restricted', last_name: 'Client') }
   let!(:restricted_destination_client) { create(:grda_warehouse_hud_client, FirstName: 'Restricted', LastName: 'Client', SSN: '111223333', DOB: Date.new(1990, 1, 1)) }
   let!(:open_source_client) { create(:hmis_hud_client, data_source: hmis_ds, first_name: 'Open', last_name: 'Client') }
-  let!(:open_destination_client) { create(:grda_warehouse_hud_client, FirstName: 'Open', LastName: 'Client', SSN: '999887777', DOB: Date.new(1985, 6, 15)) }
+  let!(:open_destination_client) { create(:grda_warehouse_hud_client, FirstName: 'Open', LastName: 'Client', SSN: '999887777', DOB: Date.new(1985, 6, 15), VeteranStatus: 1) }
   let!(:restricted_enrollment) { create(:hud_enrollment, client: GrdaWarehouse::Hud::Client.find(restricted_source_client.id), data_source: hmis_ds, project: project) }
   let!(:open_enrollment) { create(:hud_enrollment, client: GrdaWarehouse::Hud::Client.find(open_source_client.id), data_source: hmis_ds, project: project) }
 
@@ -94,13 +94,14 @@ RSpec.describe 'WarehouseReports::FindByIdController', type: :request do
     expect(html_rows.first[1..2]).to eq(['Name Redacted', 'Name Redacted'])
     expect(response.body).not_to include('111223333')
     expect(response.body).not_to include('111-22-3333')
-    expect(response.body).not_to include('1990-01-01')
+    expect(html_rows.first[3]).to eq('Redacted')
+    expect(html_rows.first[4]).to eq('Redacted')
   end
 
   it 'shows an unrestricted client name, SSN, and DOB in the html table' do
     search([open_destination_client.id])
 
-    expect(html_rows).to contain_exactly(include(open_destination_client.id.to_s, 'Client', 'Open', '999-88-7777'))
+    expect(html_rows).to eq([[open_destination_client.id.to_s, 'Client', 'Open', '999-88-7777', 'Jun 15, 1985', 'Yes']])
   end
 
   it 'redacts the name, SSN, and DOB of a restricted client in the Excel export' do
@@ -125,6 +126,8 @@ RSpec.describe 'WarehouseReports::FindByIdController', type: :request do
     expect(row[1]).to eq('Open')
     expect(row[2]).to eq('Client')
     expect(row[3].to_s).to eq('999-88-7777')
+    expect(row[4].to_s).to eq('Jun 15, 1985')
+    expect(row[5]).to eq(1)
   end
 
   it 'redacts name, SSN, and DOB in the Excel export when detail downloads exclude PII' do
@@ -164,7 +167,20 @@ RSpec.describe 'WarehouseReports::FindByIdController', type: :request do
       search([open_destination_client.id])
 
       expect(response.body).not_to include('>Open<')
-      expect(response.body).to include('Name Redacted')
+      expect(html_rows.first[1..2]).to eq(['Name Redacted', 'Name Redacted'])
+    end
+
+    it 'redacts the name of a visible client in the Excel export' do
+      GrdaWarehouse::Config.first_or_create.update!(include_pii_in_detail_downloads: true)
+      GrdaWarehouse::Config.invalidate_cache
+
+      search([open_destination_client.id], format: :xlsx)
+
+      row = xlsx_data_rows.find { |r| r[0] == open_destination_client.id }
+      expect(row[1]).to eq('Name Redacted')
+      expect(row[2]).to eq('Name Redacted')
+      expect(row[3].to_s).to eq('999-88-7777')
+      expect(row[4].to_s).to eq('Jun 15, 1985')
     end
   end
 
@@ -176,9 +192,35 @@ RSpec.describe 'WarehouseReports::FindByIdController', type: :request do
     it 'masks the SSN and DOB of a visible client' do
       search([open_destination_client.id])
 
-      expect(html_rows).to contain_exactly(include('XXX-XX-7777'))
+      expect(html_rows).to eq([[open_destination_client.id.to_s, 'Client', 'Open', 'XXX-XX-7777', 'Redacted', 'Yes']])
       expect(response.body).not_to include('999-88-7777')
-      expect(response.body).not_to include('1985-06-15')
+    end
+
+    it 'masks the SSN and DOB of a visible client in the Excel export' do
+      GrdaWarehouse::Config.first_or_create.update!(include_pii_in_detail_downloads: true)
+      GrdaWarehouse::Config.invalidate_cache
+
+      search([open_destination_client.id], format: :xlsx)
+
+      row = xlsx_data_rows.find { |r| r[0] == open_destination_client.id }
+      expect(row[1]).to eq('Open')
+      expect(row[2]).to eq('Client')
+      expect(row[3].to_s).to eq('XXX-XX-7777')
+      expect(row[4]).to eq('Redacted')
+    end
+  end
+
+  context 'when the role cannot view reports' do
+    let!(:role) do
+      create(:role, can_view_all_reports: false, can_view_assigned_reports: false, can_view_clients: true, can_view_client_name: true, can_view_full_ssn: true, can_view_full_dob: true)
+    end
+
+    it 'refuses the search and returns no client data' do
+      search([open_destination_client.id])
+
+      expect(response).to have_http_status(:redirect)
+      expect(response.body).not_to include('999-88-7777')
+      expect(response.body).not_to include('Open')
     end
   end
 
