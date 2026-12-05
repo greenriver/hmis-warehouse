@@ -23,11 +23,11 @@ RSpec.feature 'RRH/PSH chart drill-down modal', type: :rails_system do
 
   # The handlers read different fields of the chart instance and click point;
   # this gives each class the shape it needs.
-  def follow_link_script(chart_class, name: 'All')
+  def follow_link_script(chart_class, name: 'All', id: 'destination-group')
     <<~JS
       App.WarehouseReports.Rrh.#{chart_class}.prototype._follow_link.call(
         { support_url: '#{support_url}', data: { labels: ['x', '#{month}', '#{month}'] } },
-        { index: 0, id: 'destination-group', name: #{name.to_json} }
+        { index: 0, id: #{id.to_json}, name: #{name.to_json} }
       )
     JS
   end
@@ -51,27 +51,34 @@ RSpec.feature 'RRH/PSH chart drill-down modal', type: :rails_system do
       it "opens only the ajax modal for a #{chart_class} chart click" do
         page.execute_script(follow_link_script(chart_class))
 
+        expect(page).to have_css('#ajax-modal', text: /supporting data/i)
         expect(page).to have_css('.modal.show', count: 1)
         expect(page).to have_css('#ajax-modal.show')
         expect(page).to have_no_css('#inactive-session-modal .modal.show')
-        expect(page).to have_css('#ajax-modal', text: /supporting data/i)
       end
     end
 
-    it 'keeps an ampersand in a project name inside the selected_project param' do
-      page.execute_script(<<~JS)
-        window.requestedUrls = [];
-        var originalAjax = $.ajax;
-        $.ajax = function(options) {
-          window.requestedUrls.push(options.url);
-          return originalAjax.apply($, arguments);
-        };
-      JS
-      page.execute_script(follow_link_script('Makeup', name: 'A & B'))
+    {
+      'Time' => { name: 'A & B', param: 'selected_project=A%20%26%20B' },
+      'Makeup' => { name: 'A & B', param: 'selected_project=A%20%26%20B' },
+      'Returns' => { name: 'A & B', param: 'selected_project=A%20%26%20B' },
+      'Destination' => { id: 'A & B', param: 'destination=A%20%26%20B' },
+    }.each do |chart_class, expected|
+      it "encodes an ampersand in the #{chart_class} chart click param" do
+        page.execute_script(<<~JS)
+          window.requestedUrls = [];
+          var originalAjax = $.ajax;
+          $.ajax = function(options) {
+            window.requestedUrls.push(options.url);
+            return originalAjax.apply($, arguments);
+          };
+        JS
+        page.execute_script(follow_link_script(chart_class, **expected.slice(:name, :id)))
 
-      requested = page.evaluate_script('window.requestedUrls')
-      expect(requested.size).to eq(1)
-      expect(requested.first).to include('selected_project=A%20%26%20B')
+        requested = page.evaluate_script('window.requestedUrls')
+        expect(requested.size).to eq(1)
+        expect(requested.first).to include(expected[:param])
+      end
     end
   end
 

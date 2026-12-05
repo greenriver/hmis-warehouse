@@ -40,8 +40,8 @@ class window.AjaxModal
       },
       complete: (xhr, status) =>
         return if status == 'abort'
-        @loading.hide()
         @content.html xhr.responseText
+    @request
 
   _registerForms: ->
     # scope.find(@formTriggersSelector).attr('data-remote', true)
@@ -70,6 +70,7 @@ class window.AjaxModal
 
   _registerOnHide: ->
     @modal.on "hidden.bs.modal", =>
+      @request?.abort()
       @reset()
       history.replaceState({}, 'Modal', @initialPath);
 

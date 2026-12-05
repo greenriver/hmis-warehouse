@@ -29,9 +29,9 @@ RSpec.feature 'AjaxModal#loadUrl', type: :rails_system do
     it 'opens only the ajax modal and loads the response into it' do
       page.execute_script("window.ajaxModalInstance.loadUrl('#{url}')")
 
+      expect(page).to have_css(content_selector, text: 'No data available in table')
       expect(page).to have_css('.modal.show', count: 1)
       expect(page).to have_css('#ajax-modal.show')
-      expect(page).to have_css(content_selector, text: 'No data available in table')
     end
 
     it 'replaces earlier content with the loading frame before the new response arrives' do
@@ -54,6 +54,41 @@ RSpec.feature 'AjaxModal#loadUrl', type: :rails_system do
       expect(synchronous_state['text']).not_to include('sentinel')
       expect(synchronous_state['hasClose']).to eq(1)
       expect(page).to have_css(content_selector, text: 'No data available in table')
+    end
+
+    it 'aborts the earlier request when a second url is loaded' do
+      first_status = page.evaluate_script(<<~JS)
+        (function() {
+          var first = window.ajaxModalInstance.loadUrl('#{url}');
+          window.ajaxModalInstance.loadUrl('#{url}');
+          return first.statusText;
+        })()
+      JS
+
+      expect(first_status).to eq('abort')
+      expect(page).to have_css(content_selector, text: 'No data available in table')
+    end
+
+    it 'aborts the request when the modal finishes hiding' do
+      page.execute_script(<<~JS)
+        $('#ajax-modal').one('shown.bs.modal', function() { this.setAttribute('data-shown', 'true'); });
+        window.ajaxModalInstance.loadUrl('#{url}');
+      JS
+      expect(page).to have_css('#ajax-modal[data-shown]')
+      page.execute_script(<<~JS)
+        window.__abortCalls = 0;
+        window.__req = window.ajaxModalInstance.loadUrl('#{url}');
+        var originalAbort = window.__req.abort;
+        window.__req.abort = function() {
+          window.__abortCalls += 1;
+          return originalAbort.apply(this, arguments);
+        };
+        $('#ajax-modal').one('hidden.bs.modal', function() { this.setAttribute('data-hidden', 'true'); });
+        window.ajaxModalInstance.close();
+      JS
+      expect(page).to have_css('#ajax-modal[data-hidden]', visible: :all)
+
+      expect(page.evaluate_script('window.__abortCalls')).to eq(1)
     end
   end
 end
