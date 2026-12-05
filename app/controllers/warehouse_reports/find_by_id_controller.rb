@@ -18,11 +18,14 @@ module WarehouseReports
     end
 
     def search
-      @ids = id_params[:id].to_s.strip.split(/\W+/).uniq
-      @clients = if @ids.empty?
-        []
-      elsif @ids.size > MAX_IDS
+      @ids = id_params[:id].to_s.scan(/\d+/).uniq
+      if @ids.size > MAX_IDS
         flash.now[:alert] = "Search at most #{MAX_IDS} ids at a time."
+        @clients = []
+        return render(:search, formats: [:html], content_type: 'text/html')
+      end
+
+      @clients = if @ids.empty?
         []
       else
         client_source.where(id: @ids).

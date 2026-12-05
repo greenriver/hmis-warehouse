@@ -91,11 +91,10 @@ RSpec.describe 'WarehouseReports::FindByIdController', type: :request do
     search([restricted_destination_client.id])
 
     expect(html_rows.map(&:first)).to eq([restricted_destination_client.id.to_s])
-    expect(response.body).not_to include('>Restricted<')
+    expect(html_rows.first[1..2]).to eq(['Name Redacted', 'Name Redacted'])
     expect(response.body).not_to include('111223333')
     expect(response.body).not_to include('111-22-3333')
     expect(response.body).not_to include('1990-01-01')
-    expect(response.body).to include('Name Redacted')
   end
 
   it 'shows an unrestricted client name, SSN, and DOB in the html table' do
@@ -198,13 +197,23 @@ RSpec.describe 'WarehouseReports::FindByIdController', type: :request do
       search(visible_ids + [restricted_destination_client.id])
 
       expect(html_rows).to be_empty
-      expect(response.body).to include('at most 2 ids')
+      expect(response.body).to include('Search at most 2 ids at a time.')
     end
 
-    it 'returns no data rows in the Excel export' do
+    it 'shows the limit as an html page instead of an Excel file when the download exceeds it' do
       search(visible_ids + [restricted_destination_client.id], format: :xlsx)
 
-      expect(xlsx_data_rows).to be_empty
+      expect(response.media_type).to eq('text/html')
+      expect(response.body).to include('Search at most 2 ids at a time.')
+      expect(html_rows).to be_empty
+    end
+
+    it 'ignores leading separators when counting ids' do
+      stub_const('WarehouseReports::FindByIdController::MAX_IDS', 1)
+
+      search(['', open_destination_client.id])
+
+      expect(html_rows.map(&:first)).to eq([open_destination_client.id.to_s])
     end
 
     it 'returns every row when the id count equals the limit' do
