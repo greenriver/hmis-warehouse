@@ -61,6 +61,10 @@ RSpec.describe 'Fix any source indicators', type: :model do
       expect([indicators('IB-2'), indicators('IB-3')]).to eq([[0, 0, 0], [1, 1, 1]])
     end
 
+    it 'leaves IncomeFromAnySource alone when the Yes source amount is 0.00' do
+      expect(indicators('IB-4').first).to eq(0)
+    end
+
     it 'does not change staging rows from another import' do
       other = staging_class.find_by(IncomeBenefitsID: 'IB-OTHER')
       expect(other.IncomeFromAnySource).to eq(0)
@@ -127,6 +131,7 @@ RSpec.describe 'Fix any source indicators', type: :model do
       PersonalID: 'C-1',
       IncomeFromAnySource: 0,
       Earned: 1,
+      EarnedAmount: '50',
       data_source_id: data_source.id,
       importer_log_id: other_log.id,
       pre_processed_at: Time.current,
