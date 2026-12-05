@@ -59,9 +59,7 @@ class App.WarehouseReports.Rrh.Returns
     return unless @support_url.length > 1
     # if @data.projects_selected == true
     bucket = @data.labels[d.index]
-    url = @support_url + encodeURI("&selected_project=#{d.name}&bucket=#{bucket}")
+    url = @support_url + "&selected_project=#{encodeURIComponent(d.name)}&bucket=#{encodeURIComponent(bucket)}"
     # console.log(d, @data, url)
 
-    $('.modal .modal-content').html('Loading...')
-    $('.modal').modal('show')
-    $('.modal .modal-content').load(url)
+    window.ajaxModalInstance.loadUrl(url)
