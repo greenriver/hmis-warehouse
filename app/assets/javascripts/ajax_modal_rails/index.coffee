@@ -12,6 +12,7 @@ class window.AjaxModal
     @title = @modal.find("[data-ajax-modal-title]")
     @content = @modal.find("[data-ajax-modal-content]")
     @footer = @modal.find("[data-ajax-modal-footer]")
+    @initialContent = @content.html()
 
     @listen()
 
@@ -24,18 +25,23 @@ class window.AjaxModal
   _registerLinks: ->
     $('body').on 'click', @linkTriggersSelector, (e) =>
       e.preventDefault()
-      @open()
       history.replaceState({}, 'Modal', $(e.target).attr("href"))
-      $.ajax
-        url: e.currentTarget.getAttribute("href"),
-        dataType: 'html',
-        headers: {
-          'X-AJAX-MODAL': true
-        },
-        complete: (xhr, status) =>
-          @loading.hide()
-          @content.html xhr.responseText
-          @open
+      @loadUrl(e.currentTarget.getAttribute("href"))
+
+  loadUrl: (url) ->
+    @request?.abort()
+    @content.html(@initialContent)
+    @open()
+    @request = $.ajax
+      url: url,
+      dataType: 'html',
+      headers: {
+        'X-AJAX-MODAL': true
+      },
+      complete: (xhr, status) =>
+        return if status == 'abort'
+        @loading.hide()
+        @content.html xhr.responseText
 
   _registerForms: ->
     # scope.find(@formTriggersSelector).attr('data-remote', true)
