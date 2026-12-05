@@ -73,8 +73,12 @@ module Reporting
           enrollments[row.first] = row_to_hash(row, enrollment_columns.keys)
         end
 
-        # if we didn't find any enrollments in this batch, skip it
-        next unless enrollments.present?
+        # if we didn't find any enrollments in this batch, remove the batch's rows
+        # left by earlier runs and skip it
+        if enrollments.blank?
+          self.class.where(client_id: ids).delete_all
+          next
+        end
 
         # create an array with a record for each enrollment that includes the first and last date seen
         service_data(enrollments.keys).pluck_in_batches(shs_columns.values, batch_size: 400_000) do |batch|

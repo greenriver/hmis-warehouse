@@ -208,5 +208,24 @@ RSpec.describe Reporting::Return, type: :model do
         expect(Reporting::Return.where(client_id: client_a.id)).to be_empty
       end
     end
+
+    context 'when a batch has no enrollments in the lookback window' do
+      before do
+        # A row from an earlier run whose enrollment no longer exists
+        Reporting::Return.create!(
+          client_id: client_a.id,
+          service_history_enrollment_id: 0,
+          record_type: 'service',
+          first_date_in_program: Date.new(2025, 8, 15),
+          start_date: Date.new(2025, 8, 15),
+        )
+      end
+
+      it 'removes stale rows for those clients' do
+        run_stays(client_ids: [client_a.id], expected_enrollment_count: 0)
+
+        expect(Reporting::Return.where(client_id: client_a.id)).to be_empty
+      end
+    end
   end
 end
