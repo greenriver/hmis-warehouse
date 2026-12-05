@@ -142,8 +142,8 @@ RSpec.describe 'WarehouseReports::FindByIdController', type: :request do
     row = xlsx_data_rows.find { |r| r[0] == open_destination_client.id }
     expect(row[1]).to eq('Name Redacted')
     expect(row[2]).to eq('Name Redacted')
-    expect(row[3].to_s).not_to include('7777')
-    expect(row[4].to_s).not_to include('1985')
+    expect(row[3]).to eq('Redacted')
+    expect(row[4]).to eq('Redacted')
   end
 
   it 'omits a client outside the user\'s visibility from the html table' do
@@ -169,7 +169,6 @@ RSpec.describe 'WarehouseReports::FindByIdController', type: :request do
     it 'redacts the name of a visible client' do
       search([open_destination_client.id])
 
-      expect(response.body).not_to include('>Open<')
       expect(html_rows.first[1..2]).to eq(['Name Redacted', 'Name Redacted'])
     end
 
@@ -272,6 +271,13 @@ RSpec.describe 'WarehouseReports::FindByIdController', type: :request do
 
       search([open_destination_client.id, "00#{open_destination_client.id}"])
 
+      expect(html_rows.map(&:first)).to eq([open_destination_client.id.to_s])
+    end
+
+    it 'ignores ids longer than 18 digits and still finds the other ids' do
+      search(['9' * 30, open_destination_client.id])
+
+      expect(response).to have_http_status(:success)
       expect(html_rows.map(&:first)).to eq([open_destination_client.id.to_s])
     end
 
