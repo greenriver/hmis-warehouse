@@ -228,4 +228,28 @@ RSpec.describe Reporting::Return, type: :model do
       end
     end
   end
+
+  describe '#populate!' do
+    context 'when no housed client has enrollments in the lookback window' do
+      before do
+        allow(instance).to receive(:client_ids).and_return([client_a.id])
+        # A row from an earlier run whose enrollment no longer exists
+        Reporting::Return.create!(
+          client_id: client_a.id,
+          service_history_enrollment_id: 0,
+          record_type: 'service',
+          first_date_in_program: Date.new(2025, 8, 15),
+          start_date: Date.new(2025, 8, 15),
+        )
+      end
+
+      it 'removes stale rows' do
+        expect(instance.enrollment_data([client_a.id])).not_to exist
+
+        instance.populate!
+
+        expect(Reporting::Return.where(client_id: client_a.id)).to be_empty
+      end
+    end
+  end
 end

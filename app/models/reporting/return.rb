@@ -14,7 +14,6 @@ module Reporting
 
     def populate!
       setup_notifier('ReportingSetupJob')
-      return unless enrollment_data(client_ids).exists?
 
       status = Reporting::Return.with_advisory_lock(Reporting::Housed::ADVISORY_LOCK_KEY, timeout_seconds: 0) do
         stays
@@ -125,9 +124,10 @@ module Reporting
         transaction do
           self.class.where(client_id: ids).delete_all
           if batch_of_stays.any?
-            # import is positional; finalize_stay guarantees every stay has the same key order
+            # import is positional, so pull each stay's values in header order
             headers = batch_of_stays.first.keys
-            self.class.import(headers, batch_of_stays.map(&:values))
+            rows = batch_of_stays.map { |stay| stay.values_at(*headers) }
+            self.class.import(headers, rows)
           end
           added += batch_of_stays.count
           if send_ping
