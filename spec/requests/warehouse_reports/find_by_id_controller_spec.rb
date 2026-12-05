@@ -105,6 +105,9 @@ RSpec.describe 'WarehouseReports::FindByIdController', type: :request do
   end
 
   it 'redacts the name, SSN, and DOB of a restricted client in the Excel export' do
+    GrdaWarehouse::Config.first_or_create.update!(include_pii_in_detail_downloads: true)
+    GrdaWarehouse::Config.invalidate_cache
+
     search([restricted_destination_client.id], format: :xlsx)
 
     expect(response).to have_http_status(:success)
@@ -224,7 +227,7 @@ RSpec.describe 'WarehouseReports::FindByIdController', type: :request do
     end
   end
 
-  context 'when the search exceeds the id limit' do
+  context 'with a stubbed id limit' do
     let!(:second_open_destination_client) { create(:grda_warehouse_hud_client, FirstName: 'Second', LastName: 'Client') }
     let!(:second_open_source_client) { create(:hmis_hud_client, data_source: hmis_ds, first_name: 'Second', last_name: 'Client') }
     let!(:second_open_enrollment) { create(:hud_enrollment, client: GrdaWarehouse::Hud::Client.find(second_open_source_client.id), data_source: hmis_ds, project: project) }
@@ -262,6 +265,14 @@ RSpec.describe 'WarehouseReports::FindByIdController', type: :request do
       search(visible_ids)
 
       expect(html_rows.map(&:first)).to match_array(visible_ids.map(&:to_s))
+    end
+
+    it 'counts an id with leading zeros as the same id' do
+      stub_const('WarehouseReports::FindByIdController::MAX_IDS', 1)
+
+      search([open_destination_client.id, "00#{open_destination_client.id}"])
+
+      expect(html_rows.map(&:first)).to eq([open_destination_client.id.to_s])
     end
 
     it 'counts a repeated id once' do
