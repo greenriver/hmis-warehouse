@@ -36,7 +36,6 @@ class App.DataQualityReports.PHDestination extends App.DataQualityReports.Base
             "#{v}%"
    _follow_link: (d, element) =>
     return unless @support_url
-    console.log @data
     project_id = @data.projects[d.name]
     if @support_url.includes('individual') # VersionFour support links are different
       url = @support_url + "&selected_project_id=#{encodeURIComponent(project_id)}"
