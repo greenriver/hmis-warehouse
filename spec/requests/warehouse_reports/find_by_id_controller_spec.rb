@@ -284,6 +284,12 @@ RSpec.describe 'WarehouseReports::FindByIdController', type: :request do
       expect(html_rows.map(&:first)).to eq([open_destination_client.id.to_s])
     end
 
+    it 'finds a client by a zero-padded id longer than 18 digits' do
+      search([open_destination_client.id.to_s.rjust(22, '0')])
+
+      expect(html_rows.map(&:first)).to eq([open_destination_client.id.to_s])
+    end
+
     it 'counts a plain id and its zero-padded form longer than 18 digits as one id' do
       stub_const('WarehouseReports::FindByIdController::MAX_IDS', 1)
 
