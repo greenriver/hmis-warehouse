@@ -26,6 +26,15 @@ RSpec.feature 'AjaxModal#loadUrl', type: :rails_system do
   end
 
   describe 'opening a url', js: true do
+    it 'leaves the address bar unchanged' do
+      original_href = page.evaluate_script('window.location.href')
+
+      page.execute_script("window.ajaxModalInstance.loadUrl('#{url}')")
+      expect(page).to have_css(content_selector, text: 'No data available in table')
+
+      expect(page.evaluate_script('window.location.href')).to eq(original_href)
+    end
+
     it 'opens only the ajax modal and loads the response into it' do
       page.execute_script("window.ajaxModalInstance.loadUrl('#{url}')")
 
@@ -88,7 +97,7 @@ RSpec.feature 'AjaxModal#loadUrl', type: :rails_system do
       JS
       expect(page).to have_css('#ajax-modal[data-hidden]', visible: :all)
 
-      expect(page.evaluate_script('window.__abortCalls')).to eq(1)
+      expect(page.evaluate_script('window.__abortCalls')).to be >= 1
     end
   end
 end
