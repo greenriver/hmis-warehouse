@@ -15,7 +15,7 @@ sources:
 
 # CoC Semi-Annual Performance Reports
 
-The CoC Mid-Year Performance Report and the CoC End of Year Performance Report summarize APR and CE APR results by project type for one CoC. Both live in `drivers/continuum_semi_annual_performance` as STI subclasses (`ContinuumSemiAnnualPerformance::MidYearReport`, `ContinuumSemiAnnualPerformance::EndOfYearReport`) of `SimpleReports::ReportInstance`, sharing the base class `ContinuumSemiAnnualPerformance::Report`. They appear under "Performance" in the report list.
+The CoC Mid-Year Performance Report and the CoC End of Year Performance Report summarize APR results by project type for one CoC; End of Year also summarizes CE APR results. Both live in `drivers/continuum_semi_annual_performance` as STI subclasses (`ContinuumSemiAnnualPerformance::MidYearReport`, `ContinuumSemiAnnualPerformance::EndOfYearReport`) of `SimpleReports::ReportInstance`, sharing the base class `ContinuumSemiAnnualPerformance::Report`. They appear under "Performance" in the report list.
 
 This doc does not cover the APR and CE APR generators. See [hud-report-framework.md](hud-report-framework.md).
 
