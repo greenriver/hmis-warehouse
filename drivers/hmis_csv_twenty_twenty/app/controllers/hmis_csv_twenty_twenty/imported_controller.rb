@@ -14,6 +14,8 @@ class HmisCsvTwentyTwenty::ImportedController < ApplicationController
     @filename = HmisCsvTwentyTwenty::Importer::Importer.importable_files_map.keys.detect { |v| v == params[:file] }
     @import = GrdaWarehouse::ImportLog.viewable_by(current_user).
       find_by(importer_log_id: log.id)
+    raise ActiveRecord::RecordNotFound unless @import
+
     @klass = HmisCsvTwentyTwenty::Importer::Importer.importable_files[@filename]
     @data = @klass.where(importer_log_id: log.id).
       order(@klass.hud_key => :asc)

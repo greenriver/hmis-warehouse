@@ -16,6 +16,7 @@ class HmisCsvImporter::LoadedController < ApplicationController
 
     @import = GrdaWarehouse::ImportLog.viewable_by(current_user).
       find_by(loader_log_id: log.id)
+    raise ActiveRecord::RecordNotFound unless @import
     redirect_to import_path(@import) and return unless @filename.present?
 
     @klass = HmisCsvImporter::Loader::LoaderLog.loadable_files(version(log, @import))[@filename]

@@ -12,7 +12,13 @@ class HmisCsvImporter::ImporterErrorsController < ApplicationController
   before_action :require_can_view_imports!
 
   def download
-    @validations = importer_log.import_validations.preload(:source).
+    @import = GrdaWarehouse::ImportLog.viewable_by(current_user).
+      find_by(importer_log_id: importer_log.id)
+    raise ActiveRecord::RecordNotFound unless @import
+
+    @validations = importer_log.import_validations.
+      where(type: (HmisCsvImporter::HmisCsvValidation::Base.validation_classes + HmisCsvImporter::HmisCsvValidation::Base.error_classes).map(&:name)).
+      preload(:source).
       group_by(&:source_type)
     @errors = importer_log.import_errors.preload(:source).
       group_by(&:source_type)
@@ -31,6 +37,7 @@ class HmisCsvImporter::ImporterErrorsController < ApplicationController
   def show
     @import = GrdaWarehouse::ImportLog.viewable_by(current_user).
       find_by(importer_log_id: importer_log.id)
+    raise ActiveRecord::RecordNotFound unless @import
 
     @filename = detect_filename
     @klass = importable_file_class(version: version(importer_log, @import), filename: @filename)
