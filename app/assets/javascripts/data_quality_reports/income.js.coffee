@@ -46,11 +46,7 @@ class App.DataQualityReports.Income extends App.DataQualityReports.Base
     else
       url = @support_url + key.toLowerCase().replace(/ /g,"_") + "&layout=false"
 
-    $('.modal .modal-content').html('Loading...')
-    $('.modal').modal('show')
-    $('.modal .modal-content').load url, (response, status, xhr) ->
-      if xhr.status != 200
-        $('.modal .modal-content').html(response)
+    window.ajaxModalInstance.loadUrl(url)
 
   _over: (d) =>
     $('html,body').css('cursor', 'pointer')
