@@ -64,19 +64,21 @@ module Reporting
         @notifier.ping("Return: Starting batch #{i + 1} in batches of 1,000, of #{client_ids.count} total clients") if send_ping
         batch_of_stays = []
         prior_day = nil
-        day = nil
         start_date = nil
         end_date = nil
         length_of_stay = 0
-        current_client_id = nil
         # get enrollments and non-changing data, index on enrollment_id
         enrollments = {}
         enrollment_data(ids).pluck(*enrollment_columns.values).each do |row|
           enrollments[row.first] = row_to_hash(row, enrollment_columns.keys)
         end
 
-        # if we didn't find any enrollments in this batch, skip it
-        next unless enrollments.present?
+        # if we didn't find any enrollments in this batch, remove the batch's rows
+        # left by earlier runs and skip it
+        if enrollments.blank?
+          self.class.where(client_id: ids).delete_all
+          next
+        end
 
         # create an array with a record for each enrollment that includes the first and last date seen
         service_data(enrollments.keys).pluck_in_batches(shs_columns.values, batch_size: 400_000) do |batch|
@@ -84,26 +86,21 @@ module Reporting
             day = row_to_hash(row, shs_columns.keys)
             day.merge!(enrollments[day[:service_history_enrollment_id]])
 
-            if current_client_id.blank? || current_client_id != day[:client_id]
-              prior_day = day.dup
-              current_client_id = day[:client_id]
-              length_of_stay = 0
-            end
+            # A stay ends when the client changes, the enrollment changes,
+            # or there is a break of more than one day
+            if prior_day.present? && stay_boundary?(prior_day, day)
+              batch_of_stays << finalize_stay(
+                prior_day,
+                start_date: start_date,
+                end_date: end_date,
+                length_of_stay: length_of_stay,
+                cache_client: cache_client,
+                race_scope: client_race_scope_limit,
+              )
 
-            # add a new row if we're looking at a new enrollment or the current enrollment has a break of more than one day
-            if day[:service_history_enrollment_id] != prior_day[:service_history_enrollment_id] || prior_day[:date] < (day[:date] - 1.day)
-              # save off the previous stay
-              prior_day[:length_of_stay] = length_of_stay
-              prior_day[:start_date] = start_date
-              prior_day[:end_date] = end_date
-              prior_day[:race] = cache_client.race_string(scope_limit: client_race_scope_limit, destination_id: day[:client_id])
-
-              batch_of_stays << prior_day
-
-              # reset
-              length_of_stay = 0
               start_date = nil
               end_date = nil
+              length_of_stay = 0
             end
 
             start_date ||= day[:date]
@@ -112,24 +109,26 @@ module Reporting
             prior_day = day
           end
         end
-        # Ensure we save the last enrollment
-        prior_day[:length_of_stay] = length_of_stay
-        prior_day[:start_date] = start_date
-        prior_day[:end_date] = end_date
-        prior_day[:race] = cache_client.race_string(scope_limit: client_race_scope_limit, destination_id: prior_day[:client_id])
 
-        batch_of_stays << prior_day
-
-        # remove "date" from the batch, it doesn't exist in the table structure
-        batch_of_stays.map! do |stay|
-          stay.delete(:date)
-          stay
+        # Ensure we save the final stay
+        if prior_day.present?
+          batch_of_stays << finalize_stay(
+            prior_day,
+            start_date: start_date,
+            end_date: end_date,
+            length_of_stay: length_of_stay,
+            cache_client: cache_client,
+            race_scope: client_race_scope_limit,
+          )
         end
 
-        headers = batch_of_stays.first.keys
         transaction do
           self.class.where(client_id: ids).delete_all
-          self.class.import(headers, batch_of_stays.map(&:values))
+          if batch_of_stays.any?
+            # import is positional; finalize_stay guarantees every stay has the same key order
+            headers = batch_of_stays.first.keys
+            self.class.import(headers, batch_of_stays.map(&:values))
+          end
           added += batch_of_stays.count
           if send_ping
             @notifier.ping("Return: Added #{added} returns")
@@ -137,6 +136,30 @@ module Reporting
           end
         end
       end
+    end
+
+    private def stay_boundary?(prior_day, day)
+      new_client = prior_day[:client_id] != day[:client_id]
+      new_enrollment = prior_day[:service_history_enrollment_id] != day[:service_history_enrollment_id]
+      gap = prior_day[:date] < (day[:date] - 1.day)
+
+      new_client || new_enrollment || gap
+    end
+
+    # Build the row for a finished stay from the stay's own data.
+    # `date` is dropped because it doesn't exist in the table structure.
+    private def finalize_stay(stay, start_date:, end_date:, length_of_stay:, cache_client:, race_scope:)
+      race = cache_client.race_string(
+        scope_limit: race_scope,
+        destination_id: stay[:client_id],
+      )
+
+      stay.except(:date).merge(
+        length_of_stay: length_of_stay,
+        start_date: start_date,
+        end_date: end_date,
+        race: race,
+      )
     end
 
     def enrollment_columns
