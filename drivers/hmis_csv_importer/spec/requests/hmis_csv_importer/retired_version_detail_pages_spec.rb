@@ -260,6 +260,32 @@ RSpec.describe 'Import detail pages for FY2020, FY2022 and FY2024 imports', type
       expect(cells).to include("VALIDATION-#{label}", "VALIDATION-ERROR-#{label}", "IMPORT-ERROR-#{label}")
       expect(cells.grep(/LEGACY-/)).to eq([])
     end
+
+    it 'leaves rows from another import of the same data source off every detail page' do
+      pending(fy2022_pending_reason) if version == '2022'
+
+      other = seed_import(
+        log_type: 'HmisCsvImporter::ImportLog',
+        data_lake_module: HmisCsvImporter::Loader::LoaderLog.data_lake_module(version),
+        label: "other-#{label}",
+        stored_version: stored_version,
+      )
+      pages = {
+        loaded: [hmis_csv_importer_loaded_path(loader_log, file: 'Client.csv'), {}],
+        imported: [hmis_csv_importer_imported_path(importer_log, file: 'Client.csv'), {}],
+        importer_error: [hmis_csv_importer_importer_error_path(importer_log, file: 'Client'), {}],
+        importer_validation: [hmis_csv_importer_importer_validation_path(importer_log, file: 'Client'), validation_filter(importer_validation_type, 'VeteranStatus')],
+        importer_validation_error: [hmis_csv_importer_importer_validation_error_path(importer_log, file: 'Client'), validation_filter(importer_error_type, 'FirstName')],
+      }
+
+      pages.each do |page, (path, params)|
+        get path, params: params
+
+        expect(response).to have_http_status(:ok), page.to_s
+        expect(response.body).to include(seeded[:personal_id]), page.to_s
+        expect(response.body).not_to include(other[:personal_id]), page.to_s
+      end
+    end
   end
 
   # Before FY2026 the version was not stored on the logs; the pages infer it from ImportLog#files.
@@ -359,9 +385,30 @@ RSpec.describe 'Import detail pages for FY2020, FY2022 and FY2024 imports', type
       expect(statuses).not_to include('VALIDATION-fy2020-driver')
       expect(sheet_rows.flatten).to include(seeded[:personal_id])
     end
+
+    it 'leaves rows from another FY2020 import of the same data source off every detail page' do
+      other = seed_import(log_type: 'HmisCsvTwentyTwenty::ImportLog', data_lake_module: 'HmisCsvTwentyTwenty', label: 'other-fy2020-driver')
+      legacy_type = legacy_validation_types.first
+      legacy_error_type = legacy_error_types.first
+      pages = {
+        loaded: [hmis_csv_twenty_twenty_loaded_path(loader_log, file: 'Client.csv'), {}],
+        imported: [hmis_csv_twenty_twenty_imported_path(importer_log, file: 'Client.csv'), {}],
+        importer_error: [hmis_csv_twenty_twenty_importer_error_path(importer_log, file: 'Client'), {}],
+        importer_validation: [hmis_csv_twenty_twenty_importer_validation_path(importer_log, file: 'Client'), validation_filter(legacy_type, 'PersonalID')],
+        importer_validation_error: [hmis_csv_twenty_twenty_importer_validation_error_path(importer_log, file: 'Client'), validation_filter(legacy_error_type, 'PersonalID')],
+      }
+
+      pages.each do |page, (path, params)|
+        get path, params: params
+
+        expect(response).to have_http_status(:ok), page.to_s
+        expect(response.body).to include(seeded[:personal_id]), page.to_s
+        expect(response.body).not_to include(other[:personal_id]), page.to_s
+      end
+    end
   end
 
-  describe 'downloads requested by a user without access to the import data source' do
+  describe 'detail pages and downloads requested by a user without access to the import data source' do
     let!(:other_data_source) { create(:source_data_source) }
     let!(:outsider) { create(:acl_user) }
 
@@ -379,7 +426,38 @@ RSpec.describe 'Import detail pages for FY2020, FY2022 and FY2024 imports', type
     }.each do |log_type, data_lake_module|
       context "with an #{log_type}" do
         let!(:seeded) { seed_import(log_type: log_type, data_lake_module: data_lake_module, label: 'scoped') }
+        let(:loader_log) { seeded[:loader_log] }
         let(:importer_log) { seeded[:importer_log] }
+
+        it 'responds not found to every detail page and shows no rows' do
+          paths = if log_type.start_with?('HmisCsvTwentyTwenty')
+            {
+              loaded: hmis_csv_twenty_twenty_loaded_path(loader_log, file: 'Client.csv'),
+              loader_error: hmis_csv_twenty_twenty_loader_error_path(loader_log, file: 'Client.csv'),
+              imported: hmis_csv_twenty_twenty_imported_path(importer_log, file: 'Client.csv'),
+              importer_validation: hmis_csv_twenty_twenty_importer_validation_path(importer_log, file: 'Client'),
+              importer_validation_error: hmis_csv_twenty_twenty_importer_validation_error_path(importer_log, file: 'Client'),
+              importer_error: hmis_csv_twenty_twenty_importer_error_path(importer_log, file: 'Client'),
+            }
+          else
+            {
+              loaded: hmis_csv_importer_loaded_path(loader_log, file: 'Client.csv'),
+              imported: hmis_csv_importer_imported_path(importer_log, file: 'Client.csv'),
+              importer_validation: hmis_csv_importer_importer_validation_path(importer_log, file: 'Client'),
+              importer_validation_error: hmis_csv_importer_importer_validation_error_path(importer_log, file: 'Client'),
+              importer_error: hmis_csv_importer_importer_error_path(importer_log, file: 'Client'),
+            }
+          end
+
+          paths.each do |page, path|
+            # A not-found response does not persist the session, so each request signs in again.
+            sign_in(outsider)
+            get path
+
+            expect(response).to have_http_status(:not_found), "#{page} responded #{response.status}"
+            expect(response.body).not_to include(seeded[:personal_id]), page.to_s
+          end
+        end
 
         it 'responds not found to the validation download and sends no rows' do
           path = if log_type.start_with?('HmisCsvTwentyTwenty')

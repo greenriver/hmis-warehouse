@@ -37,6 +37,7 @@ class HmisCsvImporter::ImporterErrorsController < ApplicationController
   def show
     @import = GrdaWarehouse::ImportLog.viewable_by(current_user).
       find_by(importer_log_id: importer_log.id)
+    raise ActiveRecord::RecordNotFound unless @import
 
     @filename = detect_filename
     @klass = importable_file_class(version: version(importer_log, @import), filename: @filename)
