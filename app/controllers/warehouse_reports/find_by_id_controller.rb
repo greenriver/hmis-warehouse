@@ -19,7 +19,7 @@ module WarehouseReports
     end
 
     def search
-      @ids = id_params[:id].to_s.scan(/\d+/).reject { |digits| digits.length > MAX_ID_DIGITS }.map(&:to_i).uniq
+      @ids = id_params[:id].to_s.scan(/\d+/).reject { |digits| digits.sub(/\A0+/, '').length > MAX_ID_DIGITS }.map(&:to_i).uniq
       if @ids.size > MAX_IDS
         flash.now[:alert] = "Search at most #{MAX_IDS} ids at a time."
         @clients = []
