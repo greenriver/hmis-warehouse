@@ -29,6 +29,7 @@ class window.AjaxModal
       @loadUrl(e.currentTarget.getAttribute("href"))
 
   loadUrl: (url) ->
+    return if new URL(url, window.location.href).origin != window.location.origin
     @request?.abort()
     @content.html(@initialContent)
     @open()

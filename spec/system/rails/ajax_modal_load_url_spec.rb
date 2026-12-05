@@ -99,5 +99,21 @@ RSpec.feature 'AjaxModal#loadUrl', type: :rails_system do
 
       expect(page.evaluate_script('window.__abortCalls')).to be >= 1
     end
+
+    it 'refuses a cross-origin url without opening the modal or sending a request' do
+      result = page.evaluate_script(<<~JS)
+        (function() {
+          var calls = 0;
+          var originalAjax = $.ajax;
+          $.ajax = function() { calls += 1; return originalAjax.apply($, arguments); };
+          var request = window.ajaxModalInstance.loadUrl('https://example.com/x');
+          $.ajax = originalAjax;
+          return { calls: calls, returned: request === undefined };
+        })()
+      JS
+
+      expect(result).to eq('calls' => 0, 'returned' => true)
+      expect(page).to have_no_css('#ajax-modal.show')
+    end
   end
 end
