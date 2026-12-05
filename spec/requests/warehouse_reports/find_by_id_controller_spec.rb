@@ -44,8 +44,6 @@ RSpec.describe 'WarehouseReports::FindByIdController', type: :request do
   after { GrdaWarehouse::Config.invalidate_cache }
 
   before do
-    # Visibility lookups are Rails.cache-backed and outlive each example's transaction.
-    Rails.cache.clear
     Collection.maintain_system_groups
     collection.set_viewables({ reports: [report.id], projects: [project.id] })
     hmis_ds_viewable_collection.add_viewable(hmis_ds)

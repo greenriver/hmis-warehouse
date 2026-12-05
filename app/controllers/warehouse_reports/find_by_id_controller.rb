@@ -26,10 +26,11 @@ module WarehouseReports
         return render(:search, formats: [:html], content_type: 'text/html')
       end
 
-      @clients = if @ids.empty?
+      source_client_ids = @ids.empty? ? [] : GrdaWarehouse::WarehouseClient.where(destination_id: @ids).pluck(:source_id)
+      @clients = if source_client_ids.empty?
         []
       else
-        client_source.where(id: @ids).
+        client_source(source_client_ids).where(id: @ids).
           select(:id, :data_source_id, :FirstName, :LastName, :SSN, :DOB, :VeteranStatus).
           preload(:source_clients).
           to_a
@@ -46,8 +47,8 @@ module WarehouseReports
     private def id_params
       params.require(:client)
     end
-    private def client_source
-      GrdaWarehouse::Hud::Client.destination.destination_visible_to(current_user)
+    private def client_source(source_client_ids)
+      GrdaWarehouse::Hud::Client.destination.destination_visible_to(current_user, source_client_ids: source_client_ids)
     end
   end
 end
