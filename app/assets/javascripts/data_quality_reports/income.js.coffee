@@ -42,9 +42,9 @@ class App.DataQualityReports.Income extends App.DataQualityReports.Base
       suffix = ' 20'
     key = d.name + suffix
     if @support_url.includes('individual') # VersionFour support links are different
-      url = @support_url + "&metric=#{key.toLowerCase().replace(/ /g,"_").replace(/-/g, '_')}"
+      url = @support_url + "&metric=#{encodeURIComponent(key.toLowerCase().replace(/ /g,"_").replace(/-/g, '_'))}"
     else
-      url = @support_url + key.toLowerCase().replace(/ /g,"_") + "&layout=false"
+      url = @support_url + encodeURIComponent(key.toLowerCase().replace(/ /g,"_")) + "&layout=false"
 
     window.ajaxModalInstance.loadUrl(url)
 

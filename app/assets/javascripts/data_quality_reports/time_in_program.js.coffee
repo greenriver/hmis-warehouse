@@ -24,9 +24,9 @@ class App.DataQualityReports.TimeInProgram extends App.DataQualityReports.Base
     label = @data.labels[d.index]
     range = @data.ranges[label]
     if @support_url.includes('individual') # VersionFour support links are different
-      url = @support_url + "&selected_project_id=#{project_id}&metric=#{range}"
+      url = @support_url + "&selected_project_id=#{encodeURIComponent(project_id)}&metric=#{encodeURIComponent(range)}"
     else
-      url = @support_url + "_#{project_id}_#{range}&layout=false"
+      url = @support_url + "_#{encodeURIComponent(project_id)}_#{encodeURIComponent(range)}&layout=false"
     if project_id?
       window.ajaxModalInstance.loadUrl(url)
 

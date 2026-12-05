@@ -31,9 +31,9 @@ class App.DataQualityReports.TimeToExit extends App.DataQualityReports.Base
     return unless @support_url
     if @support_url.includes('individual') # VersionFour support links are different
       project_id = @data.projects[d.name]
-      url = @support_url + "&selected_project_id=#{project_id}"
+      url = @support_url + "&selected_project_id=#{encodeURIComponent(project_id)}"
     else
-      url = @support_url + "_#{d.name.toLowerCase().replace(/ /g,"_")}&layout=false"
+      url = @support_url + "_#{encodeURIComponent(d.name.toLowerCase().replace(/ /g,"_"))}&layout=false"
 
     window.ajaxModalInstance.loadUrl(url)
 
