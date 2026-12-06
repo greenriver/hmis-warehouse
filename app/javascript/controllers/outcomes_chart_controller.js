@@ -1,6 +1,6 @@
 import { Controller } from "@hotwired/stimulus"
 import { bb } from "billboard.js"
-import { colorFor, drawWhenShown, openDrilldown } from "../lib/report_charts.js"
+import { RESIZE_WITH_PARENT, colorFor, drawWhenShown, openDrilldown } from "../lib/report_charts.js"
 import * as time from "../outcomes_charts/time.js"
 import * as destination from "../outcomes_charts/destination.js"
 import * as returns from "../outcomes_charts/returns.js"
@@ -81,6 +81,7 @@ export default class extends Controller {
       this.chart = bb.generate({
         ...config,
         bindto: this.element,
+        resize: RESIZE_WITH_PARENT,
         data: { ...config.data, onclick: (point) => this.followLink(point) },
       })
     })

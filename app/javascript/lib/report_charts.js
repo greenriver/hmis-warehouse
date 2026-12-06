@@ -32,6 +32,11 @@ function setCursor(cursor) {
   document.body.style.cursor = cursor
 }
 
+// Billboard's `resize` option. The default redraws only on window resize, which doesn't fire when
+// the page's scrollbar appears after a chart is drawn and narrows its column; "parent" watches the
+// chart's parent element with a ResizeObserver instead.
+export const RESIZE_WITH_PARENT = { auto: 'parent' }
+
 export function openDrilldown(url) {
   window.ajaxModalInstance.loadUrl(url)
 }
