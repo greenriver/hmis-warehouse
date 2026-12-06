@@ -489,11 +489,40 @@ RSpec.describe GrdaWarehouse::Hud::Client, type: :model do
     end
 
     it "keeps client A's pre-merge entry and exit rows until the rebuild runs" do
-      pending("9014 item 6: merge_from deletes the surviving client's service history")
       expect(record_types_for(enrollment_a, client: client_a)).to eq(['entry', 'exit'])
 
       merge_b_into_a
 
+      expect(record_types_for(enrollment_a, client: client_a)).to eq(['entry', 'exit'])
+    end
+
+    # ServiceHistory::Add clears processed_as again when it prepares client A. Clearing it in the
+    # merge covers the case where client A's processed row is recreated before Add selects it:
+    # Enrollment.batch_process_unprocessed! still rebuilds the moved enrollments.
+    it 'leaves the moved enrollments unprocessed, without waiting for ServiceHistory::Add' do
+      expect(enrollment_b.reload.processed_as).to be_present
+
+      merge_b_into_a
+
+      expect(enrollment_b.reload.processed_as).to be_nil
+    end
+
+    # ClientCleanup waits on ServiceHistory::Add, which works the rebuild off in test; holding that
+    # wait leaves the rebuild queued, as it is in production while reports read service history
+    def run_client_cleanup_with_rebuild_held
+      allow(GrdaWarehouse::Tasks::ServiceHistory::Add).to receive(:wait_for_processing)
+      perform_enqueued_jobs(only: ClientCleanupJob)
+    end
+
+    def queued_rebuild_jobs
+      Delayed::Job.where(failed_at: nil).where(Delayed::Job.arel_table[:handler].matches('%RebuildEnrollmentsByBatchJob%'))
+    end
+
+    it "keeps client A's pre-merge entry and exit rows through the post-merge cleanup until the rebuild runs" do
+      merge_b_into_a
+      run_client_cleanup_with_rebuild_held
+
+      expect(queued_rebuild_jobs).to exist
       expect(record_types_for(enrollment_a, client: client_a)).to eq(['entry', 'exit'])
     end
 
@@ -506,6 +535,81 @@ RSpec.describe GrdaWarehouse::Hud::Client, type: :model do
       expect(record_types_for(enrollment_a, client: client_a)).to eq(['entry', 'exit'])
       expect(record_types_for(enrollment_b, client: client_a)).to eq(['entry', 'exit'])
       expect(GrdaWarehouse::ServiceHistoryEnrollment.where(client_id: client_b_id)).not_to exist
+    end
+
+    # A's DOB changes when B's better-quality DOB arrives. A's kept rows carry the old ages until
+    # the rebuild. ClientCleanup copies the new DOB to A before its ServiceHistory::Add run, so the
+    # rebuild writes the new ages.
+    describe "when client B's source has the better-quality DOB" do
+      let(:better_dob) { '1980-01-15'.to_date }
+      let!(:source_a) { create_client_with_warehouse_link(dob: '1990-06-01'.to_date, dob_data_quality: 2) }
+      let!(:source_b) { create_client_with_warehouse_link(dob: better_dob, dob_data_quality: 1) }
+
+      it "rebuilds client A's rows with ages from the new DOB" do
+        age_before_merge = GrdaWarehouse::ServiceHistoryEnrollment.entry.find_by!(client_id: client_a.id).age
+        expect(age_before_merge).to eq(GrdaWarehouse::Hud::Client.age(date: enrollment_a.EntryDate, dob: source_a.DOB))
+
+        merge_b_into_a
+        perform_enqueued_jobs(only: ClientCleanupJob)
+        work_off_all_ready_jobs
+
+        expect(client_a.reload.DOB).to eq(better_dob)
+        [enrollment_a, enrollment_b].each do |enrollment|
+          entry = GrdaWarehouse::ServiceHistoryEnrollment.entry.find_by!(
+            client_id: client_a.id,
+            data_source_id: enrollment.data_source_id,
+            enrollment_group_id: enrollment.EnrollmentID,
+          )
+          expected_age = GrdaWarehouse::Hud::Client.age(date: entry.first_date_in_program, dob: better_dob)
+          expect(entry.age).to eq(expected_age)
+        end
+      end
+    end
+
+    # Merging one of B's source clients into A, the way ClientMatch#accept! and the AC HMIS changes
+    # job do, leaves B in place with its other sources.
+    describe 'when client B keeps another source client' do
+      let!(:source_b2) do
+        source_client = create_client_with_warehouse_link
+        GrdaWarehouse::WarehouseClient.where(source_id: source_client.id).update_all(destination_id: client_b.id)
+        source_client
+      end
+      let!(:enrollment_b2) do
+        create_enrollment(client: source_b2, project: project, entry_date: 50.days.ago.to_date, exit_date: 40.days.ago.to_date)
+      end
+
+      def merge_b2_into_a
+        client_a.merge_from(source_b2, reviewed_by: user, reviewed_at: Time.current)
+      end
+
+      it "keeps client B's rows for the enrollments that didn't move, and drops the moved ones, until the rebuild runs" do
+        # The outer before ran before enrollment_b2 existed
+        GrdaWarehouse::Tasks::ServiceHistory::Enrollment.find_each(&:rebuild_service_history!)
+        expect(record_types_for(enrollment_b2, client: client_b)).to eq(['entry', 'exit'])
+
+        merge_b2_into_a
+
+        expect(client_b.reload).to be_present
+        expect(record_types_for(enrollment_b, client: client_b)).to eq(['entry', 'exit'])
+
+        run_client_cleanup_with_rebuild_held
+
+        expect(queued_rebuild_jobs).to exist
+        aggregate_failures do
+          expect(record_types_for(enrollment_b, client: client_b)).to eq(['entry', 'exit'])
+          expect(record_types_for(enrollment_b2, client: client_b)).to be_empty
+          expect(record_types_for(enrollment_a, client: client_a)).to eq(['entry', 'exit'])
+        end
+
+        work_off_all_ready_jobs
+
+        aggregate_failures do
+          expect(record_types_for(enrollment_a, client: client_a)).to eq(['entry', 'exit'])
+          expect(record_types_for(enrollment_b2, client: client_a)).to eq(['entry', 'exit'])
+          expect(record_types_for(enrollment_b, client: client_b)).to eq(['entry', 'exit'])
+          expect(record_types_for(enrollment_b2, client: client_b)).to be_empty
+        end
+      end
     end
   end
 end

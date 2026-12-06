@@ -128,7 +128,9 @@ Neither method enqueues a rebuild. The caller enqueues one separately, as in "Ma
 
 Each rebuild swaps an enrollment's entry and exit rows in one transaction, so those stay readable throughout; its day rows are missing between that commit and the bulk insert of day rows that follows it. An enrollment whose rebuild fails before that transaction commits keeps its old rows, with its `processing_error` set. One that fails in the day-row insert keeps its new entry and exit rows without day rows, with `processing_error` set and `processed_as` still cleared, so `Enrollment.batch_process_unprocessed!` rebuilds it again.
 
-`Client#force_full_service_history_rebuild` instead deletes the client's `service_history_enrollments` rows immediately, so the client has no service history until the rebuild runs. `Client#merge_from` calls it on both clients, `Project#destroy_dependents!` calls it on the destination clients of the project's source clients, and `IdentifyDuplicates` calls it on previously deleted destination clients it restores.
+`Client#force_full_service_history_rebuild` instead deletes the client's `service_history_enrollments` rows immediately, so the client has no service history until the rebuild runs. `Project#destroy_dependents!` calls it on the destination clients of the project's source clients, and `IdentifyDuplicates` calls it on previously deleted destination clients it restores.
+
+`Client#merge_from` invalidates both clients rather than deleting their rows, so each keeps its service history readable until `Add` rebuilds it. Until then, the enrollments that moved have no rows under the surviving client, and their old rows remain under the previous destination client; the preparation step deletes those, because no rebuild will replace them. The exception is a previous destination client left with no source clients: `merge_from` destroys it and deletes its rows immediately with `force_full_service_history_rebuild`, because `Add` never selects a deleted client.
 
 ### Reprocessing a whole household
 
