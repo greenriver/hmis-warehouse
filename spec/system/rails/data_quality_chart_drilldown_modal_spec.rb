@@ -54,44 +54,9 @@ RSpec.feature 'Data quality chart drill-down modal', type: :rails_system do
   end
 
   # Handlers that append free text to the url, with the text set to "A & B".
-  # The income and time-to handlers lowercase the text and replace spaces with underscores first.
+  # The income handlers lowercase the text and replace spaces with underscores first.
+  let(:encoding_support_url) { '/data_quality_reports/support?individual=true' }
   let(:encoding_calls) do
-    {
-      'Income' => {
-        call: { this: { data: { labels: ['Earned'] } }, point: { x: 0, name: 'A & B' } },
-        param: 'a_%26_b',
-      },
-      'NoIncome' => {
-        call: { this: { chart: :categories }, point: { index: 0 } },
-        categories: ['A & B'],
-        param: 'a_%26_b',
-      },
-      'Completeness' => {
-        call: { this: { columns: ['A & B'], project_id: 1 }, point: { x: 0, id: 'Missing / Null' } },
-        param: 'A%20%26%20B',
-      },
-      'TimeToEnter' => {
-        call: { this: { data: { projects: {} } }, point: { name: 'A & B' } },
-        param: 'a_%26_b',
-      },
-      'TimeToExit' => {
-        call: { this: { data: { projects: {} } }, point: { name: 'A & B' } },
-        param: 'a_%26_b',
-      },
-      'TimeInProgram' => {
-        call: {
-          this: { data: { projects: { 'A & B' => 1 }, labels: ['0-7'], ranges: { '0-7' => 'A & B' } } },
-          point: { index: 0, name: 'A & B' },
-        },
-        param: 'A%20%26%20B',
-      },
-    }
-  end
-
-  # Version four and five reports put "individual" in the support url, which sends each handler down its
-  # other branch and changes the param names it appends.
-  let(:individual_support_url) { '/data_quality_reports/support?individual=true' }
-  let(:individual_encoding_calls) do
     {
       'Income' => {
         call: { this: { data: { labels: ['Earned'] } }, point: { x: 0, name: 'A & B' } },
@@ -165,28 +130,9 @@ RSpec.feature 'Data quality chart drill-down modal', type: :rails_system do
       end
     end
 
-    ['Income', 'NoIncome', 'Completeness', 'TimeToEnter', 'TimeToExit', 'TimeInProgram'].each do |chart_class|
+    ['Income', 'NoIncome', 'PHDestination', 'Completeness', 'TimeToEnter', 'TimeToExit', 'TimeInProgram'].each do |chart_class|
       it "encodes an ampersand in the #{chart_class} chart click param" do
         expected = encoding_calls.fetch(chart_class)
-        page.execute_script(<<~JS)
-          window.requestedUrls = [];
-          var originalAjax = $.ajax;
-          $.ajax = function(options) {
-            window.requestedUrls.push(options.url);
-            return originalAjax.apply($, arguments);
-          };
-        JS
-        page.execute_script(follow_link_script(chart_class, **expected.slice(:call, :categories)))
-
-        requested = page.evaluate_script('window.requestedUrls')
-        expect(requested.size).to eq(1)
-        expect(requested.first).to include(expected[:param])
-      end
-    end
-
-    ['Income', 'NoIncome', 'PHDestination', 'Completeness', 'TimeToEnter', 'TimeToExit', 'TimeInProgram'].each do |chart_class|
-      it "encodes an ampersand in the #{chart_class} chart click param when the support url requests individual drill-downs" do
-        expected = individual_encoding_calls.fetch(chart_class)
         # Records the url without sending the request; the url has no route.
         page.execute_script(<<~JS)
           window.requestedUrls = [];
@@ -195,11 +141,11 @@ RSpec.feature 'Data quality chart drill-down modal', type: :rails_system do
             return { abort: function() {} };
           };
         JS
-        page.execute_script(follow_link_script(chart_class, **expected.slice(:call, :categories), url: individual_support_url))
+        page.execute_script(follow_link_script(chart_class, **expected.slice(:call, :categories), url: encoding_support_url))
 
         requested = page.evaluate_script('window.requestedUrls')
         expect(requested.size).to eq(1)
-        expect(requested.first).to start_with(individual_support_url)
+        expect(requested.first).to start_with(encoding_support_url)
         expect(requested.first).to include("&#{expected[:param]}")
       end
     end

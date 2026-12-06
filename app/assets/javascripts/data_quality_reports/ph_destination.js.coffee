@@ -37,10 +37,7 @@ class App.DataQualityReports.PHDestination extends App.DataQualityReports.Base
    _follow_link: (d, element) =>
     return unless @support_url
     project_id = @data.projects[d.name]
-    if @support_url.includes('individual') # VersionFour support links are different
-      url = @support_url + "&selected_project_id=#{encodeURIComponent(project_id)}"
-    else
-      url = @support_url + "&layout=false"
+    url = @support_url + "&selected_project_id=#{encodeURIComponent(project_id)}"
 
     window.ajaxModalInstance.loadUrl(url)
 
