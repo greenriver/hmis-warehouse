@@ -28,6 +28,7 @@ function tooltipHtml(d, color, data) {
     const row = d[i]
     if (!row) continue
 
+    html += "<tr>"
     html += `<td class='name'><svg><rect style='fill:${escapeHtml(color(row.id))}' width='10' height='10'></rect></svg>${escapeHtml(row.name)}</td>`
     html += `<td>${escapeHtml(row.value)}</td>`
     html += "<td class='text-left'>"

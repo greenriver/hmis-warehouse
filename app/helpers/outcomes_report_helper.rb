@@ -8,11 +8,12 @@
 
 # Data attributes for chart containers driven by the outcomes-chart controller.
 module OutcomesReportHelper
-  # Destination and Makeup report hashes carry client-level rows for the support page. The
+  # Destination, Makeup and Time report hashes carry client-level rows for the support page. The
   # chart scripts read only the fields kept here, so only those reach the page.
   OUTCOMES_CHART_SLIMMERS = {
     'destination' => :slim_outcomes_destination_data,
     'makeup' => :slim_outcomes_makeup_data,
+    'time' => :slim_outcomes_time_data,
   }.freeze
 
   # The support url is blank when the user can't see client details; the chart ignores clicks then.
@@ -39,6 +40,13 @@ module OutcomesReportHelper
   private def slim_outcomes_makeup_data(data)
     support = (data[:support] || {}).transform_values do |by_project|
       by_project.transform_values { |row| row.slice('numerator', 'denominator') }
+    end
+    { labels: data[:labels], data: data[:data], support: support }
+  end
+
+  private def slim_outcomes_time_data(data)
+    support = (data[:support] || {}).transform_values do |by_project|
+      by_project.transform_values { |row| row.slice('count') }
     end
     { labels: data[:labels], data: data[:data], support: support }
   end

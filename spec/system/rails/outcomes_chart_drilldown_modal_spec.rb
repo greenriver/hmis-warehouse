@@ -159,36 +159,65 @@ RSpec.feature 'RRH/PSH chart drill-down modal', type: :rails_system do
       expect(page).to have_css("##{id}", text: 'No Records Found')
     end
 
-    it 'renders a series name as text in the tooltip' do
+    ['time', 'makeup'].each do |kind|
+      it "renders a series name as text in the #{kind} tooltip" do
+        name = '<b>x</b>'
+        support = { count: 3, numerator: 1, denominator: 2 }
+        data = { labels: months, data: [months, [name, 1, 2]], support: { month => { name => support } } }
+        id = insert_chart(kind: kind, data: data)
+        show_tooltip(id)
+
+        expect(page).to have_css("##{id} .bb-tooltip-container .name", text: name)
+        expect(page).to have_no_css("##{id} .bb-tooltip-container b")
+      end
+
+      it "renders a series name as text in the #{kind} legend" do
+        name = '<b>x</b>'
+        data = { labels: months, data: [months, [name, 1, 2]], support: { month => { name => { count: 3 } } } }
+        legend_id = insert_legend
+        insert_chart(kind: kind, data: data, legend_selector: "##{legend_id}")
+
+        expect(page).to have_css("##{legend_id}", text: name)
+        expect(page).to have_no_css("##{legend_id} b")
+      end
+    end
+
+    it 'renders the series name and a destination name as text in the returns tooltip' do
       name = '<b>x</b>'
-      data = { labels: months, data: [months, [name, 1, 2]], support: { month => { name => { count: 3 } } } }
-      id = insert_chart(kind: 'time', data: data)
+      destination = '<i>y</i>'
+      data = { labels: ['0-7 days'], data: [[name, 4]], destinations: [{ destination => 4 }] }
+      id = insert_chart(kind: 'returns', data: data)
       show_tooltip(id)
 
       expect(page).to have_css("##{id} .bb-tooltip-container .name", text: name)
+      expect(page).to have_css("##{id} .bb-tooltip-container .text-left", text: "#{destination} (4)")
       expect(page).to have_no_css("##{id} .bb-tooltip-container b")
+      expect(page).to have_no_css("##{id} .bb-tooltip-container i")
     end
 
-    it 'renders a series name as text in the legend' do
-      name = '<b>x</b>'
-      data = { labels: months, data: [months, [name, 1, 2]], support: { month => { name => { count: 3 } } } }
-      legend_id = insert_legend
-      insert_chart(kind: 'makeup', data: data, legend_selector: "##{legend_id}")
-
-      expect(page).to have_css("##{legend_id}", text: name)
-      expect(page).to have_no_css("##{legend_id} b")
-    end
-
-    it 'renders a destination name as text in the destination tooltip' do
+    it 'renders the group name and a destination name as text in the destination tooltip' do
+      group = '<b>g</b>'
       name = '<i>y</i>'
-      data = { data: [['group', 4]], support: { 'group' => { detailed_destinations: { name => 4 } } } }
+      data = { data: [[group, 4]], support: { group => { detailed_destinations: { name => 4 } } } }
       id = insert_chart(kind: 'destination', data: data)
       page.execute_script(<<~JS)
-        window.Stimulus.getControllerForElementAndIdentifier(document.getElementById('#{id}'), 'outcomes-chart').chart.tooltip.show({ data: { id: 'group', value: 4, index: 0, ratio: 1 } })
+        window.Stimulus.getControllerForElementAndIdentifier(document.getElementById('#{id}'), 'outcomes-chart').chart.tooltip.show({ data: { id: #{group.to_json}, value: 4, index: 0, ratio: 1 } })
       JS
 
+      expect(page).to have_css("##{id} .bb-tooltip-container .name", text: group)
       expect(page).to have_css("##{id} .bb-tooltip-container li", text: "#{name} (4)")
+      expect(page).to have_no_css("##{id} .bb-tooltip-container b")
       expect(page).to have_no_css("##{id} .bb-tooltip-container i")
+    end
+
+    it 'opens the drill-down modal when a drawn destination slice is clicked' do
+      record_ajax_urls
+      destination = 'successful exit to PH'
+      id = insert_chart(kind: 'destination', data: { data: [[destination, 4]] })
+      find("##{id} .bb-arc", match: :first).click
+
+      wait_until { requested_urls.size == 1 }
+      expect(requested_urls.first).to include("&destination=#{ERB::Util.url_encode(destination)}")
     end
 
     it 'draws a time chart at full width after its closed panel opens' do

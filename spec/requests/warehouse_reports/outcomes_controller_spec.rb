@@ -106,46 +106,58 @@ RSpec.describe 'WarehouseReports::OutcomesController', type: :request do
         },
       }
     end
-    let(:makeup) do
+    let(:time_in_stabilization) do
       {
         labels: ['x', 'Jan 2024'],
-        data: [['x', 'Jan 2024'], ['All', 50.0]],
-        support: {
-          'Jan 2024' => {
-            'All' => {
-              'data' => [{ client_id: client_id, race: 'White', gender: 'Woman' }],
-              'numerator' => 1,
-              'denominator' => 2,
-              'percentage' => 50.0,
-            },
-          },
-        },
+        data: [['x', 'Jan 2024'], ['All', 21.0]],
+        support: { 'Jan 2024' => { 'All' => { 'data' => [12, 30], 'count' => 2, 'average' => 21.0 } } },
       }
     end
-    let(:chart_attributes) do
-      Nokogiri::HTML(response.body).css('[data-controller="outcomes-chart"]').to_h do |node|
-        [node['data-outcomes-chart-kind-value'], node['data-outcomes-chart-data-value']]
+    let(:chart_nodes) { Nokogiri::HTML(response.body).css('[data-controller="outcomes-chart"]') }
+
+    before do
+      # Stubbed because Reporting::Housed rows need matching service-history enrollments and there is no factory for them.
+      outcomes_reports.each_value do |config|
+        allow_any_instance_of(config[:report_class]).to receive(:destinations).and_return(destinations)
+        allow_any_instance_of(config[:report_class]).to receive(:time_in_stabilization_data).and_return(time_in_stabilization)
       end
     end
 
-    before do
-      allow_any_instance_of(WarehouseReport::Outcomes::PshReport).to receive(:destinations).and_return(destinations)
-      allow_any_instance_of(WarehouseReport::Outcomes::PshReport).to receive(:percent_exiting_stabilization_data).and_return(makeup)
-    end
-
-    it 'keeps client-level fields out of the destination and makeup chart data' do
+    it 'keeps client-level fields out of the destination, makeup and time chart data' do
       get warehouse_reports_psh_index_path
 
-      expect(JSON.parse(chart_attributes.fetch('destination'))).to eq(
+      destination = chart_nodes.find { |n| n['data-outcomes-chart-kind-value'] == 'destination' }
+      expect(JSON.parse(destination['data-outcomes-chart-data-value'])).to eq(
         'data' => [['successful exit to PH', 1]],
         'support' => { 'successful exit to PH' => { 'detailed_destinations' => { 'Rental by client' => 1 } } },
       )
-      expect(JSON.parse(chart_attributes.fetch('makeup'))).to eq(
+
+      makeup = chart_nodes.select { |n| n['data-outcomes-chart-kind-value'] == 'makeup' }
+      expect(makeup.size).to eq(3)
+      makeup.each do |node|
+        support = JSON.parse(node['data-outcomes-chart-data-value'])['support']
+        expect(support).not_to be_empty
+        expect(support.values.map { |m| m['All'] }).to all(eq('numerator' => 0, 'denominator' => 0))
+      end
+
+      time = chart_nodes.find { |n| n['class'].to_s.split.include?('jTimeInStabilizationChart') }
+      expect(JSON.parse(time['data-outcomes-chart-data-value'])).to eq(
         'labels' => ['x', 'Jan 2024'],
-        'data' => [['x', 'Jan 2024'], ['All', 50.0]],
-        'support' => { 'Jan 2024' => { 'All' => { 'numerator' => 1, 'denominator' => 2 } } },
+        'data' => [['x', 'Jan 2024'], ['All', 21.0]],
+        'support' => { 'Jan 2024' => { 'All' => { 'count' => 2 } } },
       )
-      expect(chart_attributes.values.join).not_to match(/client_id|race|gender|#{client_id}/)
+    end
+
+    outcomes_reports.each do |name, config|
+      it "keeps client-level fields out of every chart container on the #{name} page" do
+        get "/#{config[:url]}"
+
+        expect(chart_nodes.size).to be >= 5
+        chart_nodes.each do |node|
+          expect(node['data-outcomes-chart-data-value']).not_to match(/client_id|race|gender|#{client_id}/),
+                                                                "#{node['data-outcomes-chart-kind-value']} chart leaks client data"
+        end
+      end
     end
 
     context 'when the user cannot view client details' do

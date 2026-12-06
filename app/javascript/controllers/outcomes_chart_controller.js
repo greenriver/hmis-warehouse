@@ -39,6 +39,8 @@ export default class extends Controller {
     this.unbindCollapse = null
     this.chart?.destroy()
     this.chart = null
+    this.emptyHeading?.remove()
+    this.emptyHeading = null
   }
 
   // Public so specs can click through the Stimulus API.
@@ -88,6 +90,7 @@ export default class extends Controller {
     heading.className = "text-center"
     heading.textContent = "No Records Found"
     this.element.appendChild(heading)
+    this.emptyHeading = heading
   }
 
   removeLoading() {
