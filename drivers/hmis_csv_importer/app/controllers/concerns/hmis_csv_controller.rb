@@ -18,6 +18,10 @@ module HmisCsvController
       HmisCsvImporter::Importer::Importer.importable_files_map(version)
     end
 
+    private def viewable_import_for_importer_log!(importer_log)
+      GrdaWarehouse::ImportLog.viewable_by(current_user).find_by!(importer_log_id: importer_log.id)
+    end
+
     # If we have the version stored on the import, use it, if not, we'll introspect a bit on the
     # import log.
     # Prior to 2026 we didn't store the version
