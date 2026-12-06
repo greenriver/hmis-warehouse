@@ -1,0 +1,10 @@
+PersonalID,Woman,Man,NonBinary,CulturallySpecific,Transgender,Questioning,DifferentIdentity,GenderNone,DifferentIdentityText,DateCreated,DateUpdated,UserID,DateDeleted,ExportID
+C-1,1,0,0,0,0,0,0,,,2018-10-01 00:00:00,2018-10-01 00:00:00,user,,EXPORT
+C-2,0,1,0,0,0,0,0,,,2018-10-01 00:00:00,2018-10-01 00:00:00,user,,EXPORT
+C-3,1,0,0,0,1,0,0,,,2018-10-01 00:00:00,2018-10-01 00:00:00,user,,EXPORT
+C-4,0,1,0,0,1,0,0,,,2018-10-01 00:00:00,2018-10-01 00:00:00,user,,EXPORT
+C-5,1,0,0,0,0,0,0,,,2018-10-01 00:00:00,2018-10-01 00:00:00,user,,EXPORT
+C-6,0,1,0,0,0,0,0,,,2018-10-01 00:00:00,2018-10-01 00:00:00,user,,EXPORT
+C-7,0,0,0,0,0,0,0,8,,2018-10-01 00:00:00,2018-10-01 00:00:00,user,,EXPORT
+C-8,0,0,0,0,0,0,0,9,,2018-10-01 00:00:00,2018-10-01 00:00:00,user,,EXPORT
+C-9,0,1,0,0,1,0,0,,,2018-10-01 00:00:00,2018-10-01 00:00:00,user,,EXPORT

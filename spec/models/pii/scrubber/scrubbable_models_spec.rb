@@ -108,6 +108,29 @@ RSpec.describe Pii::Scrubber::ScrubbableModels do
       expect(described_class.all).not_to include(User, Hmis::User)
     end
 
+    # Staging tables from retired HMIS CSV versions keep their rows, so their PII must stay scrubbable.
+    # FY2024 Enrollment has no LastPermanent* columns, so it holds no PII to list.
+    it 'keeps the FY2020, FY2022 and FY2024 staging Client, User and Enrollment PII columns, and FY2020 aggregated Enrollment' do
+      client_keys = [:DOB, :FirstName, :LastName, :MiddleName, :SSN]
+      user_keys = [:UserEmail, :UserFirstName, :UserLastName, :UserPhone]
+      enrollment_keys = [:LastPermanentCity, :LastPermanentStreet, :LastPermanentZIP]
+      expected = {}
+      ['HmisCsvTwentyTwenty', 'HmisCsvTwentyTwentyTwo', 'HmisCsvTwentyTwentyFour'].each do |mod|
+        ['Loader', 'Importer'].each do |phase|
+          expected["#{mod}::#{phase}::Client"] = client_keys
+          expected["#{mod}::#{phase}::User"] = user_keys
+          expected["#{mod}::#{phase}::Enrollment"] = enrollment_keys unless mod == 'HmisCsvTwentyTwentyFour'
+        end
+      end
+
+      expected['HmisCsvTwentyTwenty::Aggregated::Enrollment'] = enrollment_keys
+
+      scrubbable = described_class.all.index_by(&:name)
+      actual = expected.keys.index_with { |name| scrubbable[name]&.pii_attributes_config&.keys&.sort }
+
+      expect(actual).to eq(expected)
+    end
+
     it 'skips a model whose table does not exist' do
       no_table = Class.new(GrdaWarehouseBase) do
         include HasPiiAttributes
