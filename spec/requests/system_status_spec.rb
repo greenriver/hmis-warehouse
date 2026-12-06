@@ -22,6 +22,16 @@ RSpec.describe 'system status', type: :request do
       expect(response).to have_http_status(:not_found)
     end
 
+    ['production', 'staging'].each do |env_name|
+      it "returns 404 for /system_status/exception in #{env_name}" do
+        allow(Rails).to receive(:env).and_return(ActiveSupport::EnvironmentInquirer.new(env_name))
+
+        get '/system_status/exception'
+
+        expect(response).to have_http_status(:not_found)
+      end
+    end
+
     # The test env re-raises RuntimeError, so this proves the action still raises rather than being removed
     it 'raises the forced exception in development' do
       allow(Rails.env).to receive(:development?).and_return(true)
