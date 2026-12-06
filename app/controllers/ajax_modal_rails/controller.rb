@@ -8,7 +8,7 @@
 
 module AjaxModalRails::Controller
   # This module sets up controllers to load their content in a modal
-  # in response to ajax requests.  See ajax-modals.js.coffee for client side details
+  # in response to ajax requests.  See app/javascript/lib/ajax_modal.js for client side details
   #
   # calling render will render a template to the modal
   # and calling redirect_to will trigger a redirect on the underlying page
@@ -56,10 +56,6 @@ module AjaxModalRails::Controller
 
     alias_method :redirect_to_without_xhr_redirect, :redirect_to
     alias_method :redirect_to, :redirect_to_with_xhr_redirect
-  end
-
-  def render_close_modal_and_reload_page
-    render 'ajax_modal_rails/close_modal_and_reload_page', layout: ajax_modal_layout
   end
 
   private

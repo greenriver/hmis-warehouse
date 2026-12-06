@@ -1,4 +1,1 @@
-<%= javascript_tag nonce: true do %>
-  window.location.href = '<%= redirect %>'
-<% end %>
-
+<%= tag.div data: { controller: 'ajax-modal-redirect', ajax_modal_redirect_url_value: redirect } %>

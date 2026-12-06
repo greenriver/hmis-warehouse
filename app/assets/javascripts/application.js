@@ -45,7 +45,6 @@
 //////////////////////////
 //= require namespace
 //= require polyfills
-//= require ajax_modal_rails
 //= require util
 //= require vispdats
 //= require files

@@ -28,6 +28,12 @@ application.register("forms", FormsController)
 import UnmergeFormController from "./unmerge_form_controller.js"
 application.register("unmerge-form", UnmergeFormController)
 
+import AjaxModalController from "./ajax_modal_controller.js"
+application.register("ajax-modal", AjaxModalController)
+
+import AjaxModalRedirectController from "./ajax_modal_redirect_controller.js"
+application.register("ajax-modal-redirect", AjaxModalRedirectController)
+
 import AjaxModalContentController from "./ajax_modal_content_controller.js"
 application.register("ajax-modal-content", AjaxModalContentController)
 

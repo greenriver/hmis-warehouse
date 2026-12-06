@@ -1,4 +1,4 @@
-#ajax-modal.modal.fade{"data-ajax-modal" => "", :role => "dialog", :tabindex => "-1", aria_hidden: true}
+#ajax-modal.modal.fade{"data-ajax-modal" => "", data: { controller: "ajax-modal" }, :role => "dialog", :tabindex => "-1", aria_hidden: true}
   .modal-dialog.modal-dialog-scrollable.modal-dialog-centered{:role => "document", class: modal_size}
     .modal-content{"data-ajax-modal-content" => ""}
       .modal-header
@@ -8,9 +8,3 @@
       .modal-body.clearfix
         %div{"data-ajax-modal-loading" => ""}
           Loading&hellip;
-
-
-- content_for :page_js do
-  %script{ nonce: content_security_policy_nonce }
-    :plain
-      window.ajaxModalInstance = new AjaxModal()
