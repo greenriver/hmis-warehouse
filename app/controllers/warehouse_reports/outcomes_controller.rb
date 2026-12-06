@@ -11,6 +11,7 @@ module WarehouseReports
     include WarehouseReportAuthorization
     include ArelHelper
     include AjaxModalRails::Controller
+    helper OutcomesReportHelper
 
     before_action :set_months
     before_action :set_filter
@@ -49,6 +50,7 @@ module WarehouseReports
     end
 
     def index
+      @per_page_js = ['outcomes_report']
     end
 
     def clients
