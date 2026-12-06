@@ -16,7 +16,7 @@ FactoryBot.define do
       {
         start_date: 2.weeks.ago.to_date.iso8601,
         end_date: 1.week.ago.to_date.iso8601,
-        version: '2024',
+        version: '2026',
         project_ids: [],
       }
     end

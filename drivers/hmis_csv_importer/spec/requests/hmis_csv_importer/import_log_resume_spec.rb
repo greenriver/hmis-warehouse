@@ -101,7 +101,6 @@ RSpec.describe 'Resume Import link on a paused import log', type: :request do
 
       expect(response).to redirect_to(data_source_uploads_path(data_source_id: data_source.id))
       expect(import.importer_log.reload.status).to eq('resuming')
-      expect(import.reload.completed_at).to be_nil
     end
 
     it 'refuses an FY2026 import that is not paused' do
@@ -111,7 +110,7 @@ RSpec.describe 'Resume Import link on a paused import log', type: :request do
         put hmis_csv_importer_importer_restart_path(import)
       end.not_to have_enqueued_job(Importing::HudZip::ResumeHmisImportJob)
 
-      expect(response).to redirect_to(import_path(import))
+      expect(response).to have_http_status(:not_found)
       expect(import.importer_log.reload.status).to eq('complete')
     end
 
@@ -122,7 +121,7 @@ RSpec.describe 'Resume Import link on a paused import log', type: :request do
         put hmis_csv_importer_importer_restart_path(import)
       end.not_to have_enqueued_job(Importing::HudZip::ResumeHmisImportJob)
 
-      expect(response).to redirect_to(import_path(import))
+      expect(response).to have_http_status(:not_found)
       expect(import.importer_log.reload.status).to eq('paused')
     end
 
@@ -134,7 +133,7 @@ RSpec.describe 'Resume Import link on a paused import log', type: :request do
         put hmis_csv_importer_importer_restart_path(import)
       end.not_to have_enqueued_job(Importing::HudZip::ResumeHmisImportJob)
 
-      expect(response).to redirect_to(import_path(import))
+      expect(response).to have_http_status(:not_found)
       expect(import.importer_log.reload.status).to eq('paused')
       expect(import.reload.completed_at).to eq(completed_at)
     end

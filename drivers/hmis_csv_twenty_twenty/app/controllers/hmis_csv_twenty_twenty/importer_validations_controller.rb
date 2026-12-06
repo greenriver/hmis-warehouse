@@ -14,6 +14,7 @@ class HmisCsvTwentyTwenty::ImporterValidationsController < ApplicationController
     importer_log = HmisCsvTwentyTwenty::Importer::ImporterLog.find(params[:id].to_i)
     @import = GrdaWarehouse::ImportLog.viewable_by(current_user).
       find_by(importer_log_id: importer_log.id)
+    raise ActiveRecord::RecordNotFound unless @import
 
     @filename = detect_filename
     @klass = HmisCsvTwentyTwenty.importable_files[@filename]

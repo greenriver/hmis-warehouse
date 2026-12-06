@@ -38,9 +38,13 @@
             %td
               = status
               - if @import.resumable?
-                = link_to hmis_csv_importer_importer_restart_path(@import), class: 'ml-4 btn btn-primary btn-sm', method: :put do
-                  %i.icon-enter
-                  Resume Import
+                - if current_user.policy_for(@import.data_source).can_resume_imports?
+                  - warning = HmisCsvImporter::Importer::ImporterLog::LATER_IMPORT_RESUME_WARNING if HmisCsvImporter::Importer::ImporterLog.find(@import.importer_log_id).later_import_completed?
+                  = link_to hmis_csv_importer_importer_restart_path(@import), class: 'ml-4 btn btn-primary btn-sm', method: :put, data: { confirm: warning } do
+                    %i.icon-enter
+                    Resume Import
+                  - if warning
+                    .alert.alert-warning.mt-2= warning
           %tr
             %th Files Found
             %td

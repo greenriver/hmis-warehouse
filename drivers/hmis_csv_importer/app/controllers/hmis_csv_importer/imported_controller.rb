@@ -13,8 +13,7 @@ class HmisCsvImporter::ImportedController < ApplicationController
   def show
     log = HmisCsvImporter::Importer::ImporterLog.find(params[:id].to_i)
 
-    @import = GrdaWarehouse::ImportLog.viewable_by(current_user).
-      find_by(importer_log_id: log.id)
+    @import = viewable_import_for_importer_log!(log)
     @filename = @import.files.detect { |_, v| v == params[:file] }&.last
     redirect_to import_path(@import) and return unless @filename.present?
 

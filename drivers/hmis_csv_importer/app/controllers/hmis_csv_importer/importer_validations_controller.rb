@@ -12,8 +12,7 @@ class HmisCsvImporter::ImporterValidationsController < ApplicationController
   before_action :require_can_view_imports!
 
   def show
-    @import = GrdaWarehouse::ImportLog.viewable_by(current_user).
-      find_by(importer_log_id: importer_log.id)
+    @import = viewable_import_for_importer_log!(importer_log)
 
     @filename = detect_filename
     @klass = importable_file_class(version: version(importer_log, @import), filename: @filename)
@@ -36,9 +35,7 @@ class HmisCsvImporter::ImporterValidationsController < ApplicationController
   end
 
   def download
-    @import = GrdaWarehouse::ImportLog.viewable_by(current_user).
-      find_by(importer_log_id: importer_log.id)
-    raise ActiveRecord::RecordNotFound unless @import
+    @import = viewable_import_for_importer_log!(importer_log)
 
     @filename = detect_filename
 
