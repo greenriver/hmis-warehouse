@@ -71,8 +71,8 @@ When creating new JavaScript assets, use esbuild in `app/javascript`. Don't add 
 
 Most JavaScript should be implemented as Stimulus controllers which live under `app/javascript/controllers/`.  Controllers are named `snake_case_controller.js` with a default-exported `PascalCase` class, registered under a `kebab-case` identifier. There are two registration paths, choose based on use scope:
 
-- A controller meant for use on any page is registered globally through the auto-generated `app/javascript/controllers/index.js`.
-- A controller only relevant to one heavy/specialized page instead gets its own small esbuild entry file (`app/javascript/<name>.js`) that registers onto the already-running Stimulus application (e.g. `window.Stimulus.register(...)` guarded by `if (window.Stimulus)`) and is pulled onto just that view via `content_for :page_js`.
+- A controller meant for use on any page is registered globally in `app/javascript/controllers/index.js`. That file is maintained by hand: add an import and a `register` call for each new controller.
+- A controller only relevant to one heavy/specialized page instead gets its own small esbuild entry file (`app/javascript/<name>.js`) that registers onto the already-running Stimulus application (e.g. `window.Stimulus.register(...)` guarded by `if (window.Stimulus)`) and is loaded on just that page by naming the entry in `@per_page_js` in the controller action (e.g. `@per_page_js = ['data_source_form']`).
 
 Don't register a single-page controller globally — it bloats the shared bundle every page pays for. Don't hand-roll a page-specific entry point for something that should be usable anywhere.
 
