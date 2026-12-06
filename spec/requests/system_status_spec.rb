@@ -14,12 +14,14 @@ RSpec.describe 'system status', type: :request do
       get '/system_status/exception'
 
       expect(response).to have_http_status(:not_found)
+      expect(response.body).to be_empty
     end
 
     it 'returns 404 for /hmis/system_status/exception' do
       get '/hmis/system_status/exception'
 
       expect(response).to have_http_status(:not_found)
+      expect(response.body).to be_empty
     end
 
     ['production', 'staging'].each do |env_name|
@@ -29,6 +31,7 @@ RSpec.describe 'system status', type: :request do
         get '/system_status/exception'
 
         expect(response).to have_http_status(:not_found)
+        expect(response.body).to be_empty
       end
     end
 
