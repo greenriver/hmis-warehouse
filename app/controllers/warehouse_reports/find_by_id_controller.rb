@@ -19,7 +19,7 @@ module WarehouseReports
     end
 
     def search
-      @ids = id_params[:id].to_s.scan(/\d+/).reject { |digits| digits.sub(/\A0+/, '').length > MAX_ID_DIGITS }.map(&:to_i).uniq
+      @ids = parsed_ids
       if @ids.size > MAX_IDS
         flash.now[:alert] = "Search at most #{MAX_IDS} ids at a time."
         @clients = []
@@ -47,6 +47,13 @@ module WarehouseReports
     private def id_params
       params.require(:client)
     end
+
+    private def parsed_ids
+      digit_runs = id_params[:id].to_s.scan(/\d+/)
+      in_range = digit_runs.reject { |digits| digits.sub(/\A0+/, '').length > MAX_ID_DIGITS }
+      in_range.map(&:to_i).uniq
+    end
+
     private def client_source(source_client_ids)
       GrdaWarehouse::Hud::Client.destination.destination_visible_to(current_user, source_client_ids: source_client_ids)
     end

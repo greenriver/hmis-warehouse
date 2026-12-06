@@ -12,6 +12,6 @@ wb.add_worksheet(name: "Client Details") do |sheet|
   @clients.each do |client|
     policy = current_user.reporting_policy_for_client(client: client, mode: :download)
     pii = GrdaWarehouse::PiiProvider.new(client, policy: policy)
-    sheet.add_row([client.id, pii.first_name, pii.last_name, pii.ssn, GrdaWarehouse::PiiProvider.viewable_dob(client.DOB, policy: policy), client.VeteranStatus])
+    sheet.add_row([client.id, pii.first_name, pii.last_name, pii.ssn, GrdaWarehouse::PiiProvider.viewable_dob(client.DOB, policy: policy), HudHelper.util.no_yes_missing(client.VeteranStatus)])
   end
 end

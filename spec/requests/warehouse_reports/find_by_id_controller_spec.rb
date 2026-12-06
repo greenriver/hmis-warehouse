@@ -128,7 +128,7 @@ RSpec.describe 'WarehouseReports::FindByIdController', type: :request do
     expect(row[2]).to eq('Client')
     expect(row[3].to_s).to eq('999-88-7777')
     expect(row[4].to_s).to eq('Jun 15, 1985')
-    expect(row[5]).to eq(1)
+    expect(row[5]).to eq('Yes')
   end
 
   it 'redacts name, SSN, and DOB in the Excel export when detail downloads exclude PII' do
