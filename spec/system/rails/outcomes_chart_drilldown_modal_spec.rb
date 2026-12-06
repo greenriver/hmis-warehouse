@@ -13,23 +13,83 @@ require 'rails_helper'
 RSpec.feature 'RRH/PSH chart drill-down modal', type: :rails_system do
   include_context 'RailsSystemHelper'
 
-  chart_classes = ['Time', 'Makeup', 'Returns', 'Destination']
+  chart_kinds = ['time', 'makeup', 'returns', 'destination']
 
   let!(:user) { create(:acl_user) }
   let!(:collection) { create(:collection) }
   let!(:role) { create(:report_viewer) }
   let(:support_url) { clients_warehouse_reports_psh_index_path(metric: :enrolled_clients) }
   let(:month) { Date.current.end_of_month.to_s }
+  let(:months) { ['x', month, month] }
 
-  # The handlers read different fields of the chart instance and click point;
-  # this gives each class the shape it needs.
-  def follow_link_script(chart_class, name: 'All', id: 'destination-group')
-    <<~JS
-      App.WarehouseReports.Rrh.#{chart_class}.prototype._follow_link.call(
-        { support_url: '#{support_url}', data: { labels: ['x', '#{month}', '#{month}'] } },
-        { index: 0, id: #{id.to_json}, name: #{name.to_json} }
-      )
+  # Series values for each kind, in the shape the report builds them.
+  let(:chart_data) do
+    {
+      'time' => { labels: months, data: [months, ['All', 1, 2]], support: { month => { 'All' => { count: 3 } } } },
+      'makeup' => { labels: months, data: [months, ['All', 10, 20]], support: { month => { 'All' => { numerator: 1, denominator: 10 } } } },
+      'returns' => { labels: ['0-7 days'], data: [['Client count', 4]], destinations: [{ 'Somewhere' => 4 }] },
+      'destination' => {
+        data: [['successful exit to PH', 4]],
+        support: { 'successful exit to PH' => { detailed_destinations: { 'Rental by client' => 4 } } },
+      },
+    }
+  end
+
+  def wait_until(&block)
+    page.document.synchronize { raise Capybara::ExpectationNotMet, 'condition not met' unless block.call }
+  end
+
+  # Appends a chart container and waits for its controller to connect. Returns the element id.
+  def insert_chart(kind:, data:, url: support_url, legend_selector: nil, wrapper_class: nil)
+    id = "chart-#{SecureRandom.hex(4)}"
+    page.execute_script(<<~JS)
+      var el = document.createElement('div');
+      el.id = #{id.to_json};
+      el.style.width = '600px';
+      el.setAttribute('data-controller', 'outcomes-chart');
+      el.setAttribute('data-outcomes-chart-kind-value', #{kind.to_json});
+      el.setAttribute('data-outcomes-chart-support-url-value', #{url.to_json});
+      el.setAttribute('data-outcomes-chart-data-value', #{data.to_json.to_json});
+      #{"el.setAttribute('data-outcomes-chart-legend-selector-value', #{legend_selector.to_json});" if legend_selector}
+      var parent = document.body;
+      #{"parent = document.createElement('div'); parent.id = 'wrap-#{id}'; parent.className = #{wrapper_class.to_s.to_json}; document.body.appendChild(parent);" if wrapper_class}
+      parent.appendChild(el);
     JS
+    wait_until { page.evaluate_script("!!window.Stimulus.getControllerForElementAndIdentifier(document.getElementById('#{id}'), 'outcomes-chart')") }
+    id
+  end
+
+  def insert_legend
+    id = "legend-#{SecureRandom.hex(4)}"
+    page.execute_script("var el = document.createElement('div'); el.id = #{id.to_json}; document.body.appendChild(el);")
+    id
+  end
+
+  def follow_link(id, point)
+    page.execute_script(<<~JS)
+      window.Stimulus.getControllerForElementAndIdentifier(document.getElementById('#{id}'), 'outcomes-chart').followLink(#{point.to_json})
+    JS
+  end
+
+  def show_tooltip(id)
+    page.execute_script(<<~JS)
+      window.Stimulus.getControllerForElementAndIdentifier(document.getElementById('#{id}'), 'outcomes-chart').chart.tooltip.show({ index: 0 })
+    JS
+  end
+
+  # Records the url without sending the request; the url has no route.
+  def record_ajax_urls
+    page.execute_script(<<~JS)
+      window.requestedUrls = [];
+      $.ajax = function(options) {
+        window.requestedUrls.push(options.url);
+        return { abort: function() {} };
+      };
+    JS
+  end
+
+  def requested_urls
+    page.evaluate_script('window.requestedUrls')
   end
 
   describe 'a user who can view the report', js: true do
@@ -47,9 +107,10 @@ RSpec.feature 'RRH/PSH chart drill-down modal', type: :rails_system do
       visit warehouse_reports_psh_index_path
     end
 
-    chart_classes.each do |chart_class|
-      it "opens only the ajax modal for a #{chart_class} chart click" do
-        page.execute_script(follow_link_script(chart_class))
+    chart_kinds.each do |kind|
+      it "opens only the ajax modal for a #{kind} chart click" do
+        id = insert_chart(kind: kind, data: chart_data.fetch(kind))
+        follow_link(id, { index: 0, id: 'successful exit to PH', name: 'All' })
 
         expect(page).to have_css('#ajax-modal', text: /supporting data/i)
         expect(page).to have_css('.modal.show', count: 1)
@@ -59,26 +120,87 @@ RSpec.feature 'RRH/PSH chart drill-down modal', type: :rails_system do
     end
 
     {
-      'Time' => { name: 'A & B', param: 'selected_project=A%20%26%20B' },
-      'Makeup' => { name: 'A & B', param: 'selected_project=A%20%26%20B' },
-      'Returns' => { name: 'A & B', param: 'selected_project=A%20%26%20B' },
-      'Destination' => { id: 'A & B', param: 'destination=A%20%26%20B' },
-    }.each do |chart_class, expected|
-      it "encodes an ampersand in the #{chart_class} chart click param" do
-        page.execute_script(<<~JS)
-          window.requestedUrls = [];
-          var originalAjax = $.ajax;
-          $.ajax = function(options) {
-            window.requestedUrls.push(options.url);
-            return originalAjax.apply($, arguments);
-          };
-        JS
-        page.execute_script(follow_link_script(chart_class, **expected.slice(:name, :id)))
+      'time' => { name: 'A & B', param: 'selected_project=A%20%26%20B' },
+      'makeup' => { name: 'A & B', param: 'selected_project=A%20%26%20B' },
+      'returns' => { name: 'A & B', param: 'selected_project=A%20%26%20B' },
+      'destination' => { id: 'A & B', param: 'destination=A%20%26%20B' },
+    }.each do |kind, expected|
+      it "encodes an ampersand in the #{kind} chart click param" do
+        record_ajax_urls
+        id = insert_chart(kind: kind, data: chart_data.fetch(kind))
+        follow_link(id, { index: 0, id: expected[:id] || 'x', name: expected[:name] || 'x' })
 
-        requested = page.evaluate_script('window.requestedUrls')
-        expect(requested.size).to eq(1)
-        expect(requested.first).to include(expected[:param])
+        wait_until { requested_urls.size == 1 }
+        expect(requested_urls.first).to start_with(support_url)
+        expect(requested_urls.first).to include("&#{expected[:param]}")
       end
+    end
+
+    it 'ignores a chart click when the support url is blank' do
+      record_ajax_urls
+      id = insert_chart(kind: 'destination', data: chart_data.fetch('destination'), url: '')
+      follow_link(id, { id: 'successful exit to PH' })
+
+      expect(requested_urls).to eq([])
+      expect(page).to have_no_css('.modal.show')
+    end
+
+    it 'draws the chart type each kind configures' do
+      shapes = { 'time' => '.bb-lines', 'makeup' => '.bb-lines', 'returns' => '.bb-bars', 'destination' => '.bb-arcs' }
+      shapes.each do |kind, selector|
+        id = insert_chart(kind: kind, data: chart_data.fetch(kind))
+        expect(page).to have_css("##{id} svg #{selector}")
+      end
+    end
+
+    it 'shows No Records Found for a chart with no data' do
+      id = insert_chart(kind: 'time', data: {})
+
+      expect(page).to have_css("##{id}", text: 'No Records Found')
+    end
+
+    it 'renders a series name as text in the tooltip' do
+      name = '<b>x</b>'
+      data = { labels: months, data: [months, [name, 1, 2]], support: { month => { name => { count: 3 } } } }
+      id = insert_chart(kind: 'time', data: data)
+      show_tooltip(id)
+
+      expect(page).to have_css("##{id} .bb-tooltip-container .name", text: name)
+      expect(page).to have_no_css("##{id} .bb-tooltip-container b")
+    end
+
+    it 'renders a series name as text in the legend' do
+      name = '<b>x</b>'
+      data = { labels: months, data: [months, [name, 1, 2]], support: { month => { name => { count: 3 } } } }
+      legend_id = insert_legend
+      insert_chart(kind: 'makeup', data: data, legend_selector: "##{legend_id}")
+
+      expect(page).to have_css("##{legend_id}", text: name)
+      expect(page).to have_no_css("##{legend_id} b")
+    end
+
+    it 'renders a destination name as text in the destination tooltip' do
+      name = '<i>y</i>'
+      data = { data: [['group', 4]], support: { 'group' => { detailed_destinations: { name => 4 } } } }
+      id = insert_chart(kind: 'destination', data: data)
+      page.execute_script(<<~JS)
+        window.Stimulus.getControllerForElementAndIdentifier(document.getElementById('#{id}'), 'outcomes-chart').chart.tooltip.show({ data: { id: 'group', value: 4, index: 0, ratio: 1 } })
+      JS
+
+      expect(page).to have_css("##{id} .bb-tooltip-container li", text: "#{name} (4)")
+      expect(page).to have_no_css("##{id} .bb-tooltip-container i")
+    end
+
+    it 'draws a time chart at full width after its closed panel opens' do
+      panel = '#jTimeInPrePlacementChart'
+      expect(page).to have_css(panel, visible: :hidden)
+      page.find("a[href='#{panel}']").click
+
+      expect(page).to have_css("#{panel}.show")
+      wait_until { page.evaluate_script("Number(document.querySelector('#{panel} .jTimeInPrePlacementChart svg').getAttribute('width'))") > 0 }
+      expect(page.evaluate_script("document.querySelector('#{panel} .jTimeInPrePlacementChart svg').getBoundingClientRect().width")).to eq(
+        page.evaluate_script("document.querySelector('#{panel} .jTimeInPrePlacementChart').getBoundingClientRect().width"),
+      )
     end
   end
 

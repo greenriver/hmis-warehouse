@@ -4,7 +4,7 @@
     - content_for :panel_collapse_content, flush: true do
       .row
         .col-sm-9.rrh__time.chunk
-          .jTimeInStabilizationChart.mb-2
+          .jTimeInStabilizationChart.mb-2{ data: outcomes_chart_attributes('time', @report.time_in_stabilization_data, :time_in_stabilization, legend_selector: '.jTimeInStabilizationChartLegend') }
           .jTimeInStabilizationChartLegend.d-flex{style: 'max-width: 100%; overflow-x: auto; overflow-y: hidden;'}
         .col-sm-3.metric.text-center.rrh__time.chunk
           %h4.title

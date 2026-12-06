@@ -5,7 +5,7 @@
     - content_for :panel_collapse_content, flush: true do
       .row
         .col-sm-9.rrh__time.chunk
-          .jTimeInPrePlacementExitToStabilizationChart.mb-2
+          .jTimeInPrePlacementExitToStabilizationChart.mb-2{ data: outcomes_chart_attributes('time', @report.time_in_pre_placement_exit_to_stabilization_data, :pre_placement_stabilization_exit, legend_selector: '.jTimeInPrePlacementExitToStabilizationChartLegend') }
           .jTimeInPrePlacementExitToStabilizationChartLegend.d-flex{style: 'max-width: 100%; overflow-x: auto; overflow-y: hidden;'}
         .col-sm-3.metric.text-center.rrh__time.chunk
           %h4.title #{Translation.translate('Average Time in Search for the Reporting Period')}
@@ -17,7 +17,7 @@
     - content_for :panel_collapse_content, flush: true do
       .row
         .col-sm-9.rrh__time.chunk
-          .jTimeInPrePlacementExitNoStabilizationChart.mb-2
+          .jTimeInPrePlacementExitNoStabilizationChart.mb-2{ data: outcomes_chart_attributes('time', @report.time_in_pre_placement_exit_no_stabilization_data, :pre_placement_no_stabilization_exit, legend_selector: '.jTimeInPrePlacementExitNoStabilizationChartLegend') }
           .jTimeInPrePlacementExitNoStabilizationChartLegend.d-flex{style: 'max-width: 100%; overflow-x: auto; overflow-y: hidden;'}
         .col-sm-3.metric.text-center.rrh__time.chunk
           %h4.title #{Translation.translate('Average Time in Search for the Reporting Period')}
@@ -25,11 +25,11 @@
           .metric
             = pluralize(@report.average_days_leavers_pre_placement_exit_no_stabilization, 'day')
           %p.description For clients exiting to anywhere except stabilization.
-    = render 'common/panel_collapse', id: 'jTimeInPrePlacementExitNoStabilizationChart', title: "#{Translation.translate('Time in Search with an Exit not to Housing')}", default_open: 'yes'
+    = render 'common/panel_collapse', id: 'jTimeInPrePlacementExitNoStabilizationChart', title: "#{Translation.translate('Time in Search with an Exit not to Housing')}", default_open: 'no'
     - content_for :panel_collapse_content, flush: true do
       .row
         .col-sm-9.rrh__time.chunk
-          .jTimeInPrePlacementChart.mb-2
+          .jTimeInPrePlacementChart.mb-2{ data: outcomes_chart_attributes('time', @report.time_in_pre_placement_leavers_data, :pre_placement_any_exit, legend_selector: '.jTimeInPrePlacementChartLegend') }
           .jTimeInPrePlacementChartLegend.d-flex{style: 'max-width: 100%; overflow-x: auto; overflow-y: hidden;'}
         .col-sm-3.metric.text-center.rrh__time.chunk
           %h4.title #{Translation.translate('Average Time in Search for the Reporting Period')}
@@ -37,12 +37,12 @@
           .metric
             = pluralize(@report.leavers_average_pre_placement, 'day')
           %p.description For clients exiting to anywhere destination.
-    = render 'common/panel_collapse', id: 'jTimeInPrePlacementChart', title: "#{Translation.translate('Time in Search with an Exit to Any Destination')}", default_open: 'yes'
+    = render 'common/panel_collapse', id: 'jTimeInPrePlacementChart', title: "#{Translation.translate('Time in Search with an Exit to Any Destination')}", default_open: 'no'
 
     - content_for :panel_collapse_content, flush: true do
       .row
         .col-sm-9.rrh__time.chunk
-          .jTimeInStabilizationChart.mb-2
+          .jTimeInStabilizationChart.mb-2{ data: outcomes_chart_attributes('time', @report.time_in_stabilization_data, :time_in_stabilization, legend_selector: '.jTimeInStabilizationChartLegend') }
           .jTimeInStabilizationChartLegend.d-flex{style: 'max-width: 100%; overflow-x: auto; overflow-y: hidden;'}
         .col-sm-3.metric.text-center.rrh__time.chunk
           %h4.title #{Translation.translate('Average Time in Housing for the Reporting Period')}

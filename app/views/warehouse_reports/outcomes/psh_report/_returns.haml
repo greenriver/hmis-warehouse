@@ -15,7 +15,7 @@
     %h4.title.text-center
       Time to Return to Homelessness
     .metric
-      #jPhReturnsChart.rrh__returns-chart
+      #jPhReturnsChart.rrh__returns-chart{ data: outcomes_chart_attributes('returns', @report.ph_returns_for_chart, :return_after_exit_to_ph) }
       =# debug @report.bucketed_returns.to_json
 
 .ho-container.rrh
@@ -35,5 +35,5 @@
     %h4.title.text-center
       Time to Return to Homelessness
     .metric
-      #jReturnsChart.rrh__returns-chart
+      #jReturnsChart.rrh__returns-chart{ data: outcomes_chart_attributes('returns', @report.returns_for_chart, :return_after_exit_to_any) }
       =# debug @report.bucketed_returns.to_json

@@ -3,7 +3,7 @@
     %h3 Program Makeup
   .rrh__exiting_pre-placement.chunk.pr-4.mr-4
     - content_for :panel_collapse_content, flush: true do
-      .percentExitingStabilizationChart.mb-2
+      .percentExitingStabilizationChart.mb-2{ data: outcomes_chart_attributes('makeup', @report.percent_exiting_stabilization_data, :percent_exiting_stabilization, legend_selector: '.percentExitingStabilizationChartLegend') }
       .percentExitingStabilizationChartLegend{style: 'max-width: 100%; overflow: auto;'}
       %p.mb-4.text-center.description
         Percentage of clients exiting to a permanent destination.

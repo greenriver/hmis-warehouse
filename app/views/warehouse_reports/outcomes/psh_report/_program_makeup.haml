@@ -3,19 +3,19 @@
     %h3 Program Makeup
   .rrh__exiting_pre-placement.chunk.pr-4.mr-4
     - content_for :panel_collapse_content, flush: true do
-      .percentExitingPrePlacementChart.mb-2
+      .percentExitingPrePlacementChart.mb-2{ data: outcomes_chart_attributes('makeup', @report.percent_exiting_pre_placement_data, :percent_exiting_pre_placement, legend_selector: '.percentExitingPrePlacementChartLegend') }
       .percentExitingPrePlacementChartLegend.d-flex{style: 'max-width: 100%; overflow-x: auto; overflow-y: hidden;'}
       %p.mb-4.text-center.description
         #{Translation.translate('Percentage of clients exiting search to housing out of those who exited search')}
     = render 'common/panel_collapse', id: 'percentExitingPrePlacementChart', title: "#{Translation.translate('Percentage Exiting Search to Housing')}", default_open: 'yes'
     - content_for :panel_collapse_content, flush: true do
-      .percentInStabilizationChart.mb-2
+      .percentInStabilizationChart.mb-2{ data: outcomes_chart_attributes('makeup', @report.percent_in_stabilization_data, :percent_in_stabilization, legend_selector: '.percentInStabilizationChartLegend') }
       .percentInStabilizationChartLegend.d-flex{style: 'max-width: 100%; overflow-x: auto; overflow-y: hidden;'}
       %p.mb-4.text-center.description
         #{Translation.translate('Percentage of clients enrolled in housing out of those enrolled in either search or housing')}.
     = render 'common/panel_collapse', id: 'percentInStabilizationChart', title: "#{Translation.translate('Percentage of Participants Enrolled in Housing')}", default_open: 'yes'
     - content_for :panel_collapse_content, flush: true do
-      .percentExitingStabilizationChart.mb-2
+      .percentExitingStabilizationChart.mb-2{ data: outcomes_chart_attributes('makeup', @report.percent_exiting_stabilization_data, :percent_exiting_stabilization, legend_selector: '.percentExitingStabilizationChartLegend') }
       .percentExitingStabilizationChartLegend.d-flex{style: 'max-width: 100%; overflow-x: auto; overflow-y: hidden;'}
       %p.mb-4.text-center.description
         #{Translation.translate('Percentage of clients exiting housing to a permanent destination out of those who exited housing')}.

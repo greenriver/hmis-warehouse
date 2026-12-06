@@ -5,7 +5,7 @@
     - content_for :panel_collapse_content, flush: true do
       .row
         .col-sm-9.rrh__time.chunk
-          .percentExitingPrePlacementChart.mb-2
+          .percentExitingPrePlacementChart.mb-2{ data: outcomes_chart_attributes('makeup', @report.percent_exiting_pre_placement_data, :percent_exiting_pre_placement, legend_selector: '.percentExitingPrePlacementChartLegend') }
           .percentExitingPrePlacementChartLegend.d-flex{style: 'max-width: 100%; overflow-x: auto; overflow-y: hidden;'}
           %p.mb-4.text-center.description
             Percentage of clients exiting #{Translation.translate('pre-placement')} to #{Translation.translate('stabilization')} out of those who exited #{Translation.translate('pre-placement')}.
@@ -18,13 +18,13 @@
             = percentage(numerator.to_f / denominator * 100, format: '%1.0f%%')
     = render 'common/panel_collapse', id: 'percentExitingPrePlacementChart', title: "Percentage Exiting #{Translation.translate('Pre-Placement')} to #{Translation.translate('Stabilization')}", default_open: 'yes'
     - content_for :panel_collapse_content, flush: true do
-      .percentInStabilizationChart.mb-2
+      .percentInStabilizationChart.mb-2{ data: outcomes_chart_attributes('makeup', @report.percent_in_stabilization_data, :percent_in_stabilization, legend_selector: '.percentInStabilizationChartLegend') }
       .percentInStabilizationChartLegend.d-flex{style: 'max-width: 100%; overflow-x: auto; overflow-y: hidden;'}
       %p.mb-4.text-center.description
         Percentage of clients enrolled in #{Translation.translate('stabilization')} out of those enrolled in either #{Translation.translate('pre-placement')} or #{Translation.translate('stabilization')}.
     = render 'common/panel_collapse', id: 'percentInStabilizationChart', title: "Percentage of Participants Enrolled in #{Translation.translate('Stabilization')}", default_open: 'yes'
     - content_for :panel_collapse_content, flush: true do
-      .percentExitingStabilizationChart.mb-2
+      .percentExitingStabilizationChart.mb-2{ data: outcomes_chart_attributes('makeup', @report.percent_exiting_stabilization_data, :percent_exiting_stabilization, legend_selector: '.percentExitingStabilizationChartLegend') }
       .percentExitingStabilizationChartLegend.d-flex{style: 'max-width: 100%; overflow-x: auto; overflow-y: hidden;'}
       %p.mb-4.text-center.description
         Percentage of clients exiting #{Translation.translate('stabilization')} to a permanent destination out of those who exited #{Translation.translate('stabilization')}.

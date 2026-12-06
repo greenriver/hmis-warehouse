@@ -88,4 +88,86 @@ RSpec.describe 'WarehouseReports::OutcomesController', type: :request do
       end
     end
   end
+
+  describe 'chart data attributes' do
+    let(:client_id) { 987_654 }
+    let(:destinations) do
+      {
+        data: [['successful exit to PH', 1]],
+        projects_selected: false,
+        support: {
+          'successful exit to PH' => {
+            destination: 'successful exit to PH',
+            count: 1,
+            client_ids: [client_id],
+            detailed_destinations: { 'Rental by client' => 1 },
+            support: [{ client_id: client_id, race: 'White', gender: 'Woman' }],
+          },
+        },
+      }
+    end
+    let(:makeup) do
+      {
+        labels: ['x', 'Jan 2024'],
+        data: [['x', 'Jan 2024'], ['All', 50.0]],
+        support: {
+          'Jan 2024' => {
+            'All' => {
+              'data' => [{ client_id: client_id, race: 'White', gender: 'Woman' }],
+              'numerator' => 1,
+              'denominator' => 2,
+              'percentage' => 50.0,
+            },
+          },
+        },
+      }
+    end
+    let(:chart_attributes) do
+      Nokogiri::HTML(response.body).css('[data-controller="outcomes-chart"]').to_h do |node|
+        [node['data-outcomes-chart-kind-value'], node['data-outcomes-chart-data-value']]
+      end
+    end
+
+    before do
+      allow_any_instance_of(WarehouseReport::Outcomes::PshReport).to receive(:destinations).and_return(destinations)
+      allow_any_instance_of(WarehouseReport::Outcomes::PshReport).to receive(:percent_exiting_stabilization_data).and_return(makeup)
+    end
+
+    it 'keeps client-level fields out of the destination and makeup chart data' do
+      get warehouse_reports_psh_index_path
+
+      expect(JSON.parse(chart_attributes.fetch('destination'))).to eq(
+        'data' => [['successful exit to PH', 1]],
+        'support' => { 'successful exit to PH' => { 'detailed_destinations' => { 'Rental by client' => 1 } } },
+      )
+      expect(JSON.parse(chart_attributes.fetch('makeup'))).to eq(
+        'labels' => ['x', 'Jan 2024'],
+        'data' => [['x', 'Jan 2024'], ['All', 50.0]],
+        'support' => { 'Jan 2024' => { 'All' => { 'numerator' => 1, 'denominator' => 2 } } },
+      )
+      expect(chart_attributes.values.join).not_to match(/client_id|race|gender|#{client_id}/)
+    end
+
+    context 'when the user cannot view client details' do
+      it 'leaves the support url off the chart containers' do
+        get warehouse_reports_psh_index_path
+
+        nodes = Nokogiri::HTML(response.body).css('[data-controller="outcomes-chart"]')
+        expect(nodes.size).to eq(10)
+        expect(nodes.map { |n| n['data-outcomes-chart-support-url-value'] }).to all(be_nil)
+      end
+    end
+
+    context 'when the user can view client details' do
+      let!(:role) { create(:report_viewer, can_view_clients: true) }
+
+      it 'sets the support url on every chart container' do
+        get warehouse_reports_psh_index_path
+
+        nodes = Nokogiri::HTML(response.body).css('[data-controller="outcomes-chart"]')
+        expect(nodes.size).to eq(10)
+        expect(nodes.map { |n| n['data-outcomes-chart-support-url-value'] }).to all(start_with('/warehouse_reports/psh/clients?'))
+      end
+    end
+  end
 end
