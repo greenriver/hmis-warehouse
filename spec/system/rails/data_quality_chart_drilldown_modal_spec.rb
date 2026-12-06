@@ -236,8 +236,6 @@ RSpec.feature 'Data quality chart drill-down modal', type: :rails_system do
     end
 
     it 'shows No Records Found when the chart data is null' do
-      id = insert_chart(kind: 'income', data: nil)
-      page.execute_script("document.getElementById('#{id}').remove()")
       page.execute_script(<<~JS)
         var el = document.createElement('div');
         el.id = 'null-chart';
@@ -252,16 +250,38 @@ RSpec.feature 'Data quality chart drill-down modal', type: :rails_system do
       expect(page).to have_no_css('#null-chart .jLoading')
     end
 
-    it 'draws the chart type each kind configures' do
-      shapes = {
-        'income' => ['.bb-bars', { labels: ['A'], data: { 'This Project' => [50], 'Goal' => [80] } }],
-        'bed_census' => ['.bb-lines', { labels: ['A', 'B'], data: { 'Census' => [1, 2] } }],
-      }
-      shapes.each do |kind, (selector, data)|
+    # The minimal data each kind needs to draw, and the element its chart type produces.
+    chart_shapes = {
+      'bed_census' => ['.bb-lines', { labels: ['A', 'B'], data: { 'Census' => [1, 2] } }],
+      'unit_census' => ['.bb-lines', { labels: ['A', 'B'], data: { 'Census' => [1, 2] } }],
+      'completeness' => ['.bb-bars', { columns: ['name'], labels: ['Name'], data: { 'Complete' => [100], 'Missing / Null' => [0] } }],
+      'income' => ['.bb-bars', { labels: ['A'], data: { 'This Project' => [50], 'Goal' => [80] } }],
+      'no_income' => ['.bb-bars', { labels: ['A'], counts: [3], data: { 'This Project' => [10] } }],
+      'ph_destination' => ['.bb-bars', { labels: ['A'], projects: { 'Project A' => 1 }, data: { 'Project A' => [50] } }],
+      'time_to_enter' => ['.bb-bars', { labels: ['A'], projects: { 'Project A' => 1 }, data: { 'Project A' => [5] } }],
+      'time_to_exit' => ['.bb-bars', { labels: ['A'], projects: { 'Project A' => 1 }, data: { 'Project A' => [5] } }],
+      'time_in_program' => ['.bb-bars', { labels: ['0-7'], projects: { 'Project A' => 1 }, ranges: { '0-7' => 'r1' }, data: { 'Project A' => [5] } }],
+    }
+
+    chart_shapes.each do |kind, (selector, data)|
+      it "draws a #{selector} chart for the #{kind} kind" do
         id = insert_chart(kind: kind, data: data)
+
         expect(page).to have_css("##{id} svg #{selector}")
         expect(page).to have_no_css("##{id} .jLoading")
       end
+    end
+
+    it 'opens the drill-down modal when a drawn bar is clicked' do
+      record_ajax_urls
+      data = { labels: ['A'], projects: { 'Project A' => 1 }, data: { 'Project A' => [100] } }
+      id = insert_chart(kind: 'ph_destination', data: data)
+      expect(page).to have_css("##{id} .bb-event-rect")
+      find("##{id} .bb-event-rect").click
+
+      expect(page).to have_css('#ajax-modal.show')
+      wait_until { requested_urls.size == 1 }
+      expect(requested_urls.first).to include('&selected_project_id=1')
     end
 
     it 'redraws a completeness chart at full width when its panel opens' do
@@ -391,13 +411,40 @@ RSpec.feature 'Data quality chart drill-down modal', type: :rails_system do
     end
 
     context 'with a project whose name contains markup' do
-      it 'renders the name in the version 4 header as text' do
-        project.update!(ProjectName: '<span id="pwn" data-controller="x">p</span>')
+      [:four, :five].each do |version|
+        it "renders the name in the version #{version} header as text" do
+          project.update!(ProjectName: '<span id="pwn" data-controller="x">p</span>')
+          report = create("data_quality_report_version_#{version}".to_sym, project: project, **report_attributes)
+          visit project_data_quality_report_path(project.id, report.id)
+
+          expect(page).to have_text('<span id="pwn" data-controller="x">p</span>')
+          expect(page).to have_no_css('#pwn')
+        end
+      end
+    end
+
+    context 'with a version four report that has bed census data' do
+      it 'draws the bed census line chart on the project report page' do
         report = create(:data_quality_report_version_four, project: project, **report_attributes)
+        # Bed utilization is hidden unless a report project has a project type that holds inventory.
+        Reporting::DataQualityReports::Project.create!(
+          report_id: report.id,
+          project_id: project.id,
+          project_type: 1,
+          calculated_at: Time.current,
+          nightly_client_census: {},
+          nightly_household_census: {},
+        )
+        Reporting::DataQualityReports::ProjectGroup.create!(
+          report_id: report.id,
+          calculated_at: Time.current,
+          nightly_client_census: {},
+          nightly_household_census: {},
+        )
         visit project_data_quality_report_path(project.id, report.id)
 
-        expect(page).to have_text('<span id="pwn" data-controller="x">p</span>')
-        expect(page).to have_no_css('#pwn')
+        expect(page).to have_css('.bed-census-chart svg .bb-lines')
+        expect(page).to have_no_css('.bed-census-chart .jLoading')
       end
     end
   end
