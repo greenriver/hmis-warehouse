@@ -19,6 +19,7 @@ class DataQualityReportsController < ApplicationController
   before_action :set_report_keys, only: [:show]
 
   def show
+    @per_page_js = ['data_quality_report']
     @modal_size = :xl
     @utilization_grades = utilization_grade_scope.
       order(percentage_over_low: :asc)
