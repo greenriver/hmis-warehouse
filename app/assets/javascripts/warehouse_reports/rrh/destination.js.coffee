@@ -59,9 +59,7 @@ class App.WarehouseReports.Rrh.Destination
 
   _follow_link: (d, e) =>
     return unless @support_url.length > 1
-    url = @support_url + encodeURI("&destination=#{d.id}")
+    url = @support_url + "&destination=#{encodeURIComponent(d.id)}"
     # console.log(d, @data, url)
 
-    $('.modal .modal-content').html('Loading...')
-    $('.modal').modal('show')
-    $('.modal .modal-content').load(url)
+    window.ajaxModalInstance.loadUrl(url)
