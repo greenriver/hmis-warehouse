@@ -28,5 +28,5 @@
 
     .col-sm-9
       %h3.text-center Nightly Client Census
-      .bed-census-chart.jChart
+      .bed-census-chart.jChart{ data: dq_chart_data('bed_census', @report.bed_census_data, dq_support_url(@support_path, @report_keys.merge({ method: "bed_utilization" }))) }
         %p.jLoading Loading

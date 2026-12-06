@@ -12,6 +12,18 @@ module DataQualityReportsHelper
     support_path if can_view_dq_drilldowns?
   end
 
+  # Data attributes for a chart container driven by the data-quality-chart controller.
+  def dq_chart_data(kind, data, support_url, project_id: nil)
+    attributes = {
+      controller: 'data-quality-chart',
+      data_quality_chart_kind_value: kind,
+      data_quality_chart_data_value: (data.is_a?(Hash) ? data : {}).to_json,
+      data_quality_chart_support_url_value: support_url,
+    }
+    attributes[:data_quality_chart_project_id_value] = project_id if project_id
+    attributes
+  end
+
   # Empty when drilldowns are refused; the chart scripts skip click-through on an empty URL.
   def dq_support_url(support_path, params)
     path = dq_support_path(support_path)

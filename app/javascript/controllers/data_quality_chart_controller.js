@@ -61,18 +61,26 @@ export default class extends Controller {
   followLink(point) {
     if (!this.supportUrlValue || !this.kind?.drilldownUrl) return
 
-    const url = this.kind.drilldownUrl(this.supportUrlValue, point, this.chartData(), this.context())
+    const url = this.kind.drilldownUrl(this.supportUrlValue, point, this.chartData(), this.kindContext())
     if (url == null) return
 
     openDrilldown(url)
   }
 
   chartData() {
-    const data = this.hasDataValue ? this.dataValue : null
-    return data !== null && typeof data === 'object' && !Array.isArray(data) ? data : {}
+    if (!this.hasDataValue) return {}
+
+    try {
+      return this.dataValue
+    } catch (error) {
+      // Stimulus throws for a value that isn't a JSON object, such as null or an array.
+      if (error instanceof TypeError) return {}
+      throw error
+    }
   }
 
-  context() {
+  // `context` is taken by Stimulus.
+  kindContext() {
     return {
       colors: this.colors,
       chart: () => this.chart,
@@ -83,7 +91,7 @@ export default class extends Controller {
 
   drawChart(data) {
     this.colors = colorFor({}, FIXED_COLORS)
-    const config = this.kind.chartConfig(data, this.context())
+    const config = this.kind.chartConfig(data, this.kindContext())
     this.chart = bb.generate({
       ...config,
       bindto: this.element,

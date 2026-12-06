@@ -74,7 +74,6 @@
 //= require_directory ./users
 
 
-//= require_directory ./data_quality_reports
 //= require affix
 //= require TableWithToggleRows
 //= require documentExport.js

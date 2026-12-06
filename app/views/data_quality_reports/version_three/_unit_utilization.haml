@@ -16,5 +16,5 @@
 
 		.col-sm-9
 			%h3.text-center Nightly Household Census
-			.unit-census-chart.jChart
+			.unit-census-chart.jChart{ data: dq_chart_data('unit_census', @report.report['unit_utilization'], dq_support_url(@support_path, @report_keys.merge({ key: 'unit_utilization' }))) }
 				%p.jLoading Loading

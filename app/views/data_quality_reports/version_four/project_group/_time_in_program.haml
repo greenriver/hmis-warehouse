@@ -10,5 +10,5 @@
       = @report.describe_completeness :percent_in_project_over_one_year
     %hr
   .col-sm-9
-    .time-in-program-chart.jChart
+    .time-in-program-chart.jChart{ data: dq_chart_data('time_in_program', @report.enrolled_length_of_stay(current_user), dq_support_url(@support_path, @report_keys.merge({ method: "enrolled_length_of_stay" }))) }
       %p.jLoading Loading
