@@ -281,6 +281,21 @@ RSpec.feature 'RRH/PSH chart drill-down modal', type: :rails_system do
 
       expect(page.evaluate_script("document.querySelector('#{chart} svg').getAttribute('width')")).to eq(width_before)
     end
+
+    it 'redraws a drawn chart at its column width after the window is resized' do
+      chart = '#jTimeInStabilizationChart.show .jTimeInStabilizationChart'
+      svg_width = -> { page.evaluate_script("document.querySelector('#{chart} svg').getBoundingClientRect().width") }
+      expect(page).to have_css("#{chart} svg")
+      wait_until { (svg_width.call - content_width(chart)).abs <= 2 }
+      width_before = svg_width.call
+
+      begin
+        page.driver.resize(1000, 900)
+        wait_until { (svg_width.call - content_width(chart)).abs <= 2 && (width_before - svg_width.call) > 50 }
+      ensure
+        page.driver.resize(1200, 800)
+      end
+    end
   end
 
   describe 'a user who cannot view the report', js: true do
