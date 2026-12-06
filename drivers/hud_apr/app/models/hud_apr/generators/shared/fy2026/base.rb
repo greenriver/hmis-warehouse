@@ -67,8 +67,10 @@ module HudApr::Generators::Shared::Fy2026
 
     private def add_apr_clients # rubocop:disable Metrics/PerceivedComplexity, Metrics/CyclomaticComplexity, Metrics/AbcSize
       @generator.client_scope.find_in_batches(batch_size: batch_size) do |batch|
-        enrollments_by_client_id = clients_with_enrollments(batch)
-        pit_bed_nights = pit_bed_nights_for(enrollments_by_client_id.values.flatten)
+        enrollments_by_client_id, pit_bed_nights = with_service_history_snapshot do
+          loaded = clients_with_enrollments(batch)
+          [loaded, pit_bed_nights_for(loaded.values.flatten)]
+        end
         # Pre-calculate some values
         household_types = {}
         household_assessment_required = {}
@@ -540,11 +542,25 @@ module HudApr::Generators::Shared::Fy2026
 
     private def clients_with_enrollments(batch, scope: enrollment_scope, preloads: nil)
       scope = scope.preload(preloads) if preloads.present?
-      enrollments = scope.
-        where(client_id: batch.map(&:id)).
-        order(first_date_in_program: :asc).
-        to_a
-      with_active_service(enrollments).group_by(&:client_id)
+      with_service_history_snapshot do
+        enrollments = scope.
+          where(client_id: batch.map(&:id)).
+          order(first_date_in_program: :asc).
+          to_a
+        with_active_service(enrollments).group_by(&:client_id)
+      end
+    end
+
+    # Runs a batch's service history reads in one REPEATABLE READ snapshot, so a rebuild that replaces
+    # an entry row between loading it and reading its bed nights can't drop the enrollment. A rebuild
+    # commits its new entry row before inserting that row's bed nights, so a snapshot taken between
+    # those two steps still sees no bed nights; this narrows the race but can't close it.
+    # Nested calls join the enclosing snapshot. Skips isolation when already in a transaction
+    # (e.g. the test suite), as HouseholdContextBuilder#snapshot_universe! does.
+    private def with_service_history_snapshot(&block)
+      return yield if GrdaWarehouseBase.connection.open_transactions.positive?
+
+      GrdaWarehouseBase.transaction(isolation: :repeatable_read, &block)
     end
 
     # Uses Method 2 Active Clients by Date of Service from the HMIS Glossary. Non-NBN project types
