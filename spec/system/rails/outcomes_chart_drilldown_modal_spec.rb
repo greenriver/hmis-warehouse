@@ -159,6 +159,15 @@ RSpec.feature 'RRH/PSH chart drill-down modal', type: :rails_system do
       expect(page).to have_css("##{id}", text: 'No Records Found')
     end
 
+    it 'keeps a single No Records Found heading after the chart is detached and re-attached' do
+      id = insert_chart(kind: 'time', data: {})
+      expect(page).to have_css("##{id} h4", text: 'No Records Found', count: 1)
+
+      page.execute_script("var el = document.getElementById('#{id}'); el.remove(); document.body.appendChild(el);")
+      expect(page.evaluate_script("!!window.Stimulus.getControllerForElementAndIdentifier(document.getElementById('#{id}'), 'outcomes-chart')")).to be(true)
+      expect(page).to have_css("##{id} h4", text: 'No Records Found', count: 1)
+    end
+
     ['time', 'makeup'].each do |kind|
       it "renders a series name as text in the #{kind} tooltip" do
         name = '<b>x</b>'

@@ -23,10 +23,10 @@ export function chartConfig(data) {
 }
 
 function tooltipHtml(d, color, data) {
-  let html = "<table class='bb-tooltip' style='white-space: normal'><thead>"
+  let html = "<table class='bb-tooltip' style='white-space: normal'>"
   html += "<colgroup><col style='width: 150px' /><col style='width: 100px' /><col style='width: 250px' /></colgroup>"
-  html += "<tr><th>Destination Group</th><th>Clients</th><th>Destinations</th></tr>"
-  html += "</thead><tbody>"
+  html += "<thead><tr><th>Destination Group</th><th>Clients</th><th>Destinations</th></tr></thead>"
+  html += "<tbody>"
   for (let i = 0; i < d.length; i++) {
     const row = d[i]
     if (!row) continue

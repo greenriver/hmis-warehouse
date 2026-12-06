@@ -140,6 +140,16 @@ RSpec.describe 'WarehouseReports::OutcomesController', type: :request do
         expect(support.values.map { |m| m['All'] }).to all(eq('numerator' => 0, 'denominator' => 0))
       end
 
+      empty_time = chart_nodes.select do |n|
+        n['data-outcomes-chart-kind-value'] == 'time' && !n['class'].to_s.split.include?('jTimeInStabilizationChart')
+      end
+      expect(empty_time.size).to eq(3)
+      empty_time.each do |node|
+        support = JSON.parse(node['data-outcomes-chart-data-value'])['support']
+        expect(support).not_to be_empty
+        expect(support.values.map { |m| m['All'] }).to all(eq('count' => 0))
+      end
+
       time = chart_nodes.find { |n| n['class'].to_s.split.include?('jTimeInStabilizationChart') }
       expect(JSON.parse(time['data-outcomes-chart-data-value'])).to eq(
         'labels' => ['x', 'Jan 2024'],
