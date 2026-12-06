@@ -149,10 +149,5 @@ module GrdaWarehouse::Hud
     def self.coc_code_coalesce
       pc_t[:CoCCode]
     end
-
-    def for_export
-      row = HmisCsvTwentyTwentyTwo::Exporter::ProjectCoc.adjust_keys(row)
-      row
-    end
   end
 end

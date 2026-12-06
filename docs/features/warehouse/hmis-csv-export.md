@@ -16,7 +16,7 @@ The HMIS CSV Export feature produces HUD-compliant CSV datasets packaged as zip 
 
 ## Architecture
 
-The export system uses a multi-version driver architecture. Each HUD CSV version (2022, 2024, 2026) is implemented as a separate driver under `/drivers/hmis_csv_twenty_twenty_*`. The filter model (`Filters::HmisExport`) maintains a registry of available versions and routes export requests to the appropriate driver.
+Each HUD CSV version is a separate driver under `/drivers/hmis_csv_twenty_twenty_*`, and only the 2026 driver has an exporter. The filter model (`Filters::HmisExport`) keeps a registry of versions with an exporter and routes export requests to the matching driver's job.
 
 1. User creates export via `HmisExportsController`
 2. Controller creates `Filters::HmisExport` configuration
@@ -28,7 +28,7 @@ The export system uses a multi-version driver architecture. Each HUD CSV version
 8. Zip uploaded to ActiveStorage
 9. User downloads completed export
 
-Only the 2024 and 2026 drivers are selectable. The 2022 driver's `register_version` line is commented out, and the 2020 driver has an importer but no exporter. `Filters::HmisExport` silently ignores a `version` that isn't registered. The 2022 and 2024 exporters are frozen near-copies of 2026, so a fix in 2026 doesn't propagate. To add a version, copy the newest driver and register it, rather than editing an older one.
+Only 2026 is selectable. Assigning `Filters::HmisExport#version` a value with no registered exporter (2022, 2024, blank) sets it to `HudHelper.current_version` instead, so an old saved recurring export or a stale form runs as FY2026. `HudHelper.current_version` must have a registered exporter, or that fallback points at a version with no job and `schedule_job` raises. To add a version, copy the newest driver and register it, rather than editing an older one.
 
 ## Export Configuration
 
