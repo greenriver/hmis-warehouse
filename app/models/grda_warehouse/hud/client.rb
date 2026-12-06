@@ -2425,9 +2425,13 @@ module GrdaWarehouse::Hud
 
           if prev_destination_client.source_clients.reload.any?
             # The previous destination client still has other source clients, so keep its service
-            # history readable until the rebuild. The rebuild removes the previous destination
-            # client's rows for the enrollments that moved to this client.
+            # history readable until the rebuild. Its rows for the enrollments that moved to this
+            # client are removed now: no rebuild replaces them, and waiting for the rebuild to remove
+            # them misses them if the previous destination client is marked processed again first.
             prev_destination_client.invalidate_service_history
+            # Load a fresh copy; the one above still holds the processed row it just deleted
+            invalidated_prev_destination_client = self.class.find(prev_destination_client.id)
+            GrdaWarehouse::Tasks::ServiceHistory::PrepareInvalidatedClientForRebuild.new(invalidated_prev_destination_client).run!
           else
             # The previous destination client is destroyed below, and the rebuild skips deleted
             # clients, so remove the previous destination client's rows now

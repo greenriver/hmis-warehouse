@@ -582,7 +582,7 @@ RSpec.describe GrdaWarehouse::Hud::Client, type: :model do
         client_a.merge_from(source_b2, reviewed_by: user, reviewed_at: Time.current)
       end
 
-      it "keeps client B's rows for the enrollments that didn't move, and drops the moved ones, until the rebuild runs" do
+      it "drops client B's rows for the moved enrollment with the merge, and keeps B's other rows until the rebuild runs" do
         # The outer before ran before enrollment_b2 existed
         GrdaWarehouse::Tasks::ServiceHistory::Enrollment.find_each(&:rebuild_service_history!)
         expect(record_types_for(enrollment_b2, client: client_b)).to eq(['entry', 'exit'])
@@ -590,7 +590,10 @@ RSpec.describe GrdaWarehouse::Hud::Client, type: :model do
         merge_b2_into_a
 
         expect(client_b.reload).to be_present
-        expect(record_types_for(enrollment_b, client: client_b)).to eq(['entry', 'exit'])
+        aggregate_failures do
+          expect(record_types_for(enrollment_b, client: client_b)).to eq(['entry', 'exit'])
+          expect(record_types_for(enrollment_b2, client: client_b)).to be_empty
+        end
 
         run_client_cleanup_with_rebuild_held
 
@@ -608,6 +611,29 @@ RSpec.describe GrdaWarehouse::Hud::Client, type: :model do
           expect(record_types_for(enrollment_b2, client: client_a)).to eq(['entry', 'exit'])
           expect(record_types_for(enrollment_b, client: client_b)).to eq(['entry', 'exit'])
           expect(record_types_for(enrollment_b2, client: client_b)).to be_empty
+        end
+      end
+
+      # A cache refresh can recreate client B's WarehouseClientsProcessed row before
+      # ServiceHistory::Add runs, so Add never selects B. The merge removes B's rows for the moved
+      # enrollment itself, so the enrollment isn't counted under both clients.
+      it 'files the moved enrollment only under client A even if a cache refresh runs before the rebuild' do
+        # The outer before ran before enrollment_b2 existed
+        GrdaWarehouse::Tasks::ServiceHistory::Enrollment.find_each(&:rebuild_service_history!)
+
+        merge_b2_into_a
+        GrdaWarehouse::WarehouseClientsProcessed.update_cached_counts(client_ids: [client_b.id])
+        expect(GrdaWarehouse::Hud::Client.find(client_b.id).service_history_invalidated?).to be false
+
+        perform_enqueued_jobs(only: ClientCleanupJob)
+        work_off_all_ready_jobs
+        GrdaWarehouse::Tasks::ServiceHistory::Enrollment.batch_process_unprocessed!
+        work_off_all_ready_jobs
+
+        aggregate_failures do
+          expect(record_types_for(enrollment_b2, client: client_a)).to eq(['entry', 'exit'])
+          expect(record_types_for(enrollment_b2, client: client_b)).to be_empty
+          expect(record_types_for(enrollment_b, client: client_b)).to eq(['entry', 'exit'])
         end
       end
     end

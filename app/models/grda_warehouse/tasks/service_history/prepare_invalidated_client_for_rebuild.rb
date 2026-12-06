@@ -8,6 +8,8 @@
 
 # Prepares an invalidated destination client (Client#invalidate_service_history) for the
 # enrollment rebuilds that ServiceHistory::Builder.queue_clients queues right after it.
+# Client#merge_from also runs it on a merge's previous destination client, so that client's rows
+# for the enrollments that moved away are deleted with the merge.
 #
 # Deletes the client's service history rows that no rebuild will replace: rows for enrollments
 # outside Enrollment.rebuildable (deleted, missing project or data source, moved to another
@@ -35,9 +37,10 @@ module GrdaWarehouse::Tasks::ServiceHistory
     def run!
       return unless client.service_history_invalidated?
 
-      # No per-client lock: queue_clients serializes callers under ServiceHistory::Builder::ADVISORY_LOCK_NAME,
-      # and running alongside Client#force_full_service_history_rebuild is harmless (both only delete this
-      # client's rows and clear processed_as). Sharing that method's lock would make it skip silently.
+      # No per-client lock. queue_clients runs this under ServiceHistory::Builder::ADVISORY_LOCK_NAME and
+      # Client#merge_from runs it without that lock. Overlapping runs for the same client, or a run alongside
+      # Client#force_full_service_history_rebuild, are harmless: each only deletes this client's rows and
+      # clears processed_as. Sharing force_full's lock would make it skip silently.
       # source_enrollments spans data sources, so this can deadlock with an import updating or soft-deleting Enrollment rows
       GrdaWarehouseBase.retry_on_deadlock("prepare invalidated client #{client.id} for rebuild") do
         delete_enrollments_the_rebuild_will_not_replace
