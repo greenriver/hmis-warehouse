@@ -32,10 +32,23 @@ function setCursor(cursor) {
   document.body.style.cursor = cursor
 }
 
-// Billboard's `resize` option. The default redraws only on window resize, which doesn't fire when
-// the page's scrollbar appears after a chart is drawn and narrows its column; "parent" watches the
-// chart's parent element with a ResizeObserver instead.
-export const RESIZE_WITH_PARENT = { auto: 'parent' }
+// Billboard's `resize` option. Its auto-resize redraws a chart while its panel is closed, at the
+// wrong width, so resizing is left to resizeWhenVisible.
+export const RESIZE_MANUAL = { auto: false }
+
+// Resizes `chart` when `element`'s width changes while it is visible. The page's scrollbar can
+// appear after a chart is drawn and narrow its column, and window resizes don't cover that.
+// Returns a function that stops observing.
+export function resizeWhenVisible(element, chart) {
+  let lastWidth = element.offsetWidth
+  const observer = new window.ResizeObserver(() => {
+    const width = element.offsetWidth
+    if (width > 0 && width !== lastWidth) chart.resize()
+    if (width > 0) lastWidth = width
+  })
+  observer.observe(element)
+  return () => observer.disconnect()
+}
 
 export function openDrilldown(url) {
   window.ajaxModalInstance.loadUrl(url)

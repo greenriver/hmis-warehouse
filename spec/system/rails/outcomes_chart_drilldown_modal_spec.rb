@@ -263,6 +263,24 @@ RSpec.feature 'RRH/PSH chart drill-down modal', type: :rails_system do
         raise Capybara::ExpectationNotMet, "chart svg is #{gap}px off its column content width" if gap > 2
       end
     end
+
+    it 'keeps a drawn chart at its width while its panel is closed' do
+      panel = '#jTimeInStabilizationChart'
+      chart = "#{panel} .jTimeInStabilizationChart"
+      expect(page).to have_css("#{chart} svg")
+      page.document.synchronize do
+        svg_width = page.evaluate_script("document.querySelector('#{chart} svg').getBoundingClientRect().width")
+        raise Capybara::ExpectationNotMet, 'chart not at column width' if (svg_width - content_width(chart)).abs > 2
+      end
+      width_before = page.evaluate_script("document.querySelector('#{chart} svg').getAttribute('width')")
+
+      page.find("a[href='#{panel}']").click
+      expect(page).to have_css(panel, visible: :hidden)
+      # Billboard's own resize redraw runs 200ms after the parent changes size.
+      sleep 0.5
+
+      expect(page.evaluate_script("document.querySelector('#{chart} svg').getAttribute('width')")).to eq(width_before)
+    end
   end
 
   describe 'a user who cannot view the report', js: true do

@@ -1,6 +1,6 @@
 import { Controller } from "@hotwired/stimulus"
 import { bb } from "billboard.js"
-import { RESIZE_WITH_PARENT, colorFor, drawWhenShown, openDrilldown } from "../lib/report_charts.js"
+import { RESIZE_MANUAL, colorFor, drawWhenShown, openDrilldown, resizeWhenVisible } from "../lib/report_charts.js"
 import * as time from "../outcomes_charts/time.js"
 import * as destination from "../outcomes_charts/destination.js"
 import * as returns from "../outcomes_charts/returns.js"
@@ -35,6 +35,8 @@ export default class extends Controller {
   }
 
   disconnect() {
+    this.stopResizing?.()
+    this.stopResizing = null
     this.cancelDraw?.()
     this.cancelDraw = null
     this.chart?.destroy()
@@ -81,9 +83,10 @@ export default class extends Controller {
       this.chart = bb.generate({
         ...config,
         bindto: this.element,
-        resize: RESIZE_WITH_PARENT,
+        resize: RESIZE_MANUAL,
         data: { ...config.data, onclick: (point) => this.followLink(point) },
       })
+      this.stopResizing = resizeWhenVisible(this.element, this.chart)
     })
   }
 
