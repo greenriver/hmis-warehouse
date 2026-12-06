@@ -13,7 +13,7 @@ module HmisCsvImporter::HmisCsvCleanup
     end
 
     def self.description
-      "Set IncomeFromAnySource to Yes when any income source is Yes with a monthly amount above $0, including when it was No, Client doesn't know, Client prefers not to answer, or Data not collected. Enable the missing TotalMonthlyIncome cleanup too, to fill in the total for these records."
+      "Set IncomeFromAnySource to Yes when any income source is Yes with a monthly amount above $0, including when it was No, Client doesn't know, Client prefers not to answer, or Data not collected. Does not change TotalMonthlyIncome."
     end
 
     def self.enable
