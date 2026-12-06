@@ -2423,8 +2423,20 @@ module GrdaWarehouse::Hud
           # back the merge, when this client is outside a destination data source.
           DestinationClientRestriction.new(self).restrict!(user: reviewed_by) if carry_restriction
 
-          prev_destination_client.force_full_service_history_rebuild
-          prev_destination_client.source_clients.reload
+          if prev_destination_client.source_clients.reload.any?
+            # The previous destination client still has other source clients, so keep its service
+            # history readable until the rebuild. Remove its rows for the enrollments that moved to
+            # this client now: rebuilds never delete rows under another client, and ServiceHistory::Add
+            # would remove them only if it still saw the previous destination client as invalidated.
+            prev_destination_client.invalidate_service_history
+            # Load a fresh copy; the one above still holds the processed row it just deleted
+            invalidated_prev_destination_client = self.class.find(prev_destination_client.id)
+            GrdaWarehouse::Tasks::ServiceHistory::PrepareInvalidatedClientForRebuild.new(invalidated_prev_destination_client).run!
+          else
+            # The previous destination client is destroyed below, and ServiceHistory::Add skips
+            # deleted clients, so remove the previous destination client's rows now
+            prev_destination_client.force_full_service_history_rebuild
+          end
           if prev_destination_client.source_clients.empty?
             # Create a client_merge_history record so we can keep links working
             GrdaWarehouse::ClientMergeHistory.create(merged_into: id, merged_from: prev_destination_client.id)
@@ -2438,8 +2450,13 @@ module GrdaWarehouse::Hud
           move_dependent_items(prev_destination_client.id, id)
           to_clean << prev_destination_client.id
         end
-        # and invalidate our own service history
-        force_full_service_history_rebuild
+        # Keep this client's service history readable until the rebuild replaces it. The
+        # enrollments that moved to this client are marked unprocessed so the nightly run still
+        # builds them if this client's rebuild is skipped.
+        moved.each do |moved_source_client|
+          moved_source_client.enrollments.update_all(processed_as: nil)
+        end
+        invalidate_service_history
         # and invalidate any cache for these clients
         self.class.clear_view_cache(prev_destination_client.id) if prev_destination_client.present?
       end
