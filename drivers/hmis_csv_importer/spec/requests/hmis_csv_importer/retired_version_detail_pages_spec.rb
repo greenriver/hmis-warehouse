@@ -249,8 +249,6 @@ RSpec.describe 'Import detail pages for FY2020, FY2022 and FY2024 imports', type
     end
 
     it 'leaves rows from another import of the same data source off every detail page' do
-      pending(fy2022_pending_reason) if version == '2022'
-
       other = seed_import(
         log_type: 'HmisCsvImporter::ImportLog',
         data_lake_module: HmisCsvImporter::Loader::LoaderLog.data_lake_module(version),
