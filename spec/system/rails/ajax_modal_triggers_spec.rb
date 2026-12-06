@@ -225,6 +225,30 @@ RSpec.feature 'AjaxModal triggers', type: :rails_system do
     end
   end
 
+  describe 'close button', js: true do
+    let(:report_definition) { create(:touch_point_report, url: 'warehouse_reports/rrh', name: 'rrh') }
+    let!(:collection) { create(:collection).tap { |collection| collection.set_viewables({ reports: [report_definition.id] }) } }
+
+    def close_button_size
+      page.evaluate_script(<<~JS)
+        (function() {
+          var rect = document.querySelector('#{content_selector} [data-ajax-modal-close]').getBoundingClientRect();
+          return [Math.round(rect.width), Math.round(rect.height)];
+        })()
+      JS
+    end
+
+    it 'renders an outcomes drill-down close button at the size of other modal responses' do
+      open_modal_and_wait_until_shown
+      default_size = close_button_size
+
+      page.execute_script("window.ajaxModalInstance.loadUrl('#{clients_warehouse_reports_rrh_index_path(metric: :enrolled_clients)}')")
+      expect(page).to have_css(content_selector, text: /supporting data/i)
+
+      expect(close_button_size).to eq(default_size)
+    end
+  end
+
   describe 'redirect response', js: true do
     let(:target_path) { admin_collections_path }
 
