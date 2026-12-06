@@ -16,7 +16,7 @@ RSpec.describe HmisCsvImporter::ImporterRestartsController, type: :request do
   let!(:user) { create(:acl_user) }
   let(:role) { create(:role, can_view_imports: true, can_upload_hud_zips: true) }
   let!(:collection) { create(:collection) }
-  let!(:paused_log) { create(:hmis_csv_importer_log, data_source: data_source, status: 'paused', completed_at: nil) }
+  let!(:paused_log) { create(:hmis_csv_importer_log, data_source: data_source, status: 'paused', completed_at: nil, version: '2026') }
   let!(:upload) { create(:grda_warehouse_upload, data_source: data_source) }
   let!(:paused_import) { create(:grda_warehouse_import_log, data_source: data_source, importer_log_id: paused_log.id, completed_at: Time.current, upload: upload, type: 'HmisCsvImporter::ImportLog') }
 

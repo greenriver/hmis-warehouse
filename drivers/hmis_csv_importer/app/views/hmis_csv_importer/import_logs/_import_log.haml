@@ -37,7 +37,7 @@
             %th Completed In
             %td
               = status
-              - if @import.importer_log&.paused?
+              - if @import.resumable?
                 - if current_user.policy_for(@import.data_source).can_resume_imports?
                   - warning = HmisCsvImporter::Importer::ImporterLog::LATER_IMPORT_RESUME_WARNING if HmisCsvImporter::Importer::ImporterLog.find(@import.importer_log_id).later_import_completed?
                   = link_to hmis_csv_importer_importer_restart_path(@import), class: 'ml-4 btn btn-primary btn-sm', method: :put, data: { confirm: warning } do

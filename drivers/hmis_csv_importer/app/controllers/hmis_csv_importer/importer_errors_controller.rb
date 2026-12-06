@@ -14,7 +14,9 @@ class HmisCsvImporter::ImporterErrorsController < ApplicationController
   def download
     @import = viewable_import_for_importer_log!(importer_log)
 
-    @validations = importer_log.import_validations.preload(:source).
+    @validations = importer_log.import_validations.
+      where(type: (HmisCsvImporter::HmisCsvValidation::Base.validation_classes + HmisCsvImporter::HmisCsvValidation::Base.error_classes).map(&:name)).
+      preload(:source).
       group_by(&:source_type)
     @errors = importer_log.import_errors.preload(:source).
       group_by(&:source_type)
