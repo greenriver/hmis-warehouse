@@ -395,6 +395,15 @@ RSpec.feature 'Data quality chart drill-down modal', type: :rails_system do
       open_panel("outer-#{id}")
       expect(page.evaluate_script("window.__removed.querySelector('svg')")).to be_nil
     end
+
+    it 'does not draw after removal while waiting on its only panel' do
+      id = insert_chart(kind: 'completeness', data: closed_panel_data, wrapper_class: 'collapse')
+      page.execute_script("window.__removed = document.getElementById('#{id}'); window.__removed.remove()")
+      wait_until { page.evaluate_script("window.Stimulus.getControllerForElementAndIdentifier(window.__removed, 'data-quality-chart') === null") }
+
+      open_panel("wrap-#{id}")
+      expect(page.evaluate_script("window.__removed.querySelector('svg')")).to be_nil
+    end
   end
 
   describe 'report pages', js: true do

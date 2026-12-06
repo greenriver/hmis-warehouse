@@ -50,11 +50,20 @@ RSpec.feature 'AjaxModal triggers', type: :rails_system do
 
   def expect_redirect_refused(target)
     original_url = page.current_url
+    page.execute_script(<<~JS)
+      window.warnCalls = [];
+      var warn = console.warn;
+      console.warn = function() {
+        window.warnCalls.push(Array.from(arguments));
+        return warn.apply(console, arguments);
+      };
+    JS
 
     render_redirect_response(target)
 
     expect(page).to have_no_css('#ajax-modal.show')
     expect(page.current_url).to eq(original_url)
+    expect(page.evaluate_script('window.warnCalls')).to eq([['Refused modal redirect', target]])
   end
 
   # Bootstrap ignores hide() while the fade-in transition is running.
