@@ -77,6 +77,17 @@ RSpec.feature 'RRH/PSH chart drill-down modal', type: :rails_system do
     JS
   end
 
+  # Width of the chart's column, excluding the column's padding.
+  def content_width(chart)
+    page.evaluate_script(<<~JS)
+      (function() {
+        var column = document.querySelector('#{chart}').parentElement;
+        var style = getComputedStyle(column);
+        return column.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      })()
+    JS
+  end
+
   # Records the url without sending the request; the url has no route.
   def record_ajax_urls
     page.execute_script(<<~JS)
@@ -238,8 +249,7 @@ RSpec.feature 'RRH/PSH chart drill-down modal', type: :rails_system do
       expect(page).to have_css("#{panel}.show")
       wait_until { page.evaluate_script("Number(document.querySelector('#{chart} svg')?.getAttribute('width'))") > 0 }
       svg_width = page.evaluate_script("document.querySelector('#{chart} svg').getBoundingClientRect().width")
-      column_width = page.evaluate_script("document.querySelector('#{chart}').parentElement.clientWidth")
-      expect(svg_width).to be_within(2).of(column_width)
+      expect(svg_width).to be_within(2).of(content_width(chart))
     end
   end
 

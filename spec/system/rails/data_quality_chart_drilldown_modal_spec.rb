@@ -113,7 +113,7 @@ RSpec.feature 'Data quality chart drill-down modal', type: :rails_system do
 
   # Appends a chart container and waits for its controller to connect. `data` nil leaves the
   # data attribute out. Returns the element id.
-  def insert_chart(kind:, data:, url: support_url, project_id: nil, wrapper_class: nil)
+  def insert_chart(kind:, data:, url: support_url, project_id: nil, wrapper_class: nil, outer_class: nil)
     id = "chart-#{SecureRandom.hex(4)}"
     page.execute_script(<<~JS)
       var el = document.createElement('div');
@@ -127,11 +127,20 @@ RSpec.feature 'Data quality chart drill-down modal', type: :rails_system do
       #{"el.setAttribute('data-data-quality-chart-project-id-value', #{project_id.to_json});" unless project_id.nil?}
       el.innerHTML = '<p class="jLoading">Loading</p>';
       var parent = document.body;
-      #{"parent = document.createElement('div'); parent.id = 'wrap-#{id}'; parent.className = #{wrapper_class.to_s.to_json}; document.body.appendChild(parent);" if wrapper_class}
+      #{"parent = document.createElement('div'); parent.id = 'outer-#{id}'; parent.className = #{outer_class.to_s.to_json}; document.body.appendChild(parent);" if outer_class}
+      #{"var wrapper = document.createElement('div'); wrapper.id = 'wrap-#{id}'; wrapper.className = #{wrapper_class.to_s.to_json}; parent.appendChild(wrapper); parent = wrapper;" if wrapper_class}
       parent.appendChild(el);
     JS
     wait_until { page.evaluate_script("!!window.Stimulus.getControllerForElementAndIdentifier(document.getElementById('#{id}'), 'data-quality-chart')") }
     id
+  end
+
+  def open_panel(panel_id)
+    page.execute_script("var w = document.getElementById('#{panel_id}'); w.classList.add('show'); w.dispatchEvent(new CustomEvent('shown.bs.collapse', { bubbles: true }))")
+  end
+
+  def svg_count(id)
+    page.evaluate_script("document.querySelectorAll('##{id} svg').length")
   end
 
   def follow_link(id, point)
@@ -184,6 +193,8 @@ RSpec.feature 'Data quality chart drill-down modal', type: :rails_system do
         create(:touch_point_report, url: "warehouse_reports/#{name}", name: name)
       end
     end
+
+    let(:closed_panel_data) { { columns: ['name'], labels: ['Name'], data: { 'Complete' => [100], 'Missing / Null' => [0] } } }
 
     before do
       Collection.maintain_system_groups
@@ -346,6 +357,43 @@ RSpec.feature 'Data quality chart drill-down modal', type: :rails_system do
       expect(svg_width).to be_within(2).of(page.evaluate_script("document.getElementById('#{id}').clientWidth"))
       expect(legend_item_names(id)).to include('Complete', 'Missing / Null')
       expect(overlapping_legend_items(id)).to be_empty
+    end
+
+    it 'waits for every closed panel before drawing' do
+      id = insert_chart(kind: 'completeness', data: closed_panel_data, wrapper_class: 'collapse', outer_class: 'collapse')
+      open_panel("wrap-#{id}")
+      expect(svg_count(id)).to eq(0)
+
+      open_panel("outer-#{id}")
+      expect(page).to have_css("##{id} svg", count: 1)
+      expect(page.evaluate_script("document.querySelector('##{id} svg').getBoundingClientRect().width")).to be > 0
+    end
+
+    it 'ignores shown events from inner panels' do
+      id = insert_chart(kind: 'completeness', data: closed_panel_data, wrapper_class: 'collapse')
+      page.execute_script(<<~JS)
+        var sibling = document.createElement('div');
+        sibling.id = 'inner-#{id}';
+        sibling.className = 'collapse';
+        document.getElementById('wrap-#{id}').appendChild(sibling);
+      JS
+      # Bootstrap adds .show before it fires shown.bs.collapse.
+      page.execute_script("document.getElementById('wrap-#{id}').classList.add('show')")
+      page.execute_script("document.getElementById('inner-#{id}').dispatchEvent(new CustomEvent('shown.bs.collapse', { bubbles: true }))")
+      expect(svg_count(id)).to eq(0)
+
+      open_panel("wrap-#{id}")
+      expect(page).to have_css("##{id} svg", count: 1)
+    end
+
+    it 'does not draw after removal while waiting on an outer panel' do
+      id = insert_chart(kind: 'completeness', data: closed_panel_data, wrapper_class: 'collapse', outer_class: 'collapse')
+      open_panel("wrap-#{id}")
+      page.execute_script("window.__removed = document.getElementById('#{id}'); window.__removed.remove()")
+      wait_until { page.evaluate_script("window.Stimulus.getControllerForElementAndIdentifier(window.__removed, 'data-quality-chart') === null") }
+
+      open_panel("outer-#{id}")
+      expect(page.evaluate_script("window.__removed.querySelector('svg')")).to be_nil
     end
   end
 

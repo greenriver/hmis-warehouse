@@ -198,6 +198,10 @@
     margin-bottom: 0;
   }
 
+  > [data-controller~='outcomes-chart'] {
+    align-self: stretch;
+  }
+
   .title {
     margin: 0 0 space(4) 0;
     font-size: rem(20px);
