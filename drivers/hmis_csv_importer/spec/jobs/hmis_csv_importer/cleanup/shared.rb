@@ -15,16 +15,34 @@ RSpec.shared_context 'HmisCsvImporter cleanup context' do
     GrdaWarehouse::DataSource.create(name: 'Green River', short_name: 'GR', source_type: :sftp)
   end
 
-  def import_csv_records(run_at:, for_data_source: data_source)
+  let(:organization_hud_key) { 'ORG-1' }
+
+  # One import run: a loader log, an importer log, and one Organization staging row per
+  # requested version in each, all created at run_at so the log created_at values are
+  # what the expiration jobs compare against.
+  def import_csv_records(run_at:, for_data_source: data_source, versions: ['2024'])
     travel_to(run_at) do
-      import_hmis_csv_fixture(
-        'drivers/hmis_csv_importer/spec/fixtures/files/twenty_twenty_four/allowed_projects',
-        version: 'AutoMigrate',
-        data_source: for_data_source,
-        run_jobs: false,
-        allowed_projects: true,
-        stop_version: '2024',
-      )
+      loader_log = HmisCsvImporter::Loader::LoaderLog.create!(data_source_id: for_data_source.id)
+      importer_log = create(:hmis_csv_importer_log, data_source: for_data_source)
+      versions.each do |version|
+        mod = Rails.application.config.hmis_data_lakes.fetch(version).constantize
+        mod::Loader::Organization.create!(
+          OrganizationID: organization_hud_key,
+          OrganizationName: 'Org',
+          data_source_id: for_data_source.id,
+          loaded_at: run_at,
+          loader_id: loader_log.id,
+        )
+        mod::Importer::Organization.create!(
+          OrganizationID: organization_hud_key,
+          OrganizationName: 'Org',
+          data_source_id: for_data_source.id,
+          importer_log_id: importer_log.id,
+          pre_processed_at: run_at,
+          source_id: 0,
+          source_type: 'GrdaWarehouse::Hud::Organization',
+        )
+      end
     end
   end
 end
@@ -79,8 +97,7 @@ RSpec.shared_examples 'HmisCsvImporter cleanup record expiration' do
   # Scenarios below assert on specific record identity (not just counts) to make
   # the retention rules concrete and verifiable.
   #
-  # The fixture contains exactly one Organization per import, so each call to
-  # import_csv_records produces one staging row for the Organization hud_key.
+  # Each call to import_csv_records produces one staging row for the Organization hud_key.
   # IDs are monotonically increasing, so `records.order(:id)` == oldest-to-newest.
   describe 'retention policy (explicit record identity)' do
     # Pin time so "recent" vs "old" comparisons are stable within each example.
@@ -125,7 +142,7 @@ RSpec.shared_examples 'HmisCsvImporter cleanup record expiration' do
         GrdaWarehouse::DataSource.create(name: 'Other Source', short_name: 'OS', source_type: :sftp)
       end
 
-      # 3 old imports per data source; same hud_key in both because they share the same CSV fixture.
+      # 3 old imports per data source; same hud_key in both because import_csv_records uses one hud key.
       before do
         [8, 7, 6].each do |days_ago|
           import_csv_records(run_at: base_time - days_ago.days)

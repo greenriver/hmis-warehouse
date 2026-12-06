@@ -42,6 +42,12 @@ module Filters
     attribute :_aj_symbol_keys, String
     attribute :custom_file_types, Array, default: [].freeze
 
+    # A version without a registered exporter falls back to the current version.
+    def version=(value)
+      registered = self.class.available_versions.map(&:version_str)
+      super(value.to_s.in?(registered) ? value : HudHelper.current_version)
+    end
+
     validates_presence_of :start_date, :end_date
 
     validate do
