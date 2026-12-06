@@ -359,6 +359,17 @@ RSpec.feature 'Data quality chart drill-down modal', type: :rails_system do
       expect(overlapping_legend_items(id)).to be_empty
     end
 
+    it 'redraws a drawn chart at its new width when its container is resized' do
+      data = { labels: ['A'], data: { 'This Project' => [50], 'Goal' => [80] } }
+      id = insert_chart(kind: 'income', data: data)
+      svg_width = -> { page.evaluate_script("document.querySelector('##{id} svg').getBoundingClientRect().width") }
+      wait_until { page.evaluate_script("Number(document.querySelector('##{id} svg')?.getAttribute('width'))") > 0 }
+      expect(svg_width.call).to be_within(2).of(600)
+
+      page.execute_script("var el = document.getElementById('#{id}'); el.style.width = '300px'")
+      wait_until { (svg_width.call - 300).abs <= 2 }
+    end
+
     it 'waits for every closed panel before drawing' do
       id = insert_chart(kind: 'completeness', data: closed_panel_data, wrapper_class: 'collapse', outer_class: 'collapse')
       open_panel("wrap-#{id}")
