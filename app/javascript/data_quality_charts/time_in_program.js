@@ -1,5 +1,5 @@
 import { bar } from 'billboard.js'
-import { pointerCursor } from '../lib/report_charts.js'
+import { escapeHtml, pointerCursor } from '../lib/report_charts.js'
 
 export function chartConfig(data, ctx) {
   return {
@@ -13,6 +13,7 @@ export function chartConfig(data, ctx) {
     axis: {
       x: { type: 'category', categories: data.labels },
     },
+    tooltip: { format: { name: (name) => escapeHtml(name) } },
   }
 }
 

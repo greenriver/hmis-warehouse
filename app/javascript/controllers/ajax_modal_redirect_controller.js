@@ -6,7 +6,8 @@ export default class extends Controller {
   static values = { url: String }
 
   connect() {
-    if (!this.element.closest("#ajax-modal [data-ajax-modal-content]")) return
+    const content = window.ajaxModalInstance?.modalElement?.querySelector("[data-ajax-modal-content]")
+    if (!content || !content.contains(this.element)) return
 
     let target
     try {

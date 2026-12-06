@@ -293,6 +293,26 @@ RSpec.feature 'Data quality chart drill-down modal', type: :rails_system do
       expect(requested_urls.first).to include('&selected_project_id=1')
     end
 
+    {
+      'ph_destination' => { labels: ['A'], projects: { '<b>x</b>' => 1 }, data: { '<b>x</b>' => [50] } },
+      'time_to_enter' => { labels: ['A'], projects: { '<b>x</b>' => 1 }, data: { '<b>x</b>' => [5] } },
+      'time_to_exit' => { labels: ['A'], projects: { '<b>x</b>' => 1 }, data: { '<b>x</b>' => [5] } },
+      'time_in_program' => { labels: ['0-7'], projects: { '<b>x</b>' => 1 }, ranges: { '0-7' => 'r1' }, data: { '<b>x</b>' => [5] } },
+      'bed_census' => { labels: ['2024-01-01'], data: { '<b>x</b>' => [5] } },
+      'unit_census' => { labels: ['2024-01-01'], data: { '<b>x</b>' => [5] } },
+    }.each do |kind, data|
+      it "renders a project series name as text in the #{kind} tooltip" do
+        id = insert_chart(kind: kind, data: data)
+        expect(page).to have_css("##{id} svg")
+        page.execute_script(<<~JS)
+          window.Stimulus.getControllerForElementAndIdentifier(document.getElementById('#{id}'), 'data-quality-chart').chart.tooltip.show({ index: 0 })
+        JS
+
+        expect(page).to have_css("##{id} .bb-tooltip-container .name", text: '<b>x</b>')
+        expect(page).to have_no_css("##{id} .bb-tooltip-container b")
+      end
+    end
+
     it 'redraws a completeness chart at full width when its panel opens' do
       data = { columns: ['name'], labels: ['Name'], data: { 'Complete' => [100], 'Missing / Null' => [0] } }
       id = insert_chart(kind: 'completeness', data: data, wrapper_class: 'collapse')

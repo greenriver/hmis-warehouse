@@ -1,4 +1,5 @@
 import { line } from 'billboard.js'
+import { escapeHtml } from '../lib/report_charts.js'
 
 export function chartConfig(data, ctx) {
   const labels = data.labels
@@ -23,5 +24,6 @@ export function chartConfig(data, ctx) {
       },
       y: { padding: 0, min: 0 },
     },
+    tooltip: { format: { name: (name) => escapeHtml(name) } },
   }
 }

@@ -261,6 +261,20 @@ RSpec.feature 'AjaxModal triggers', type: :rails_system do
         expect(page.evaluate_script('window.location.hash')).to eq('')
       end
 
+      it 'does not navigate for a redirect element inside modal-like markup that is not the modal frame' do
+        page.execute_script(<<~JS)
+          var frame = document.createElement('div');
+          frame.id = 'ajax-modal';
+          frame.className = 'not-the-frame';
+          frame.innerHTML = '<div data-ajax-modal-content></div>';
+          document.body.appendChild(frame);
+        JS
+        render_redirect_response(target_path, container: '.not-the-frame [data-ajax-modal-content]')
+        wait_for_controller('#redirect-probe', 'ajax-modal-redirect')
+
+        expect(page.evaluate_script('window.location.hash')).to eq('')
+      end
+
       it 'navigates for the same redirect element inside the modal content' do
         render_redirect_response(target_path)
         wait_for_controller('#redirect-probe', 'ajax-modal-redirect')
