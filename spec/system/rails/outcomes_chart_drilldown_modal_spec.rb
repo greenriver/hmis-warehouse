@@ -229,16 +229,17 @@ RSpec.feature 'RRH/PSH chart drill-down modal', type: :rails_system do
       expect(requested_urls.first).to include("&destination=#{ERB::Util.url_encode(destination)}")
     end
 
-    it 'draws a time chart at full width after its closed panel opens' do
+    it 'draws a time chart at its column width after its closed panel opens' do
       panel = '#jTimeInPrePlacementChart'
+      chart = "#{panel} .jTimeInPrePlacementChart"
       expect(page).to have_css(panel, visible: :hidden)
       page.find("a[href='#{panel}']").click
 
       expect(page).to have_css("#{panel}.show")
-      wait_until { page.evaluate_script("Number(document.querySelector('#{panel} .jTimeInPrePlacementChart svg').getAttribute('width'))") > 0 }
-      expect(page.evaluate_script("document.querySelector('#{panel} .jTimeInPrePlacementChart svg').getBoundingClientRect().width")).to eq(
-        page.evaluate_script("document.querySelector('#{panel} .jTimeInPrePlacementChart').getBoundingClientRect().width"),
-      )
+      wait_until { page.evaluate_script("Number(document.querySelector('#{chart} svg')?.getAttribute('width'))") > 0 }
+      svg_width = page.evaluate_script("document.querySelector('#{chart} svg').getBoundingClientRect().width")
+      column_width = page.evaluate_script("document.querySelector('#{chart}').parentElement.clientWidth")
+      expect(svg_width).to be_within(2).of(column_width)
     end
   end
 

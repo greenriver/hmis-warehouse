@@ -140,6 +140,29 @@ RSpec.feature 'Data quality chart drill-down modal', type: :rails_system do
     JS
   end
 
+  def legend_item_names(id)
+    page.evaluate_script("Array.from(document.querySelectorAll('##{id} .bb-legend-item')).map((item) => item.textContent)")
+  end
+
+  def overlapping_legend_items(id)
+    page.evaluate_script(<<~JS)
+      (function() {
+        var items = Array.from(document.querySelectorAll('##{id} .bb-legend-item text'));
+        var rects = items.map((item) => item.getBoundingClientRect());
+        var pairs = [];
+        for (var i = 0; i < rects.length; i++) {
+          for (var j = i + 1; j < rects.length; j++) {
+            var a = rects[i], b = rects[j];
+            if (a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom) {
+              pairs.push([items[i].textContent, items[j].textContent]);
+            }
+          }
+        }
+        return pairs;
+      })()
+    JS
+  end
+
   def record_ajax_urls
     # Records the url without sending the request; the url has no route.
     page.execute_script(<<~JS)
@@ -313,15 +336,16 @@ RSpec.feature 'Data quality chart drill-down modal', type: :rails_system do
       end
     end
 
-    it 'redraws a completeness chart at full width when its panel opens' do
+    it 'draws a completeness chart at full width with separate legend items when its panel opens' do
       data = { columns: ['name'], labels: ['Name'], data: { 'Complete' => [100], 'Missing / Null' => [0] } }
       id = insert_chart(kind: 'completeness', data: data, wrapper_class: 'collapse')
       page.execute_script("var w = document.getElementById('wrap-#{id}'); w.classList.add('show'); w.dispatchEvent(new CustomEvent('shown.bs.collapse', { bubbles: true }))")
 
-      wait_until { page.evaluate_script("Number(document.querySelector('##{id} svg').getAttribute('width'))") > 0 }
-      expect(page.evaluate_script("document.querySelector('##{id} svg').getBoundingClientRect().width")).to eq(
-        page.evaluate_script("document.getElementById('#{id}').getBoundingClientRect().width"),
-      )
+      wait_until { page.evaluate_script("Number(document.querySelector('##{id} svg')?.getAttribute('width'))") > 0 }
+      svg_width = page.evaluate_script("document.querySelector('##{id} svg').getBoundingClientRect().width")
+      expect(svg_width).to be_within(2).of(page.evaluate_script("document.getElementById('#{id}').clientWidth"))
+      expect(legend_item_names(id)).to include('Complete', 'Missing / Null')
+      expect(overlapping_legend_items(id)).to be_empty
     end
   end
 

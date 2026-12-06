@@ -36,13 +36,27 @@ export function openDrilldown(url) {
   window.ajaxModalInstance.loadUrl(url)
 }
 
-// Charts drawn inside a collapsed panel are sized wrong; redraw when the panel is shown.
-// Returns a function that removes the listener.
-export function flushOnCollapseShown(element, getChart) {
-  const collapse = element.closest('.collapse')
-  if (!collapse) return () => {}
+// Calls `draw` once `element` is not inside a closed collapse panel. Billboard measures the
+// container and caches legend text sizes when it generates a chart, and a hidden chart measures
+// zero; flush() and window resizes don't re-measure either. Returns a function that cancels a
+// pending draw.
+export function drawWhenShown(element, draw) {
+  const collapse = element.closest('.collapse:not(.show)')
+  if (!collapse) {
+    draw()
+    return () => {}
+  }
 
-  const handler = () => { getChart()?.flush() }
+  let cancelNested = () => {}
+  const handler = (event) => {
+    if (event.target !== collapse) return
+
+    collapse.removeEventListener('shown.bs.collapse', handler)
+    cancelNested = drawWhenShown(element, draw)
+  }
   collapse.addEventListener('shown.bs.collapse', handler)
-  return () => { collapse.removeEventListener('shown.bs.collapse', handler) }
+  return () => {
+    collapse.removeEventListener('shown.bs.collapse', handler)
+    cancelNested()
+  }
 }

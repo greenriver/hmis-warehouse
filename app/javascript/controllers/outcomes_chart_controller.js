@@ -1,6 +1,6 @@
 import { Controller } from "@hotwired/stimulus"
 import { bb } from "billboard.js"
-import { colorFor, flushOnCollapseShown, openDrilldown } from "../lib/report_charts.js"
+import { colorFor, drawWhenShown, openDrilldown } from "../lib/report_charts.js"
 import * as time from "../outcomes_charts/time.js"
 import * as destination from "../outcomes_charts/destination.js"
 import * as returns from "../outcomes_charts/returns.js"
@@ -35,8 +35,8 @@ export default class extends Controller {
   }
 
   disconnect() {
-    this.unbindCollapse?.()
-    this.unbindCollapse = null
+    this.cancelDraw?.()
+    this.cancelDraw = null
     this.chart?.destroy()
     this.chart = null
     this.emptyHeading?.remove()
@@ -77,12 +77,13 @@ export default class extends Controller {
   drawChart(data) {
     this.colors = colorFor({}, FIXED_COLORS)
     const config = this.kind.chartConfig(data, this.kindContext())
-    this.chart = bb.generate({
-      ...config,
-      bindto: this.element,
-      data: { ...config.data, onclick: (point) => this.followLink(point) },
+    this.cancelDraw = drawWhenShown(this.element, () => {
+      this.chart = bb.generate({
+        ...config,
+        bindto: this.element,
+        data: { ...config.data, onclick: (point) => this.followLink(point) },
+      })
     })
-    this.unbindCollapse = flushOnCollapseShown(this.element, () => this.chart)
   }
 
   showEmptyState() {
