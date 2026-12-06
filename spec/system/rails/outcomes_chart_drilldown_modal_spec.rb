@@ -288,12 +288,13 @@ RSpec.feature 'RRH/PSH chart drill-down modal', type: :rails_system do
       expect(page).to have_css("#{chart} svg")
       wait_until { (svg_width.call - content_width(chart)).abs <= 2 }
       width_before = svg_width.call
+      original_size = page.current_window.size
 
       begin
         page.driver.resize(1000, 900)
         wait_until { (svg_width.call - content_width(chart)).abs <= 2 && (width_before - svg_width.call) > 50 }
       ensure
-        page.driver.resize(1200, 800)
+        page.current_window.resize_to(*original_size)
       end
     end
   end
