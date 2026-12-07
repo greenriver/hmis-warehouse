@@ -13,5 +13,5 @@
 			- percent_year_plus = (year_plus.to_f / stays * 100).round rescue 0
 			= "#{percent_year_plus}%"
 	.col-sm-9
-		.time-in-program-chart.jChart{ data: dq_chart_attributes('time_in_program', @report.report['enrolled_length_of_stay'], dq_support_url(@support_path, @report_keys.merge({ key: 'enrolled_length_of_stay' }))) }
+		.time-in-program-chart.jChart{ data: dq_chart_attributes('time_in_program', @report.chart_data('enrolled_length_of_stay', user: current_user), dq_support_url(@support_path, @report_keys.merge({ key: 'enrolled_length_of_stay' }))) }
 			%p.jLoading Loading

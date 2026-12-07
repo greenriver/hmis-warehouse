@@ -697,7 +697,8 @@ module Reporting::ProjectDataQualityReports::VersionFive::Display
 
     # formatted for billboardjs
     def bed_census_data(user:)
-      @bed_census_data ||= begin
+      @bed_census_data ||= {}
+      @bed_census_data[user&.id] ||= begin
         dates = report_range.range.to_a
         data = {}
         report_projects.each do |report_project|
@@ -707,8 +708,7 @@ module Reporting::ProjectDataQualityReports::VersionFive::Display
           dates.each do |date|
             counts << census_count(report_project.nightly_client_census, date)
           end
-          project_name = projects.detect { |p| p.id == report_project.project_id }&.name(user) || 'Project Missing'
-          data[project_name] = counts
+          data[project_labels(user)[report_project.project_id]] = counts
         end
         if report_type == :project_group
           counts = []
@@ -725,7 +725,8 @@ module Reporting::ProjectDataQualityReports::VersionFive::Display
     end
 
     def unit_census_data(user:)
-      @unit_census_data ||= begin
+      @unit_census_data ||= {}
+      @unit_census_data[user&.id] ||= begin
         dates = report_range.range.to_a
         data = {}
         report_projects.each do |report_project|
@@ -735,8 +736,7 @@ module Reporting::ProjectDataQualityReports::VersionFive::Display
           dates.each do |date|
             counts << census_count(report_project.nightly_household_census, date)
           end
-          project_name = projects.detect { |p| p.id == report_project.project_id }&.name(user) || 'Project Missing'
-          data[project_name] = counts
+          data[project_labels(user)[report_project.project_id]] = counts
         end
         if report_type == :project_group
           counts = []
@@ -805,7 +805,8 @@ module Reporting::ProjectDataQualityReports::VersionFive::Display
     end
 
     def average_time_to_enter(user = nil)
-      @average_time_to_enter ||= begin
+      @average_time_to_enter ||= {}
+      @average_time_to_enter[user&.id] ||= begin
         # these need to be padded front and back for chart js to correctly show the goal
         labels = ['', 'Days to Entry', '']
         data = {}
@@ -824,13 +825,14 @@ module Reporting::ProjectDataQualityReports::VersionFive::Display
         {
           labels: labels,
           data: data.merge('Goal' => goal),
-          projects: projects.map { |p| [p.name(user), p.id] }.to_h,
+          projects: projects.map { |p| [project_labels(user)[p.id], p.id] }.to_h,
         }
       end
     end
 
     def average_time_to_exit(user = nil)
-      @average_time_to_exit ||= begin
+      @average_time_to_exit ||= {}
+      @average_time_to_exit[user&.id] ||= begin
         # these need to be padded front and back for chart js to correctly show the goal
         labels = ['', 'Days to Exit', '']
         data = {}
@@ -849,7 +851,7 @@ module Reporting::ProjectDataQualityReports::VersionFive::Display
         {
           labels: labels,
           data: data.merge('Goal' => goal),
-          projects: projects.map { |p| [p.name(user), p.id] }.to_h,
+          projects: projects.map { |p| [project_labels(user)[p.id], p.id] }.to_h,
         }
       end
     end
@@ -933,14 +935,16 @@ module Reporting::ProjectDataQualityReports::VersionFive::Display
     end
 
     def re_key_on_project_name(data, user = nil)
-      # To prevent duplicate names from being counted oddly, we key on id then replace for display
-      data.map do |id, values|
-        [report_projects.find(id).project&.name(user), values]
-      end.to_h
+      data.transform_keys { |id| project_labels(user)[report_projects.find(id).project_id] }
+    end
+
+    private def chart_projects_by_id
+      report_projects.preload(:project).to_h { |report_project| [report_project.project_id, report_project.project] }.merge(super)
     end
 
     def enrolled_length_of_stay(user = nil)
-      @enrolled_length_of_stay ||= begin
+      @enrolled_length_of_stay ||= {}
+      @enrolled_length_of_stay[user&.id] ||= begin
         labels = self.class.length_of_stay_buckets.keys
         data = {}
         totals = []
@@ -961,13 +965,14 @@ module Reporting::ProjectDataQualityReports::VersionFive::Display
           labels: labels,
           data: data.merge('Totals' => totals),
           ranges: self.class.length_of_stay_buckets,
-          projects: projects.map { |p| [p.name(user), p.id] }.to_h,
+          projects: projects.map { |p| [project_labels(user)[p.id], p.id] }.to_h,
         }
       end
     end
 
     def ph_destinations(user = nil)
-      @ph_destinations ||= begin
+      @ph_destinations ||= {}
+      @ph_destinations[user&.id] ||= begin
         data = {}
         labels = ['', 'Exit %', '']
         goal = [ph_destination_increase_goal, ph_destination_increase_goal, ph_destination_increase_goal]
@@ -989,7 +994,7 @@ module Reporting::ProjectDataQualityReports::VersionFive::Display
         {
           labels: labels,
           data: data.merge('Goal' => goal),
-          projects: projects.map { |p| [p.name(user), p.id] }.to_h,
+          projects: projects.map { |p| [project_labels(user)[p.id], p.id] }.to_h,
         }
       end
     end

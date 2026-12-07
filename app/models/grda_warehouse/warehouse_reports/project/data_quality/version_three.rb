@@ -163,6 +163,38 @@ module GrdaWarehouse::WarehouseReports::Project::DataQuality
       report['average_timeliness_of_exit']['data'].try(:[], key)&.second
     end
 
+    # Stored chart data keys series and drill-down ids by the raw ProjectName.
+    def chart_data(key, user:)
+      data = report&.[](key)
+      return data unless data.is_a?(Hash)
+
+      relabeled = ['data', 'projects'].select { |part| data[part].is_a?(Hash) }.to_h do |part|
+        [part, data[part].transform_keys { |name| project_label_for_name(name, user) }]
+      end
+      data.merge(relabeled)
+    end
+
+    def completeness_charts(user:)
+      (report&.[]('project_missing') || {}).map do |name, data|
+        {
+          label: project_label_for_name(name, user),
+          data: data,
+          project_id: project_for_name(name)&.id,
+        }
+      end
+    end
+
+    # Names that match no project in the report (Goal, Total, or a project since removed from
+    # the group) stay as stored.
+    private def project_label_for_name(name, user)
+      project = project_for_name(name)
+      project ? project_labels(user)[project.id] : name
+    end
+
+    private def project_for_name(name)
+      projects.detect { |project| project.ProjectName == name }
+    end
+
     # End view related
 
     def completeness_goal

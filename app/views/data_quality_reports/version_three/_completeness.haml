@@ -14,9 +14,10 @@
     %h3.text-center #{@report.report['completeness_percentage']}% complete
 
   %br
-  - @report.report['project_missing'].keys.each_with_index do |project, index|
-    - if @report.report['project_missing'].size > 1
+  - completeness_charts = @report.completeness_charts(user: current_user)
+  - completeness_charts.each_with_index do |chart, index|
+    - if completeness_charts.size > 1
       %h4
-        = project
-    .completeness-chart.jChart{ class: "completeness-chart-#{index}", data: dq_chart_attributes('completeness', @report.report['project_missing'][project], dq_support_url(@support_path, @report_keys), project_id: @report.projects.find { |p| p.ProjectName == project }&.id) }
+        = chart[:label]
+    .completeness-chart.jChart{ class: "completeness-chart-#{index}", data: dq_chart_attributes('completeness', chart[:data], dq_support_url(@support_path, @report_keys), project_id: chart[:project_id]) }
       %p.jLoading Loading

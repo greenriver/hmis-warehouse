@@ -35,23 +35,6 @@ class DataQualityReportsController < ApplicationController
     @reports = @project.data_quality_reports.order(started_at: :desc)
   end
 
-  def answers
-    @key = params[:key].to_s
-    @data = @report.report&.[](@key)
-    if @key.blank? || @data.blank?
-      render json: @report.report
-    else
-      respond_to do |format|
-        format.html do
-          render json: @data
-        end
-        format.js do
-          render json: @data
-        end
-      end
-    end
-  end
-
   def support
     not_authorized! unless can_view_dq_drilldowns?
 

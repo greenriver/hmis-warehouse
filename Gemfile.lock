@@ -142,8 +142,6 @@ GEM
       zeitwerk (>= 2.4, < 3.0)
     addressable (2.10.0)
       public_suffix (>= 2.0.2, < 8.0)
-    ajax_modal_rails (1.0.12)
-      rails (>= 4)
     amazing_print (1.8.1)
     anonymous_loader (0.1.5)
       version_gem (~> 1.1, >= 1.1.17)
@@ -1079,7 +1077,6 @@ DEPENDENCIES
   activerecord-sqlserver-adapter (~> 8.1.0)
   acts-as-taggable-on (~> 13.0)
   addressable
-  ajax_modal_rails (~> 1.0)
   amazing_print
   ansi
   ar_lazy_preload
@@ -1320,7 +1317,6 @@ CHECKSUMS
   activesupport (8.1.4.1) sha256=16ac4f341ca65c85a1fcdb8ac73f68891aae9e3c4a6f9c3a27daed8b00017ed7
   acts-as-taggable-on (13.0.0) sha256=dca776c6ddebc458d175b57554ad692488e283f27047117e01ed871f1cba6135
   addressable (2.10.0) sha256=5e13b9c001adf01dd65ad6e0d2a91d2bc07885c0ff2b83f48cbcd95e08d9de62
-  ajax_modal_rails (1.0.12) sha256=d386142f420d83d6d2fc2253ff98e3e80233caf0613a5235e989af679afb436d
   amazing_print (1.8.1) sha256=f53b4e1881f53f9663cb222840c7a027d0e61d46cc908366965739559c0d6d68
   anonymous_loader (0.1.5) sha256=c96a4a1b5f49f320037fae63e931ac15b3823686e4f0ee6f24f75a0ade4227cb
   ansi (1.5.0) sha256=5408253274e33d9d27d4a98c46d2998266fd51cba58a7eb9d08f50e57ed23592
