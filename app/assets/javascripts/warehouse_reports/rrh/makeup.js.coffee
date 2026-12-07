@@ -97,9 +97,7 @@ class App.WarehouseReports.Rrh.Makeup
     return unless @support_url.length > 1
     # if d.name != 'All'
     month = @data.labels[d.index + 1]
-    url = @support_url + encodeURI("&selected_project=#{d.name}&month=#{month}")
+    url = @support_url + "&selected_project=#{encodeURIComponent(d.name)}&month=#{encodeURIComponent(month)}"
     # console.log(d, @data, url)
 
-    $('.modal .modal-content').html('Loading...')
-    $('.modal').modal('show')
-    $('.modal .modal-content').load(url)
+    window.ajaxModalInstance.loadUrl(url)
