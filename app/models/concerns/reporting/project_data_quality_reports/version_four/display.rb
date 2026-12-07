@@ -695,7 +695,7 @@ module Reporting::ProjectDataQualityReports::VersionFour::Display
     end
 
     # formatted for billboardjs
-    def bed_census_data
+    def bed_census_data(user:)
       @bed_census_data ||= begin
         dates = report_range.range.to_a
         data = {}
@@ -706,7 +706,8 @@ module Reporting::ProjectDataQualityReports::VersionFour::Display
           dates.each do |date|
             counts << census_count(report_project.nightly_client_census, date)
           end
-          data[projects.detect { |p| p.id == report_project.project_id }.ProjectName] = counts
+          project_name = projects.detect { |p| p.id == report_project.project_id }&.name(user) || 'Project Missing'
+          data[project_name] = counts
         end
         if report_type == :project_group
           counts = []
@@ -722,7 +723,7 @@ module Reporting::ProjectDataQualityReports::VersionFour::Display
       end
     end
 
-    def unit_census_data
+    def unit_census_data(user:)
       @unit_census_data ||= begin
         dates = report_range.range.to_a
         data = {}
@@ -733,7 +734,8 @@ module Reporting::ProjectDataQualityReports::VersionFour::Display
           dates.each do |date|
             counts << census_count(report_project.nightly_household_census, date)
           end
-          data[projects.detect { |p| p.id == report_project.project_id }.ProjectName] = counts
+          project_name = projects.detect { |p| p.id == report_project.project_id }&.name(user) || 'Project Missing'
+          data[project_name] = counts
         end
         if report_type == :project_group
           counts = []
