@@ -16,7 +16,7 @@ class HmisCsvTwentyTwenty::LoadedController < ApplicationController
       find_by(loader_log_id: log.id)
     raise ActiveRecord::RecordNotFound unless @import
 
-    @klass = HmisCsvTwentyTwenty::Loader::LoaderLog.importable_files[@filename]
+    @klass = HmisCsvTwentyTwenty.loadable_files[@filename]
     @data = @klass.where(loader_id: log.id).
       order(@klass.hud_key => :asc)
     @data = @data.with_deleted if @klass.paranoid?

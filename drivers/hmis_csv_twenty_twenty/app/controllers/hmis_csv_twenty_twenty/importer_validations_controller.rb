@@ -17,7 +17,7 @@ class HmisCsvTwentyTwenty::ImporterValidationsController < ApplicationController
     raise ActiveRecord::RecordNotFound unless @import
 
     @filename = detect_filename
-    @klass = HmisCsvTwentyTwenty::Importer::Importer.importable_files[@filename]
+    @klass = HmisCsvTwentyTwenty.importable_files[@filename]
     @data_source = @import.data_source
 
     @validations = importer_log.import_validations.
