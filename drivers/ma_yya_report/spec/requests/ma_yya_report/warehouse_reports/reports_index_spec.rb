@@ -62,4 +62,15 @@ RSpec.describe 'MaYyaReport::WarehouseReports::Reports#index', type: :request do
       expect(page.css("select[name='filter[coc_codes][]']").size).to eq(1)
     end
   end
+
+  context 'with a report in the list' do
+    let!(:report) { MaYyaReport::Report.create!(user_id: user.id) }
+
+    it 'links to the run-criteria modal for the report' do
+      get ma_yya_report_warehouse_reports_reports_path
+
+      path = criteria_ma_yya_report_warehouse_reports_report_path(report)
+      expect(Nokogiri::HTML(response.body).css("a[href='#{path}'][data-loads-in-ajax-modal]").size).to eq(1)
+    end
+  end
 end

@@ -9,7 +9,8 @@
 module MaYyaReport::WarehouseReports
   class ReportsController < ApplicationController
     include WarehouseReportAuthorization
-    before_action :set_report, only: [:show, :destroy, :details, :reload_from_csv]
+    include AjaxModalRails::Controller
+    before_action :set_report, only: [:show, :destroy, :details, :reload_from_csv, :criteria]
 
     def index
       if params[:filter].present?
@@ -73,6 +74,9 @@ module MaYyaReport::WarehouseReports
           headers['Content-Disposition'] = "attachment; filename=#{filename}"
         end
       end
+    end
+
+    def criteria
     end
 
     def report_class

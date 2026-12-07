@@ -16,6 +16,7 @@
               = report.created_at
           %th
             = report.describe_filter_as_html(current_user)
+            = link_to 'View all criteria', criteria_ma_yya_report_warehouse_reports_report_path(report), class: 'btn btn-link btn-sm', data: { loads_in_ajax_modal: true }
           %td
             - filter = report.options
             - items = [{ link_to: { path: "#{ma_yya_report_warehouse_reports_reports_path}?#{{filter: filter}.to_query}"}, class: ['btn', 'btn-sm', 'btn-secondary'], icon: :copy, label: 'New report from this universe'}]

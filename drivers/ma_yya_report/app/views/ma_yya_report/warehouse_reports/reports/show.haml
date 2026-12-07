@@ -23,6 +23,8 @@
           (ID: #{@report.id})
     .well.d-flex
       = @report.describe_filter_as_html(current_user)
+      .ms-auto.nobr
+        = link_to 'View all criteria', criteria_ma_yya_report_warehouse_reports_report_path(@report), class: 'btn btn-link btn-sm', data: { loads_in_ajax_modal: true }
   .card
     %table.table.table-striped
       %tbody
