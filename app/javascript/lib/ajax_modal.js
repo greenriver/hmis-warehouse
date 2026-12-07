@@ -116,9 +116,4 @@ export default class AjaxModal {
     this.modal.find("[data-ajax-modal-footer]").html("")
     this.loading().show()
   }
-
-  closeAndReload() {
-    if (this.initialPath) window.history.pushState({}, "Modal", this.initialPath)
-    window.location.reload()
-  }
 }
