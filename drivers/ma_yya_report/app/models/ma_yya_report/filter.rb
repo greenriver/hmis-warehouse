@@ -40,7 +40,7 @@ class MaYyaReport::Filter < ::Filters::FilterBase
 
   private def selected_project_ids
     ids = []
-    ids += project_ids.reject(&:blank?) if user.report_filter_visible?(:project_ids)
+    ids += project_ids if user.report_filter_visible?(:project_ids)
     GrdaWarehouse::ProjectGroup.where(id: project_group_ids).each do |group|
       ids += group.projects.pluck(:id)
     end
@@ -48,21 +48,21 @@ class MaYyaReport::Filter < ::Filters::FilterBase
   end
 
   private def organizations_apply?
-    organization_ids.reject(&:blank?).present? && user.report_filter_visible?(:organization_ids)
+    organization_ids.present? && user.report_filter_visible?(:organization_ids)
   end
 
   private def organizations_in_scope
     GrdaWarehouse::Hud::Organization.
       viewable_by(user, permission: :can_view_assigned_reports).
-      where(id: organization_ids.reject(&:blank?))
+      where(id: organization_ids)
   end
 
   private def data_sources_apply?
-    data_source_ids.reject(&:blank?).present? && user.report_filter_visible?(:data_source_ids)
+    data_source_ids.present? && user.report_filter_visible?(:data_source_ids)
   end
 
   private def data_sources_in_scope
-    GrdaWarehouse::DataSource.viewable_by(user).where(id: data_source_ids.reject(&:blank?))
+    GrdaWarehouse::DataSource.viewable_by(user).where(id: data_source_ids)
   end
 
   private def projects_in_cocs
