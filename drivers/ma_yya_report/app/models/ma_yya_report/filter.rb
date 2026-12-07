@@ -16,11 +16,6 @@ class MaYyaReport::Filter < ::Filters::FilterBase
     @viewer || user
   end
 
-  # The runner may have been soft-deleted since the run.
-  def user
-    @user ||= User.with_deleted.find(user_id)
-  end
-
   def included_project_scope
     scope = all_project_scope
     scope = scope.where(id: selected_project_ids) if project_selection_applies?
@@ -31,17 +26,12 @@ class MaYyaReport::Filter < ::Filters::FilterBase
   end
 
   def chosen_projects
-    return ['Unavailable (the user who ran this report has been deleted)'] if user.deleted? && any_project_source_chosen?
     return nil unless project_selection_applies? || organizations_apply? || data_sources_apply? || coc_codes.present?
 
     projects = included_project_scope.preload(:organization).to_a
     viewer.policy_context.preload_project_dependencies(projects.map(&:id)) if projects.any?
     names = projects.map { |project| project.name(viewer) }.sort
     names.presence || ['None (no project matches every filter)']
-  end
-
-  private def any_project_source_chosen?
-    project_ids.present? || project_group_ids.present? || organization_ids.present? || data_source_ids.present? || coc_codes.present?
   end
 
   private def project_selection_applies?

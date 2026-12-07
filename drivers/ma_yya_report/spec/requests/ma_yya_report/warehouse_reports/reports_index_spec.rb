@@ -113,24 +113,4 @@ RSpec.describe 'MaYyaReport::WarehouseReports::Reports#index', type: :request do
       expect(response.body).not_to include(confidential_project.ProjectName)
     end
   end
-
-  context 'when the report was run by a user who has since been deleted' do
-    let(:runner) { create(:user) }
-    let(:project_group) { create(:project_group) }
-    let!(:report) do
-      MaYyaReport::Report.create!(user_id: runner.id, options: { project_group_ids: [project_group.id] })
-    end
-
-    before do
-      runner.destroy
-      get ma_yya_report_warehouse_reports_reports_path
-    end
-
-    it 'still lists the report' do
-      path = criteria_ma_yya_report_warehouse_reports_report_path(report)
-
-      expect(response).to have_http_status(:ok)
-      expect(page.css("a[href='#{path}']").size).to eq(1)
-    end
-  end
 end

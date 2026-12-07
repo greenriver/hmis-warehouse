@@ -101,23 +101,6 @@ RSpec.describe 'MaYyaReport::WarehouseReports::Reports#criteria', type: :request
     end
   end
 
-  context 'when the report was run by a user who has since been deleted' do
-    let(:viewer) { create_user('All Reports Viewer', can_view_all_reports: true) }
-
-    before do
-      report
-      runner.destroy
-      sign_in(viewer)
-      get criteria_ma_yya_report_warehouse_reports_report_path(report)
-    end
-
-    it 'shows an unavailable note for the projects and none of the project names' do
-      expect(response).to have_http_status(:ok)
-      expect(response.body).to include('Unavailable (the user who ran this report has been deleted)')
-      expect(response.body).not_to include(org_projects.first.ProjectName)
-    end
-  end
-
   context 'when exporting the report to xlsx as a user who cannot see confidential names' do
     let(:viewer) { create_user('All Reports Viewer', can_view_all_reports: true) }
 
