@@ -14,12 +14,12 @@
 
 
   %h4 Project Group
-  .completeness-chart.jChart{ class: "completeness-chart-project-group", data: dq_chart_data('completeness', @report.project_group_completeness, dq_support_url(@support_path, @report_keys)) }
+  .completeness-chart.jChart{ class: "completeness-chart-project-group", data: dq_chart_attributes('completeness', @report.project_group_completeness, dq_support_url(@support_path, @report_keys)) }
     %p.jLoading Loading
   #completeness-accordion.panel-group.panel-collapsible
     - content_for :panel_collapse_content, flush: true do
       - @report.projects.each_with_index do |project, index|
         %h4= project.name(current_user)
-        .completeness-chart.jChart{ class: "completeness-chart-#{index}", data: dq_chart_data('completeness', @report.project_completeness(hud_project: project), dq_support_url(@support_path, @report_keys), project_id: project.id) }
+        .completeness-chart.jChart{ class: "completeness-chart-#{index}", data: dq_chart_attributes('completeness', @report.project_completeness(hud_project: project), dq_support_url(@support_path, @report_keys), project_id: project.id) }
           %p.jLoading Loading
     = render 'common/panel_collapse', id: 'completeness-info', title: 'Project Detail'

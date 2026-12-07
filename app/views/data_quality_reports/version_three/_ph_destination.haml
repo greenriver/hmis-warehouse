@@ -1,4 +1,4 @@
 .h3.text-center
 	Percentage of Clients Exiting to Permanent Housing
-.ph-destination-chart.jChart{ data: dq_chart_data('ph_destination', @report.report['ph_destinations'], dq_support_url(@support_path, @report_keys.merge({ key: 'ph_destinations' }))) }
+.ph-destination-chart.jChart{ data: dq_chart_attributes('ph_destination', @report.report['ph_destinations'], dq_support_url(@support_path, @report_keys.merge({ key: 'ph_destinations' }))) }
 	%p.jLoading Loading

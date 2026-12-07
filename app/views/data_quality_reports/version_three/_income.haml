@@ -1,4 +1,4 @@
 .h3.text-center
 	Percentage of Clients Increasing or Retaining Income
-.income-chart.jChart{ data: dq_chart_data('income', @report.report['client_income'], dq_support_url(@support_path, @report_keys.merge({ key: '' }))) }
+.income-chart.jChart{ data: dq_chart_attributes('income', @report.report['client_income'], dq_support_url(@support_path, @report_keys.merge({ key: '' }))) }
 	%p.jLoading Loading

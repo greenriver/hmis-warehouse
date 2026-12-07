@@ -17,7 +17,7 @@
           %hr
           %ul.list-unstyled.text-center
             = @report.describe_completeness :describe_time_to_enter
-        .time-to-enter-chart.jChart{ data: dq_chart_data('time_to_enter', @report.average_time_to_enter(current_user), dq_support_url(@support_path, @report_keys.merge({ method: "average_time_to_enter" }))) }
+        .time-to-enter-chart.jChart{ data: dq_chart_attributes('time_to_enter', @report.average_time_to_enter(current_user), dq_support_url(@support_path, @report_keys.merge({ method: "average_time_to_enter" }))) }
           %p.jLoading Loading
     .col-sm-6
       %h3.text-center Time to Exit
@@ -36,5 +36,5 @@
           %hr
           %ul.list-unstyled.text-center
             = @report.describe_completeness :describe_time_to_exit
-        .time-to-exit-chart.jChart{ data: dq_chart_data('time_to_exit', @report.average_time_to_exit(current_user), dq_support_url(@support_path, @report_keys.merge({ method: "average_time_to_exit" }))) }
+        .time-to-exit-chart.jChart{ data: dq_chart_attributes('time_to_exit', @report.average_time_to_exit(current_user), dq_support_url(@support_path, @report_keys.merge({ method: "average_time_to_exit" }))) }
           %p.jLoading Loading

@@ -13,7 +13,7 @@ module DataQualityReportsHelper
   end
 
   # Data attributes for a chart container driven by the data-quality-chart controller.
-  def dq_chart_data(kind, data, support_url, project_id: nil)
+  def dq_chart_attributes(kind, data, support_url, project_id: nil)
     attributes = {
       controller: 'data-quality-chart',
       data_quality_chart_kind_value: kind,

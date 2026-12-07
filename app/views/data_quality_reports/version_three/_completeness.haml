@@ -18,5 +18,5 @@
     - if @report.report['project_missing'].size > 1
       %h4
         = project
-    .completeness-chart.jChart{ class: "completeness-chart-#{index}", data: dq_chart_data('completeness', @report.report['project_missing'][project], dq_support_url(@support_path, @report_keys), project_id: @report.projects.find { |p| p.ProjectName == project }&.id) }
+    .completeness-chart.jChart{ class: "completeness-chart-#{index}", data: dq_chart_attributes('completeness', @report.report['project_missing'][project], dq_support_url(@support_path, @report_keys), project_id: @report.projects.find { |p| p.ProjectName == project }&.id) }
       %p.jLoading Loading
