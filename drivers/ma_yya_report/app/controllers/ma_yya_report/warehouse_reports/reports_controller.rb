@@ -95,7 +95,7 @@ module MaYyaReport::WarehouseReports
     end
 
     private def default_filter_params
-      last_report = MaYyaReport::Report.last
+      last_report = report_scope.first
       day_in_last_quarter = Date.current - 90.days
       {
         start: day_in_last_quarter.beginning_of_quarter,

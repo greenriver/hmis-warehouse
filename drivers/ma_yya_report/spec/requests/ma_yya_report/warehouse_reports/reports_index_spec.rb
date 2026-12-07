@@ -64,6 +64,33 @@ RSpec.describe 'MaYyaReport::WarehouseReports::Reports#index', type: :request do
     end
   end
 
+  context 'when prefilling the form from the latest report' do
+    let(:role) { create(:role, can_view_assigned_reports: true, can_view_project_related_filters: true) }
+    let(:other_user) { create(:user) }
+    let(:start_input) { page.at_css("input[name='filter[start]']") }
+    let(:hoh_checkbox) { page.at_css("input[type='checkbox'][name='filter[hoh_only]']") }
+
+    before do
+      MaYyaReport::Report.create!(user_id: other_user.id, options: { hoh_only: true, start: '2020-02-03' })
+    end
+
+    it 'ignores a newer report the user cannot view' do
+      get ma_yya_report_warehouse_reports_reports_path
+
+      expect(start_input['value']).not_to include('2020')
+      expect(hoh_checkbox['checked']).to be_nil
+    end
+
+    it 'uses the options of the latest report the user can view' do
+      MaYyaReport::Report.create!(user_id: user.id, options: { hoh_only: true, start: '2021-05-06' })
+      MaYyaReport::Report.create!(user_id: other_user.id, options: { hoh_only: false, start: '2019-01-01' })
+      get ma_yya_report_warehouse_reports_reports_path
+
+      expect(start_input['value']).to include('2021')
+      expect(hoh_checkbox['checked']).not_to be_nil
+    end
+  end
+
   context 'with a report in the list' do
     let!(:report) { MaYyaReport::Report.create!(user_id: user.id) }
 
