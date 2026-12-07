@@ -100,7 +100,7 @@ module MaYyaReport::WarehouseReports
       ids = Array(ids).compact_blank
       return [] if ids.empty?
 
-      GrdaWarehouse::ProjectGroup.options_for_select(user: current_user, ids: ids).map { |_name, id| id.to_s }
+      GrdaWarehouse::ProjectGroup.options_for_select(user: current_user, ids: ids).map(&:last)
     end
 
     private def default_filter_params

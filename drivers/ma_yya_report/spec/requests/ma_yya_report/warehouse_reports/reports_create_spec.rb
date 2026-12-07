@@ -51,4 +51,10 @@ RSpec.describe 'MaYyaReport::WarehouseReports::Reports#create', type: :request d
 
     expect(MaYyaReport::Report.last.options['project_group_ids'].map(&:to_i)).to contain_exactly(viewable_group.id)
   end
+
+  it 'stores no project groups when the selection is blank' do
+    post ma_yya_report_warehouse_reports_reports_path, params: { filter: filter_params.merge(project_group_ids: ['']) }
+
+    expect(MaYyaReport::Report.last.options['project_group_ids']).to eq([])
+  end
 end
