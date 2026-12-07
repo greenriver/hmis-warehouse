@@ -56,8 +56,8 @@ RSpec.describe MaYyaReport::Filter, type: :model do
     setup_access_control(viewer, viewer_role, collection)
   end
 
-  def build_filter(**options)
-    described_class.new(user_id: runner.id, enforce_one_year_range: false).update(options)
+  def build_filter(user: runner, **options)
+    described_class.new(user_id: user.id, enforce_one_year_range: false).update(options)
   end
 
   describe '#chosen_projects' do
@@ -67,10 +67,10 @@ RSpec.describe MaYyaReport::Filter, type: :model do
       expect(filter.chosen_projects).to contain_exactly(project_a.name(runner))
     end
 
-    it 'lists nothing when the chosen project is outside the chosen CoC' do
+    it 'shows a placeholder when the chosen project is outside the chosen CoC' do
       filter = build_filter(project_ids: [project_c.id], coc_codes: ['XX-500'])
 
-      expect(filter.chosen_projects).to eq([])
+      expect(filter.describe_filter_as_html([:project_ids])).to include('None (no project matches every filter)')
     end
 
     it 'lists the projects of a chosen organization, masking a confidential one for the viewer' do
@@ -89,10 +89,10 @@ RSpec.describe MaYyaReport::Filter, type: :model do
       )
     end
 
-    it 'lists nothing when the chosen project is not in the chosen organization' do
+    it 'shows a placeholder when the chosen project is not in the chosen organization' do
       filter = build_filter(project_ids: [project_a.id], organization_ids: [org2.id])
 
-      expect(filter.chosen_projects).to eq([])
+      expect(filter.describe_filter_as_html([:project_ids])).to include('None (no project matches every filter)')
     end
 
     it 'lists projects in the chosen data source and not those outside the runner access' do
@@ -153,6 +153,65 @@ RSpec.describe MaYyaReport::Filter, type: :model do
       filter.viewer = viewer
 
       expect(filter.chosen_projects).to contain_exactly(placeholder)
+    end
+
+    context 'when the runner cannot use project-related filters' do
+      let(:limited_role) do
+        create(
+          :role,
+          name: 'Limited Runner',
+          can_view_assigned_reports: true,
+          can_view_projects: true,
+          can_report_on_confidential_projects: true,
+          can_view_confidential_project_names: true,
+        )
+      end
+      let(:limited_runner) do
+        user = create(:acl_user)
+        collection = create(:collection)
+        collection.set_viewables({ data_sources: [data_source.id] })
+        setup_access_control(user, limited_role, collection)
+        user
+      end
+      let(:every_viewable_project) do
+        [project_a, project_b, project_c, project_d, project_e, project_g]
+      end
+
+      it 'ignores the chosen projects, as the run does, and lists every viewable project' do
+        filter = build_filter(user: limited_runner, project_ids: [project_a.id], coc_codes: ['XX-500', 'XX-501'])
+
+        expect(filter.chosen_projects).to contain_exactly(*every_viewable_project.map { |project| project.name(limited_runner) })
+      end
+
+      it 'ignores the chosen organizations, as the run does' do
+        filter = build_filter(user: limited_runner, organization_ids: [org2.id], coc_codes: ['XX-500', 'XX-501'])
+
+        expect(filter.chosen_projects).to contain_exactly(*every_viewable_project.map { |project| project.name(limited_runner) })
+      end
+    end
+  end
+
+  describe '#included_project_scope' do
+    it 'matches the projects whose enrollments the run keeps' do
+      [project_a, project_b, project_c, project_d, project_e, project_g].each do |project|
+        create(:she_entry, data_source_id: data_source.id, project_id: project.ProjectID, organization_id: project.OrganizationID, enrollment_group_id: "E-#{project.id}")
+      end
+      filter = build_filter(
+        project_ids: [project_a.id, project_b.id, project_c.id, project_d.id],
+        coc_codes: ['XX-500'],
+        organization_ids: [org1.id],
+      )
+
+      run_project_ids = filter.apply_criteria(
+        GrdaWarehouse::ServiceHistoryEnrollment.entry,
+        tags: [:warehouse],
+        except: [:filter_for_range],
+        all_project_types: true,
+        chronic_at_entry: false,
+      ).distinct.pluck(:project_id)
+
+      expect(filter.included_project_scope.pluck(:ProjectID)).to contain_exactly(*run_project_ids)
+      expect(run_project_ids).to contain_exactly(project_a.ProjectID, project_b.ProjectID, project_d.ProjectID)
     end
   end
 end

@@ -100,4 +100,28 @@ RSpec.describe 'MaYyaReport::WarehouseReports::Reports#criteria', type: :request
       end
     end
   end
+
+  context 'when exporting the report to xlsx as a user who cannot see confidential names' do
+    let(:viewer) { create_user('All Reports Viewer', can_view_all_reports: true) }
+
+    it 'masks the confidential project name in the Report Details sheet' do
+      sign_in(viewer)
+      get ma_yya_report_warehouse_reports_report_path(report, format: :xlsx)
+
+      file = Tempfile.new(['ma_yya', '.xlsx'])
+      begin
+        file.binmode
+        file.write(response.body)
+        file.close
+        rows = Roo::Excelx.new(file.path).sheet('Report Details').to_a.flatten.map(&:to_s)
+      ensure
+        file.unlink
+      end
+
+      expect(response.media_type).to eq('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+      expect(rows.join("\n")).to include(GrdaWarehouse::Hud::Project.confidential_project_name)
+      expect(rows.join("\n")).to include(org_projects.first.ProjectName)
+      expect(rows.join("\n")).not_to include(confidential_project.ProjectName)
+    end
+  end
 end

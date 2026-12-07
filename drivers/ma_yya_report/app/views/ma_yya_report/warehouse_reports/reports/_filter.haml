@@ -9,7 +9,7 @@
       .col-sm-3
         = f.input :end, as: :date_picker
       .col-sm-6
-        = f.input :coc_codes, collection: @filter.coc_code_options_for_select(user: current_user), as: :select_two, input_html: { multiple: true, placeholder: 'Choose CoCs' }, label: 'CoC Codes', hint: 'Limits the report to projects in the chosen CoCs, and to enrollments whose Enrollment CoC is one of them or blank.'
+        = f.input :coc_codes, collection: @filter.coc_code_options_for_select(user: current_user), as: :select_two, input_html: { multiple: true, placeholder: 'Choose CoCs' }, label: 'CoC Codes', hint: 'Limits the report to projects in the chosen CoCs, and to enrollments whose Enrollment CoC is one of them, blank, or not a valid CoC code.'
     .row
       - if report_filter_visible?(:project_ids, current_user)
         .col-sm-6

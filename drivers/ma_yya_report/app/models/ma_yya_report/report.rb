@@ -375,12 +375,12 @@ module MaYyaReport
       ).update(options)
     end
 
-    def filter_for(viewer)
+    def filter_for_viewer(viewer)
       filter.dup.tap { |f| f.viewer = viewer }
     end
 
     def describe_filter_as_html(viewer, limited: true)
-      filter_for(viewer).describe_filter_as_html(self.class.report_options, limited: limited)
+      filter_for_viewer(viewer).describe_filter_as_html(self.class.report_options, limited: limited)
     end
 
     private def a_t
