@@ -221,7 +221,7 @@ Registration has two halves. The initializer hash gates running (`RunReportJob` 
 
 Years differ in how much code survives:
 - **Inactive**: listed in the controller as inactive. Question code is intact and would run if queued from a console, but the UI does not offer it and `create` refuses it.
-- **Stub**: calculation code deleted. Existing reports open, download, and drill down; nothing runs. Examples are APR/CAPER/CE-APR FY2020 (questions have no `run_question!`), SPM FY2020/2023/2024, and HOPWA CAPER FY2024. Never use a stub as the template for a new year.
+- **Stub**: calculation code deleted. Existing reports open, download, and drill down; nothing runs. Examples are APR/CAPER/CE-APR FY2020 (questions have no `run_question!`), SPM FY2020/2023/2024, HOPWA CAPER FY2024, and HIC FY2022 (`run_question!` raises, and the HIC routes have no `create`; LSA HIC replaces it). Never use a stub as the template for a new year.
 
 Each year's default project types should come from `HudHelper.util` for that year's version (see [HUD Utility Versions](hud-utility-versions.md)). PIT FY2025 and HIC FY2022 still pin `'2024'`; don't copy that.
 

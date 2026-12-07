@@ -1,0 +1,3 @@
+InventoryID,ProjectID,CoCCode,HouseholdType,Availability,UnitInventory,BedInventory,CHVetBedInventory,YouthVetBedInventory,VetBedInventory,CHYouthBedInventory,YouthBedInventory,CHBedInventory,OtherBedInventory,ESBedType,InventoryStartDate,InventoryEndDate,DateCreated,DateUpdated,UserID,DateDeleted,ExportID
+INV-PRE-SENT,P-1,MA-500,1,1,5,7,0,0,0,0,0,0,0,1,2020-01-01,2022-06-30,2020-01-01 00:00:00,2023-06-01 00:00:00,user,,PD-2
+INV-KEPT,P-1,MA-500,1,1,5,5,0,0,0,0,0,0,0,1,2022-01-01,,2020-01-01 00:00:00,2020-06-01 00:00:00,user,,PD-2

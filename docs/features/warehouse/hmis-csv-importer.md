@@ -6,6 +6,11 @@ sources:
   - drivers/hmis_csv_importer/app/models/hmis_csv_importer/importer/pending_set.rb
   - drivers/hmis_csv_importer/app/models/hmis_csv_importer/hmis_csv_cleanup/base.rb
   - drivers/hmis_csv_importer/app/models/hmis_csv_importer/hmis_csv_cleanup/keep_current_living_situations_outside_export_range.rb
+  - drivers/hmis_csv_twenty_twenty_six/app/models/hmis_csv_twenty_twenty_six/importer/import_concern.rb
+  - drivers/hmis_csv_twenty_twenty_six/app/models/hmis_csv_twenty_twenty_six/importer/inventory.rb
+  - drivers/hmis_csv_twenty_twenty_six/app/models/hmis_csv_twenty_twenty_six/importer/funder.rb
+  - drivers/hmis_csv_twenty_twenty_six/app/models/hmis_csv_twenty_twenty_six/importer/hmis_participation.rb
+  - drivers/hmis_csv_twenty_twenty_six/app/models/hmis_csv_twenty_twenty_six/importer/ce_participation.rb
   - drivers/hmis_csv_importer/app/models/hmis_csv_importer/aggregated/base.rb
   - drivers/hmis_csv_importer/app/models/hmis_csv_importer/aggregated/combine_enrollments.rb
   - drivers/hmis_csv_importer/app/models/hmis_csv_importer/extensions/grda_warehouse/hud/project_extension.rb
@@ -74,6 +79,8 @@ Current Living Situations (CLS) dated after `ExportEndDate` are outside the scop
 
 Because no import deletes CLS dated before `ExportStartDate`, one deleted in the source HMIS stays live in the warehouse. Turning the extension off makes the next import soft-delete every pre-range CLS the file doesn't send.
 
+In FY2026, Inventory, Funder, HMISParticipation and CEParticipation rows are never soft-deleted by an import that omits them when they end before `ExportStartDate` or start after `ExportEndDate`, for every `ExportPeriodType`. Those rows stay in the scope; they are only left out of the soft delete, because reporting-period exports leave out rows that ended before the range. A row deleted in the source HMIS that lies outside a later import's range stays live until an import whose range covers it omits it.
+
 With `CurrentLivingSitIdRegenerator` on, editing a field in the ID's digest (`EnrollmentID`, `PersonalID`, `InformationDate`, `CurrentLivingSituation`, `DateCreated`) changes the ID. An edit that moves `InformationDate` from before `ExportStartDate` into the range, or that changes a digest field on a pre-range row the file sends, leaves the old row live next to the new one. An edit that moves it from inside the range to before it soft-deletes the old row, and the new one is never sent.
 
 ### Pending set — The Central State Machine
@@ -115,7 +122,7 @@ Ingestion reconciles staged data with the warehouse in five passes:
 - **Incoming older**: If the staging `DateUpdated` is strictly older than the warehouse (day-level comparison), remove the row from the `PendingSet`. The warehouse is trusted. Skipped when this is the most recent export for the data source.
 - **Apply updates**: Everything still pending at this point has newer or changed data. The warehouse row is overwritten from staging and leaves the `PendingSet`. Side effects: client demographics and enrollment service history are flagged for rebuild. A row whose write fails stays pending. Clients are updated one row at a time, so large client changes are the slow path.
 
-**Pass 3 — Remove pending deletes.** Anything still in the `PendingSet` existed in the warehouse within scope but was absent from the import, so it's soft-deleted unless it already was. Clients are a special case: they are never hard-deleted, only flagged for re-evaluation (`source_hash` reset, only where it is not already NULL). A client is flagged when it has an enrollment open during the export range in a project of this data source whose `ProjectID` is in `Project.csv`.
+**Pass 3 — Remove pending deletes.** Anything still in the `PendingSet` existed in the warehouse within scope but was absent from the import, so it's soft-deleted unless it already was. The soft delete skips rows excluded by a staging class's, cleanup's, or aggregator's `narrow_deletable_scope`, and the precalculated `removed` count is narrowed the same way. Clients are a special case: they are never hard-deleted, only flagged for re-evaluation (`source_hash` reset, only where it is not already NULL). A client is flagged when it has an enrollment open during the export range in a project of this data source whose `ProjectID` is in `Project.csv`.
 
 **Pass 4 — Remove exits before the export range.** Soft-deletes exits dated before `ExportStartDate` for enrollments in `Enrollment.csv` whose `ExitID` is not in `Exit.csv`. These exits are outside the involved scope, so passes 0-3 can't reach them. The affected enrollments are already flagged for service history rebuild by pass 1, which upserts every enrollment in `Enrollment.csv` that is outside the involved scope with `processed_as = nil`. Runs only when `ExportPeriodType` is Reporting period, the only type that guarantees every enrollment in `Enrollment.csv` is active in the range. `precalculate_change_counts` includes these exits in the `Exit.csv` removed count, so record-count thresholds see them.
 
@@ -129,7 +136,7 @@ After `ingest!` finishes and the import is marked complete (`complete_import`), 
 
 ### Pause thresholds
 
-`GrdaWarehouse::ImportThreshold` defines error-count and record-count thresholds. Each needs both a minimum count and a minimum percent to be met. Whether a met threshold pauses the import or only sends a notification is a separate per-data-source flag. Change counts (`added`, `removed`) are only estimated before ingest when thresholds are configured, so a source without them has no pre-ingest counts; they are recomputed from the actual batches during ingest. Every dry run pauses, and a paused import has not touched warehouse tables. A user with `can_view_imports` resumes it from the uploads page.
+`GrdaWarehouse::ImportThreshold` defines error-count and record-count thresholds. Each needs both a minimum count and a minimum percent to be met. Whether a met threshold pauses the import or only sends a notification is a separate per-data-source flag. Change counts (`added`, `removed`) are only estimated before ingest when thresholds are configured, so a source without them has no pre-ingest counts; they are recomputed from the actual batches during ingest. Every dry run pauses, and a paused import has not touched warehouse tables. A user with `can_view_imports` and `can_upload_hud_zips` on the data source resumes it from the import page.
 
 ## Cleanups and aggregators
 
@@ -137,7 +144,7 @@ Cleanups are per-data-source fixes applied on every import, instead of console r
 
 - A pre-ingest cleanup works on the staging tables, scoped to the current `importer_log_id`, and must call `set_source_hash` after rewriting a row. Otherwise the warehouse row looks unchanged on the next import.
 - A post-ingest cleanup works on warehouse rows after ingest. A failing post-ingest cleanup is reported to Sentry and does not fail the import.
-- A cleanup may define `narrow_deletable_scope(scope, date_range:)` to narrow the warehouse rows the import may delete for its file. It doesn't touch staging.
+- A cleanup may define `narrow_deletable_scope(scope, date_range:)` to narrow the warehouse rows the import may delete for its file. It doesn't touch staging. FY2026 staging classes can define it too.
 - Don't write directly to `GrdaWarehouse::Hud` tables from a pre-ingest cleanup, and don't hard-code a CSV version's module. Resolve staging classes through `importable_file_class`.
 
 `CombineEnrollments` is an enrollment aggregator. Some HMIS installations run a shelter as ES Entry/Exit where ES NbN fits: instead of recording a service for each night a client stays, they create a one-day enrollment for each night. `CombineEnrollments` merges back-to-back enrollments (next entry date equals previous exit date) into one enrollment per stay. It only acts on projects with `combine_enrollments` set. Because it emits an enrollment and an exit per stay, the `added` count can exceed the file's row count.

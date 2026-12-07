@@ -7,7 +7,4 @@
 # frozen_string_literal: true
 
 class HmisCsvValidation::Validation < HmisCsvValidation::Base
-  def self.type_name
-    'Validation'
-  end
 end

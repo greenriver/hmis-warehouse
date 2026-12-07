@@ -173,6 +173,8 @@ module HudPathReport::Generators::Fy2026
 
     private def add_clients
       client_scope.find_in_batches(batch_size: 100) do |batch|
+        # Enrollment activity is kept for one batch only, so nothing is held for the whole run
+        @activity_by_enrollment_id = {}
         pending_associations = {}
         batch.each do |client|
           enrollment = last_active_enrollment(client)
@@ -190,6 +192,8 @@ module HudPathReport::Generators::Fy2026
           health_and_dv_latest = enrollment.health_and_dvs.detect { |d| d.InformationDate == max_health_and_dv_date }
 
           new_client = enrollment.EntryDate >= @report.start_date && no_earlier_active_enrollments?(client, enrollment)
+          activity = enrollment_activity(enrollment)
+          income_at_report_end = last_income_in_period(enrollment.income_benefits)
 
           pending_associations[client] = report_client_universe.new(
             client_id: source_client.id,
@@ -206,7 +210,7 @@ module HudPathReport::Generators::Fy2026
             race_multi: source_client.race_multi.sort.join(','),
             veteran: source_client.VeteranStatus,
             substance_use_disorder: disabilities_latest.detect { |d| d.DisabilityType == 10 }&.DisabilityResponse,
-            soar: last_income_in_period(enrollment.income_benefits)&.ConnectionWithSOAR,
+            soar: income_at_report_end&.ConnectionWithSOAR,
             prior_living_situation: enrollment.LivingSituation,
             length_of_stay: enrollment.LengthOfStay,
             chronically_homeless: enrollment.chronically_homeless_at_start,
@@ -221,23 +225,23 @@ module HudPathReport::Generators::Fy2026
             project_id: enrollment.project.id,
             first_date_in_program: enrollment.EntryDate,
             last_date_in_program: enrollment.exit&.ExitDate,
-            contacts: path_contact_dates(client),
-            services: path_services(enrollment),
-            referrals: path_referrals(enrollment),
-            cmh_service_provided: cmh_service_provided(enrollment),
-            cmh_referral_provided_and_attained: cmh_referral_provided_and_attained(enrollment),
+            contacts: activity.contact_dates,
+            services: activity.services_by_date,
+            referrals: activity.referrals_by_date,
+            cmh_service_provided: activity.cmh_service_provided?,
+            cmh_referral_provided_and_attained: activity.cmh_referral_provided_and_attained?,
             income_from_any_source_entry: enrollment.income_benefits_at_entry&.IncomeFromAnySource || 99,
             incomes_at_entry: income_sources(enrollment.income_benefits_at_entry),
             income_from_any_source_exit: enrollment.income_benefits_at_exit&.IncomeFromAnySource || 99,
             incomes_at_exit: income_sources(enrollment.income_benefits_at_exit),
-            income_from_any_source_report_end: last_income_in_period(enrollment.income_benefits)&.IncomeFromAnySource || 99,
-            incomes_at_report_end: income_sources(last_income_in_period(enrollment.income_benefits)),
+            income_from_any_source_report_end: income_at_report_end&.IncomeFromAnySource || 99,
+            incomes_at_report_end: income_sources(income_at_report_end),
             benefits_from_any_source_entry: enrollment.income_benefits_at_entry&.BenefitsFromAnySource || 99,
             benefits_from_any_source_exit: enrollment.income_benefits_at_exit&.BenefitsFromAnySource || 99,
-            benefits_from_any_source_report_end: last_income_in_period(enrollment.income_benefits)&.BenefitsFromAnySource || 99,
+            benefits_from_any_source_report_end: income_at_report_end&.BenefitsFromAnySource || 99,
             insurance_from_any_source_entry: enrollment.income_benefits_at_entry&.InsuranceFromAnySource || 99,
             insurance_from_any_source_exit: enrollment.income_benefits_at_exit&.InsuranceFromAnySource || 99,
-            insurance_from_any_source_report_end: last_income_in_period(enrollment.income_benefits)&.InsuranceFromAnySource || 99,
+            insurance_from_any_source_report_end: income_at_report_end&.InsuranceFromAnySource || 99,
             destination: enrollment.exit&.Destination,
           )
         end
@@ -266,7 +270,17 @@ module HudPathReport::Generators::Fy2026
 
     delegate :client_scope, to: :@generator
 
+    # The client's PATH enrollments that can be reported: in the report's projects and project types,
+    # and passing the Enrollment CoC rule client_scope applies (the PATH spec's only geographic
+    # filter is the enrollment's 3.16)
     private def enrollments(client)
+      enrollment_cocs = Filters::Criteria::FilterForEnrollmentCocs.new(input: @filter)
+      enrollments_in_any_enrollment_coc(client).merge(enrollment_cocs.enrollment_scope)
+    end
+
+    # The client's PATH enrollments in the report's projects and project types, whatever their
+    # Enrollment CoC
+    private def enrollments_in_any_enrollment_coc(client)
       scope = client.source_enrollments.
         joins(project: :funders).
         open_during_range(@report.start_date..@report.end_date).
@@ -281,8 +295,8 @@ module HudPathReport::Generators::Fy2026
     # Per HUD: Per discussions with SAMSHA and as discussed in the last vendor call, we're asking vendors to filter down to only the active enrollments first and then to keep only the most recent enrollment. This is intended to include clients in situations where, for instance, they were active for the first six months before being exited and then returned the day before the report end date and have no services yet.
     # So we will choose the most-recently started "active" enrollment
     private def last_active_enrollment(client)
-      enrollments(client).detect do |en|
-        active_in_path(en)
+      enrollments(client).preload(:exit).to_a.detect do |en|
+        enrollment_activity(en).active?
       end
     end
 
@@ -291,12 +305,15 @@ module HudPathReport::Generators::Fy2026
     #
     # so we'll find any enrollments that overlap the reporting range that started before the report start
     # that aren't the "last" enrollment, and we'll look to see if any are active
+    #
+    # Earlier enrollments in any Enrollment CoC count. The spec doesn't say whether "any enrollment"
+    # includes stays the Enrollment CoC filter leaves out, so this keeps the report's earlier behavior.
     private def no_earlier_active_enrollments?(client, enrollment)
-      enrollments(client).
+      earlier_enrollments = enrollments_in_any_enrollment_coc(client).
         where(e_t[:EntryDate].lt(@report.start_date)).
         where.not(id: enrollment.id).
-        map { |e| active_in_path(e) }.
-        none?
+        preload(:exit)
+      earlier_enrollments.none? { |en| enrollment_activity(en).active? }
     end
 
     private def last_income_in_period(income_benefits)
@@ -306,20 +323,9 @@ module HudPathReport::Generators::Fy2026
         first
     end
 
-    private def active_in_path(enrollment)
-      return true if enrollment.current_living_situations.between(start_date: @report.start_date, end_date: @report.end_date).exists?
-      # engagement date must fall within the report AND the enrollment to be valid
-      return true if enrollment.DateOfEngagement&.between?([@report.start_date, enrollment.EntryDate].max, [@report.end_date, enrollment.exit&.ExitDate].compact.min)
-      # path status date must fall within the report AND the enrollment to be valid
-      return true if enrollment.ClientEnrolledInPATH == 1 && enrollment.DateOfPATHStatus&.between?([@report.start_date, enrollment.EntryDate].max, [@report.end_date, enrollment.exit&.ExitDate].compact.min)
-      return true if enrollment.services.path_service.between(start_date: @report.start_date, end_date: @report.end_date).exists?
-      return true if enrollment.real_exit_date&.between?(@report.start_date, @report.end_date)
-
-      false
-    end
-
     private def enrolled_in_path(enrollment)
-      return false unless enrollment.ClientEnrolledInPATH == 1
+      enrolled_yes = HudHelper.util.no_yes('Yes', true, raise_on_missing: true)
+      return false unless enrollment.ClientEnrolledInPATH == enrolled_yes
       return false unless enrollment.DateOfPATHStatus.present?
       return false unless enrollment.DateOfPATHStatus <= @report.end_date
       return false unless enrollment.DateOfPATHStatus >= enrollment.EntryDate
@@ -328,7 +334,8 @@ module HudPathReport::Generators::Fy2026
     end
 
     private def newly_enrolled_in_path(enrollment)
-      return false unless enrollment.ClientEnrolledInPATH == 1
+      enrolled_yes = HudHelper.util.no_yes('Yes', true, raise_on_missing: true)
+      return false unless enrollment.ClientEnrolledInPATH == enrolled_yes
       return false unless enrollment.DateOfPATHStatus.present?
       return false unless enrollment.DateOfPATHStatus <= @report.end_date
       return false unless enrollment.DateOfPATHStatus >= @report.start_date
@@ -337,55 +344,13 @@ module HudPathReport::Generators::Fy2026
       enrollment.exit&.ExitDate.nil? || enrollment.DateOfPATHStatus <= enrollment.exit.ExitDate
     end
 
-    private def path_contact_dates(client)
-      # According to "Determining Which Clients to Include" instructions - Using use data from each client’s latest
-      # project stay (the stay with the latest 3.10 [project start date]) during the reporting date range.
-      enrollment = last_active_enrollment(client)
-      contacts = []
-
-      min_date = [@report.start_date, enrollment.EntryDate].max
-      max_date = [@report.end_date, enrollment.exit&.ExitDate].compact.min
-
-      contacts += enrollment.current_living_situations.between(start_date: min_date, end_date: max_date).pluck(:InformationDate)
-      contacts += [enrollment.DateOfEngagement] if enrollment.DateOfEngagement.present? && enrollment.DateOfEngagement.between?(min_date, max_date) && ! contacts.include?(enrollment.DateOfEngagement)
-      contacts += [enrollment.DateOfPATHStatus] if enrollment.ClientEnrolledInPATH == 1 && enrollment.DateOfPATHStatus&.between?(min_date, max_date) && ! contacts.include?(enrollment.DateOfPATHStatus)
-      contacts += enrollment.services.path_service.between(start_date: min_date, end_date: max_date).pluck(:DateProvided).uniq.reject { |d| d.in?(contacts) }
-      contacts
-    end
-
-    private def path_services(enrollment)
-      services_in_range = enrollment.services.path_service.between(
-        start_date: @report.start_date,
-        end_date: @report.end_date,
+    # The enrollment's PATH activity in the report range, read once per batch (add_clients resets
+    # the memo for each batch)
+    private def enrollment_activity(enrollment)
+      @activity_by_enrollment_id[enrollment.id] ||= EnrollmentActivity.for_enrollment(
+        enrollment,
+        report_range: @report.start_date..@report.end_date,
       )
-      types_by_date = services_in_range.
-        group(:DateProvided).
-        pluck(:DateProvided, Arel.sql(array_agg(s_t[:TypeProvided]).to_sql))
-      # Explicit ISO keys: the jsonb encoder would otherwise use Date#to_s ("Jan 29, 2025")
-      types_by_date.to_h { |date, types| [date.iso8601, types] }
-    end
-
-    private def cmh_service_provided(enrollment)
-      enrollment.services.path_service.between(start_date: @report.start_date, end_date: @report.end_date).
-        pluck(:TypeProvided).include?(4)
-    end
-
-    private def path_referrals(enrollment)
-      referrals_in_range = enrollment.services.path_referral.between(
-        start_date: @report.start_date,
-        end_date: @report.end_date,
-      )
-      type_and_outcome = sql_array(s_t[:TypeProvided], s_t[:ReferralOutcome])
-      referrals_by_date = referrals_in_range.
-        group(:DateProvided).
-        pluck(:DateProvided, Arel.sql(array_agg(type_and_outcome).to_sql))
-      # Explicit ISO keys: the jsonb encoder would otherwise use Date#to_s ("Jan 29, 2025")
-      referrals_by_date.to_h { |date, referrals| [date.iso8601, referrals] }
-    end
-
-    private def cmh_referral_provided_and_attained(enrollment)
-      enrollment.services.path_referral.between(start_date: @report.start_date, end_date: @report.end_date).
-        pluck(:TypeProvided, :ReferralOutcome).include?([1, 1])
     end
 
     private def report_client_universe

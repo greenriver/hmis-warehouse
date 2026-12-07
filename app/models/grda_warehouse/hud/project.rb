@@ -859,12 +859,6 @@ module GrdaWarehouse::Hud
       end
     end
 
-    def for_export
-      row = HmisCsvTwentyTwentyTwo::Exporter::Project::Overrides.apply_overrides(self, options: { confidential: false })
-      row = HmisCsvTwentyTwentyTwo::Exporter::Project.adjust_keys(row)
-      row
-    end
-
     def confidential_hint
       'If marked as confidential, the project name will be replaced with "Confidential Project" within individual client pages. Users with the "Can view confidential enrollment details" will still see the project name.'
     end

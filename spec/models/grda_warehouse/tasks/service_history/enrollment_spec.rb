@@ -201,6 +201,69 @@ RSpec.describe GrdaWarehouse::Tasks::ServiceHistory::Enrollment, type: :model do
     end
   end
 
+  # PrepareInvalidatedClientForRebuild keeps rows only for enrollments in this scope, so it must
+  # exclude exactly the enrollments rebuild_service_history! refuses. Each case uses real data, not
+  # stubs.
+  describe '.rebuildable' do
+    let(:project) { create :grda_warehouse_hud_project, data_source: data_source, organization: organization, project_type: 0 } # ES-EE
+    let!(:client) { create_client_with_warehouse_link(dob: '2000-01-01') }
+    let(:enrollment) do
+      en = create :grda_warehouse_hud_enrollment, data_source: data_source, project: project, client: client, entry_date: '2023-01-01'
+      GrdaWarehouse::Tasks::ServiceHistory::Enrollment.find(en.id)
+    end
+
+    def rebuildable?(enrollment)
+      described_class.rebuildable.where(id: enrollment.id).exists?
+    end
+
+    def rebuild(enrollment)
+      described_class.find(enrollment.id).rebuild_service_history!
+    end
+
+    it 'includes an enrollment the rebuild builds' do
+      expect(rebuildable?(enrollment)).to be true
+      expect(rebuild(enrollment)).to eq(:update)
+    end
+
+    it 'excludes an enrollment entered before EARLIEST_ALLOWED_DATE' do
+      enrollment.update_column(:EntryDate, '1969-12-31')
+
+      expect(rebuildable?(enrollment)).to be false
+      expect(rebuild(enrollment)).to be false
+    end
+
+    it 'excludes an enrollment whose project is deleted' do
+      enrollment
+      project.destroy!
+
+      expect(rebuildable?(enrollment)).to be false
+      expect(rebuild(enrollment)).to be false
+    end
+
+    it 'excludes an enrollment whose data source is deleted' do
+      enrollment
+      data_source.update_column(:deleted_at, Time.current)
+
+      expect(rebuildable?(enrollment)).to be false
+      expect(rebuild(enrollment)).to be false
+    end
+
+    it 'excludes an enrollment whose client has no destination' do
+      GrdaWarehouse::WarehouseClient.where(source_id: client.id).delete_all
+
+      expect(rebuildable?(enrollment)).to be false
+      expect(rebuild(enrollment)).to be false
+    end
+
+    it 'excludes an enrollment whose destination client is deleted' do
+      enrollment
+      client.destination_client.destroy!
+
+      expect(rebuildable?(enrollment)).to be false
+      expect(rebuild(enrollment)).to be false
+    end
+  end
+
   describe '#rebuild_service_history!' do
     let(:project) { create :grda_warehouse_hud_project, data_source: data_source, organization: organization, project_type: 0 } # ES-EE
     let!(:client) { create_client_with_warehouse_link(dob: '2000-01-01') }
@@ -472,6 +535,85 @@ RSpec.describe GrdaWarehouse::Tasks::ServiceHistory::Enrollment, type: :model do
         expect(extrapolated_jan16).to include(Date.new(2023, 1, 15))
         expect(extrapolated_jan16).to include(Date.new(2023, 1, 16))
       end
+    end
+  end
+
+  # 9014. A rebuild replaces an enrollment's entry, exit and day rows when its source data changes.
+  # (Item 7, making the day insert part of the rebuild's transaction, was not done.)
+  describe 'when an enrollment is rebuilt after its source data changes (9014)' do
+    let!(:rebuilt_data_source) { create :source_data_source }
+    let!(:rebuilt_destination_data_source) { create :destination_data_source }
+    let!(:rebuilt_organization) { create :hud_organization, data_source: rebuilt_data_source }
+    let!(:rebuilt_project) do
+      create :grda_warehouse_hud_project,
+             data_source: rebuilt_data_source,
+             organization: rebuilt_organization,
+             project_type: 0 # ES entry/exit: one day row per night between entry and exit
+    end
+    let!(:rebuilt_client) do
+      source_client = create(:grda_warehouse_hud_client, data_source: rebuilt_data_source, DOB: '2000-01-01')
+      destination_client = source_client.dup
+      destination_client.data_source = rebuilt_destination_data_source
+      destination_client.save!
+      create(:warehouse_client, destination_id: destination_client.id, source_id: source_client.id)
+      source_client
+    end
+    let!(:rebuilt_enrollment) do
+      create :grda_warehouse_hud_enrollment,
+             data_source: rebuilt_data_source,
+             project: rebuilt_project,
+             client: rebuilt_client,
+             entry_date: '2023-01-01'
+    end
+    let!(:rebuilt_exit) do
+      create :hud_exit,
+             data_source_id: rebuilt_data_source.id,
+             EnrollmentID: rebuilt_enrollment.EnrollmentID,
+             PersonalID: rebuilt_client.PersonalID,
+             ExitDate: '2023-01-05'
+    end
+
+    def rebuilder
+      GrdaWarehouse::Tasks::ServiceHistory::Enrollment.find(rebuilt_enrollment.id)
+    end
+
+    def entry_rows
+      GrdaWarehouse::ServiceHistoryEnrollment.entry.where(
+        data_source_id: rebuilt_data_source.id,
+        enrollment_group_id: rebuilt_enrollment.EnrollmentID,
+      )
+    end
+
+    def exit_rows
+      GrdaWarehouse::ServiceHistoryEnrollment.exit.where(
+        data_source_id: rebuilt_data_source.id,
+        enrollment_group_id: rebuilt_enrollment.EnrollmentID,
+      )
+    end
+
+    def day_dates_for(entry_row_id)
+      GrdaWarehouse::ServiceHistoryService.
+        where(service_history_enrollment_id: entry_row_id).
+        order(:date).
+        pluck(:date)
+    end
+
+    # Changes the source data so the next run rebuilds the enrollment (new exit date, two more nights)
+    def extend_the_stay
+      rebuilt_exit.update!(ExitDate: '2023-01-07')
+    end
+
+    it 'replaces the entry, exit and day rows when the rebuild succeeds' do
+      rebuilder.rebuild_service_history!
+      entry_id_before = entry_rows.sole.id
+
+      extend_the_stay
+      rebuilder.rebuild_service_history!
+
+      entry_after = entry_rows.sole
+      expect(entry_after.id).not_to eq(entry_id_before)
+      expect(exit_rows.sole.date).to eq(Date.new(2023, 1, 7))
+      expect(day_dates_for(entry_after.id)).to eq((Date.new(2023, 1, 1)..Date.new(2023, 1, 6)).to_a)
     end
   end
 end

@@ -43,10 +43,8 @@ The exclusion is applied through the `Export::Scopes` concern, which filters `cl
 | Exporter | HUD CSV version | Driver path |
 |----------|----------------|-------------|
 | `HmisCsvTwentyTwentySix::Exporter::Base` | 2026 | `drivers/hmis_csv_twenty_twenty_six/` |
-| `HmisCsvTwentyTwentyFour::Exporter::Base` | 2024 | `drivers/hmis_csv_twenty_twenty_four/` |
-| `HmisCsvTwentyTwentyTwo::Exporter::Base` | 2022 | `drivers/hmis_csv_twenty_twenty_two/` |
 
-All three versions produce HUD-compliant HMIS CSV zip files (see [hmis-csv-export.md](hmis-csv-export.md)). Excluded clients and their enrollments are omitted from every file in the export — Client.csv, Enrollment.csv, Exit.csv, and all assessment/service records that join through the filtered enrollment scope.
+It produces HUD-compliant HMIS CSV zip files (see [hmis-csv-export.md](hmis-csv-export.md)). Excluded clients and their enrollments are omitted from every file in the export — Client.csv, Enrollment.csv, Exit.csv, and all assessment/service records that join through the filtered enrollment scope.
 
 ## Key Files
 

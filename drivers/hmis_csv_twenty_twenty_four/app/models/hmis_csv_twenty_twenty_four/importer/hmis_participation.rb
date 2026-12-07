@@ -15,39 +15,5 @@ module HmisCsvTwentyTwentyFour::Importer
     self.table_name = 'hmis_2024_hmis_participations'
 
     has_one :destination_record, **hud_assoc(:HMISParticipationID, 'HmisParticipation')
-
-    def self.involved_warehouse_scope(data_source_id:, project_ids:, date_range:) # rubocop:disable Lint/UnusedMethodArgument
-      return none unless project_ids.present?
-
-      warehouse_class.importable.joins(:project).
-        merge(GrdaWarehouse::Hud::Project.where(data_source_id: data_source_id, ProjectID: project_ids))
-    end
-
-    def self.warehouse_class
-      GrdaWarehouse::Hud::HmisParticipation
-    end
-
-    def self.hmis_validations
-      {
-        HMISParticipationID: [
-          class: HmisCsvImporter::HmisCsvValidation::NonBlank,
-        ],
-        ProjectID: [
-          class: HmisCsvImporter::HmisCsvValidation::NonBlank,
-        ],
-        HMISParticipationType: [
-          {
-            class: HmisCsvImporter::HmisCsvValidation::NonBlankValidation,
-          },
-          {
-            class: HmisCsvImporter::HmisCsvValidation::InclusionInSet,
-            arguments: { valid_options: HudHelper.util('2024').hmis_participation_types.keys.map(&:to_s).freeze },
-          },
-        ],
-        HMISParticipationStatusStartDate: [
-          class: HmisCsvImporter::HmisCsvValidation::NonBlankValidation,
-        ],
-      }
-    end
   end
 end

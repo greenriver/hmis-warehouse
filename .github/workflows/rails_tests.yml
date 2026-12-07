@@ -253,11 +253,11 @@ jobs:
           destination: ./drivers/datalab_testkit/spec/fixtures/inputs/
           encryption_key: ${{ secrets.ACTION_ASSET_ENCRYPTION_KEY }}
 
-      # fetch pre-processed FY2024 data set; note that we need to update this whenever the test kit source
+      # fetch pre-processed FY2026 data set; note that we need to update this whenever the test kit source
       # data changes.  To update:
       # 1. Remove the fixtures from `drivers/datalab_testkit/spec/fixpoints/`
       # 2. Replace the source and result files in `drivers/datalab_testkit/spec/fixtures` and on S3
-      # 3. Re-run the tests  rspec drivers/hud_apr/spec/models/fy2024/datalab_2_0_spec.rb
+      # 3. Re-run the tests  rspec drivers/hud_apr/spec/models/fy2026/datalab_2_0_spec.rb
       # 4. Update the fixpoint in S3 from the newly generated file, gzipped
       #    (see docs/features/warehouse/ci-test-data.md)
       - name: "Fetch testkit fixpoint files"
