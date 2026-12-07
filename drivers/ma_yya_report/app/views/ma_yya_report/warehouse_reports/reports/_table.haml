@@ -15,7 +15,7 @@
               %br
               = report.created_at
           %th
-            = report.describe_filter_as_html
+            = report.describe_filter_as_html(current_user)
           %td
             - filter = report.options
             - items = [{ link_to: { path: "#{ma_yya_report_warehouse_reports_reports_path}?#{{filter: filter}.to_query}"}, class: ['btn', 'btn-sm', 'btn-secondary'], icon: :copy, label: 'New report from this universe'}]

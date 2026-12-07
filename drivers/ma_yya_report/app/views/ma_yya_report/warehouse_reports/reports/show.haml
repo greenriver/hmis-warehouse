@@ -22,7 +22,7 @@
           = @report.created_at
           (ID: #{@report.id})
     .well.d-flex
-      = @report.describe_filter_as_html
+      = @report.describe_filter_as_html(current_user)
   .card
     %table.table.table-striped
       %tbody

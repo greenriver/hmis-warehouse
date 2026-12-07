@@ -13,16 +13,16 @@ module MaYyaReport::WarehouseReports
 
     def index
       if params[:filter].present?
-        @filter = ::Filters::FilterBase.new(user_id: current_user.id)
+        @filter = MaYyaReport::Filter.new(user_id: current_user.id)
         @filter.update(filter_params.merge(user_id: current_user.id))
       else
-        @filter = ::Filters::FilterBase.new(user_id: current_user.id, **default_filter_params)
+        @filter = MaYyaReport::Filter.new(user_id: current_user.id, **default_filter_params)
       end
       @pagy, @reports = pagy(report_scope)
     end
 
     def create
-      @filter = ::Filters::FilterBase.new(user_id: current_user.id).update(filter_params)
+      @filter = MaYyaReport::Filter.new(user_id: current_user.id).update(filter_params)
 
       if @filter.valid?
         @report = report_scope.create(user_id: @filter.user_id, options: report_options(@filter))
@@ -87,7 +87,7 @@ module MaYyaReport::WarehouseReports
     private def filter_params
       return [] unless params[:filter].present?
 
-      params.require(:filter).permit(*::Filters::FilterBase.new(user_id: current_user.id).known_params)
+      params.require(:filter).permit(*MaYyaReport::Filter.new(user_id: current_user.id).known_params)
     end
 
     private def default_filter_params
