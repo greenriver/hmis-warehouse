@@ -91,7 +91,16 @@ module MaYyaReport::WarehouseReports
     private def filter_params
       return [] unless params[:filter].present?
 
-      params.require(:filter).permit(*MaYyaReport::Filter.new(user_id: current_user.id).known_params)
+      permitted = params.require(:filter).permit(*MaYyaReport::Filter.new(user_id: current_user.id).known_params)
+      permitted[:project_group_ids] = viewable_project_group_ids(permitted[:project_group_ids]) if permitted.key?(:project_group_ids)
+      permitted
+    end
+
+    private def viewable_project_group_ids(ids)
+      ids = Array(ids).compact_blank
+      return [] if ids.empty?
+
+      GrdaWarehouse::ProjectGroup.options_for_select(user: current_user, ids: ids).map { |_name, id| id.to_s }
     end
 
     private def default_filter_params
