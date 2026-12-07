@@ -16,6 +16,11 @@ class MaYyaReport::Filter < ::Filters::FilterBase
     @viewer || user
   end
 
+  # The runner may have been soft-deleted since the run.
+  def user
+    @user ||= User.with_deleted.find(user_id)
+  end
+
   def included_project_scope
     scope = all_project_scope
     scope = scope.where(id: selected_project_ids) if project_selection_applies?
