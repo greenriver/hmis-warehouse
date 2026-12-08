@@ -337,68 +337,62 @@ class WarehouseReport::Outcomes::Base
 
   # returns to shelter after exiting to permanent housing
   def returns_to_shelter(leaver_scope)
-    @returns_to_shelter = begin
-      leavers_with_date = leaver_scope.
-        pluck(:client_id, :housing_exit, :destination).
-        index_by(&:first) # NOTE: order of pluck is used later
-      return {} unless leavers_with_date.present?
+    leavers_with_date = leaver_scope.
+      pluck(:client_id, :housing_exit, :destination).
+      index_by(&:first) # NOTE: order of pluck is used later
+    return {} unless leavers_with_date.present?
 
-      returner_ids = Reporting::Return.where(client_id: leavers_with_date.keys).
-        distinct.
-        pluck(:client_id)
-      returner_demographics = Reporting::Return.where(client_id: returner_ids).distinct.
-        pluck(:client_id, :race, :gender).
-        index_by(&:first) # NOTE: order of pluck is used later for positional access
-      returns = {}
-      returner_ids.each do |id|
-        (_, exit_date, destination) = leavers_with_date[id]
-        # find the first start date after the exit to PH
-        first_return = min_return_date_for_client_after(id, exit_date)
-        next unless first_return.present?
+    returner_ids = Reporting::Return.where(client_id: leavers_with_date.keys).
+      distinct.
+      pluck(:client_id)
+    entry_dates = return_entry_dates_by_client(returner_ids)
+    returner_demographics = Reporting::Return.where(client_id: returner_ids).distinct.
+      pluck(:client_id, :race, :gender).
+      index_by(&:first) # NOTE: order of pluck is used later for positional access
+    returns = {}
+    returner_ids.each do |id|
+      (_, exit_date, destination) = leavers_with_date[id]
+      # find the first start date after the exit to PH
+      first_return = entry_dates[id]&.detect { |d| d > exit_date }
+      next unless first_return.present?
 
-        days_to_return = (first_return - exit_date).to_i.abs
-        returns[id] = {
-          entry_date: first_return,
-          exit_date: exit_date,
-          days_to_return: days_to_return,
-          bucket: bucket(days_to_return),
-          client_id: id,
-          race: returner_demographics[id][1],
-          gender: returner_demographics[id][2],
-          destination: HudHelper.util.destination(destination),
-        }
-      end
-      returns
+      days_to_return = (first_return - exit_date).to_i.abs
+      returns[id] = {
+        entry_date: first_return,
+        exit_date: exit_date,
+        days_to_return: days_to_return,
+        bucket: bucket(days_to_return),
+        client_id: id,
+        race: returner_demographics[id][1],
+        gender: returner_demographics[id][2],
+        destination: HudHelper.util.destination(destination),
+      }
     end
+    returns
   end
 
-  def min_return_date_for_client_after(client_id, date)
-    @entry_dates_by_client ||= begin
-      dates_by_client = {}
-      Reporting::Return.distinct.
-        order(first_date_in_program: :asc).
-        pluck(:client_id, :first_date_in_program).
-        each do |id, d|
-        dates_by_client[id] ||= []
-        dates_by_client[id] << d
+  private def return_entry_dates_by_client(client_ids)
+    Reporting::Return.where(client_id: client_ids).
+      distinct.
+      order(first_date_in_program: :asc).
+      pluck(:client_id, :first_date_in_program).
+      each_with_object({}) do |(id, date), dates_by_client|
+        (dates_by_client[id] ||= []) << date
       end
-      dates_by_client
-    end
-    @entry_dates_by_client[client_id]&.detect { |d| d > date }
   end
 
-  def percent_returns_to_shelter(leaver_scope)
+  def percent_returns_to_shelter(leaver_scope, returns)
     return 0 unless leaver_scope.exists?
 
-    (returns_to_shelter(leaver_scope).uniq.count.to_f / leaver_scope.select(:client_id).count * 100).round(2)
+    (returns.size.to_f / leaver_scope.select(:client_id).count * 100).round(2)
   end
 
   def percent_returns_to_shelter_after_ph_exit
-    percent_returns_to_shelter(ph_leavers)
+    percent_returns_to_shelter(ph_leavers, returns_to_shelter_after_ph)
   end
 
   def percent_returns_to_shelter_after_any_exit
-    percent_returns_to_shelter(exiting_stabilization)
+    percent_returns_to_shelter(exiting_stabilization, returns_to_shelter_after_exit)
   end
 
   private def bucketed_returns
