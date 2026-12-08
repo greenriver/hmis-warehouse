@@ -81,4 +81,50 @@ RSpec.describe 'Doorkeeper token owner while impersonating', :devise_only, type:
 
     expect(user_data_for_new_superset_login).to include('id' => admin.id, 'email' => admin.email)
   end
+
+  describe 'audit trail' do
+    let(:doorkeeper_logs) { ActivityLog.where(controller_name: 'doorkeeper/authorizations') }
+
+    it 'records an activity log with the admin as user and the target as item when the grant is issued while impersonating' do
+      become(target)
+
+      expect { authorize! }.to change(doorkeeper_logs, :count).by(1)
+
+      log = doorkeeper_logs.last
+      expect(log).to have_attributes(
+        user_id: admin.id,
+        item_model: 'User',
+        item_id: target.id,
+        title: "OAuth authorization for #{oauth_app.name} while impersonating",
+        action_name: 'create',
+        ip_address: '127.0.0.1',
+      )
+      expect(log.session_hash).to be_present
+    end
+
+    it 'names neither the target\'s name nor email in the title' do
+      become(target)
+      authorize!
+
+      expect(doorkeeper_logs.last.title).not_to include(target.email, target.name)
+    end
+
+    it 'records no activity log for the target when not impersonating' do
+      expect { authorize! }.not_to change(doorkeeper_logs, :count)
+    end
+
+    it 'records no activity log when the consent page is only viewed' do
+      become(target)
+
+      expect do
+        get oauth_authorization_path, params: {
+          client_id: oauth_app.uid,
+          redirect_uri: oauth_app.redirect_uri,
+          response_type: 'code',
+          scope: 'user_data',
+        }
+      end.not_to change(doorkeeper_logs, :count)
+      expect(response).to have_http_status(:ok)
+    end
+  end
 end

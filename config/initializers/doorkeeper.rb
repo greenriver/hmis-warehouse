@@ -452,6 +452,30 @@ Doorkeeper.configure do
   #   Rails.logger.info(context.issued_token)
   # end
 
+  # Records who actually performed an authorization granted on behalf of another user. Doorkeeper's
+  # controllers don't include pretender, so current_user is the signed-in (true) user.
+  after_successful_authorization do |controller, context|
+    grant = context.issued_token
+    next unless grant.is_a?(Doorkeeper::AccessGrant)
+
+    true_user = controller.current_user
+    next if true_user.blank? || grant.resource_owner_id == true_user.id
+
+    ActivityLog.create!(
+      user_id: true_user.id,
+      item_model: 'User',
+      item_id: grant.resource_owner_id,
+      title: "OAuth authorization for #{grant.application.name} while impersonating",
+      controller_name: controller.params[:controller] || controller.controller_name,
+      action_name: controller.action_name,
+      ip_address: controller.request.remote_ip,
+      referrer: controller.request.referer,
+      session_hash: controller.session.id.to_s,
+      method: controller.request.method,
+      path: controller.request.fullpath,
+    )
+  end
+
   # Under some circumstances you might want to have applications auto-approved,
   # so that the user skips the authorization step.
   # For example if dealing with a trusted application.
