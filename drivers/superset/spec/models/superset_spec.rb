@@ -222,7 +222,58 @@ RSpec.describe Superset do
     end
   end
 
+  describe '.superset_admin_user?' do
+    def with_env(env)
+      stub_const('ENV', ENV.to_h.except('SUPERSET_PRIVILEGED_DOMAINS', 'SUPERSET_PRIVILEGED_EMAILS').merge(env))
+    end
+
+    it 'accepts the default domains when SUPERSET_PRIVILEGED_DOMAINS is unset' do
+      with_env({})
+      expect(described_class.superset_admin_user?('someone@greenriver.org')).to be(true)
+      expect(described_class.superset_admin_user?('someone@greenriver.com')).to be(true)
+      expect(described_class.superset_admin_user?('someone@example.org')).to be(false)
+    end
+
+    it 'replaces the default domains with SUPERSET_PRIVILEGED_DOMAINS' do
+      with_env('SUPERSET_PRIVILEGED_DOMAINS' => 'example.org, @Partner.example.com')
+      expect(described_class.superset_admin_user?('someone@example.org')).to be(true)
+      expect(described_class.superset_admin_user?('someone@partner.example.com')).to be(true)
+      expect(described_class.superset_admin_user?('someone@greenriver.org')).to be(false)
+    end
+
+    it 'accepts no domain when SUPERSET_PRIVILEGED_DOMAINS is empty' do
+      with_env('SUPERSET_PRIVILEGED_DOMAINS' => '')
+      expect(described_class.superset_admin_user?('someone@greenriver.org')).to be(false)
+    end
+
+    it 'matches only the whole domain after the @' do
+      with_env({})
+      expect(described_class.superset_admin_user?('someone@notgreenriver.org')).to be(false)
+    end
+
+    it 'matches the domain case-insensitively' do
+      with_env({})
+      expect(described_class.superset_admin_user?('someone@GreenRiver.org')).to be(true)
+    end
+
+    it 'matches SUPERSET_PRIVILEGED_EMAILS entries case-insensitively and ignores surrounding spaces' do
+      with_env('SUPERSET_PRIVILEGED_EMAILS' => 'other@example.org,  Someone@Example.org ')
+      expect(described_class.superset_admin_user?('someone@example.org')).to be(true)
+      expect(described_class.superset_admin_user?('third@example.org')).to be(false)
+    end
+
+    it 'returns false for a blank email' do
+      with_env('SUPERSET_PRIVILEGED_DOMAINS' => '', 'SUPERSET_PRIVILEGED_EMAILS' => '')
+      expect(described_class.superset_admin_user?(nil)).to be(false)
+      expect(described_class.superset_admin_user?('')).to be(false)
+    end
+  end
+
   describe '.effective_roles_for' do
+    before do
+      stub_const('ENV', ENV.to_h.except('SUPERSET_PRIVILEGED_DOMAINS', 'SUPERSET_PRIVILEGED_EMAILS'))
+    end
+
     def user_with(email:, roles:)
       build(:user, email: email, superset_roles: roles)
     end
@@ -262,24 +313,10 @@ RSpec.describe Superset do
       expect(described_class.effective_roles_for(user)).to eq(['Report Runner'])
     end
 
-    it 'does not treat a mixed-case @GreenRiver.org email as Green River' do
-      user = create(:user, superset_roles: [])
-      user.update_column(:email, 'someone@GreenRiver.org')
-      expect(described_class.effective_roles_for(user)).to eq(['Report Runner'])
-    end
-
-    it 'treats an email in SUPERSET_PRIVILEGED_EMAILS as Green River' do
-      allow(ENV).to receive(:[]).and_call_original
-      allow(ENV).to receive(:[]).with('SUPERSET_PRIVILEGED_EMAILS').and_return('other@example.org,someone@example.org')
-      user = user_with(email: 'someone@example.org', roles: [])
-      expect(described_class.effective_roles_for(user)).to contain_exactly('Report Runner', 'Green River Admin')
-    end
-
-    it 'matches SUPERSET_PRIVILEGED_EMAILS entries case-insensitively and ignores surrounding spaces' do
-      allow(ENV).to receive(:[]).and_call_original
-      allow(ENV).to receive(:[]).with('SUPERSET_PRIVILEGED_EMAILS').and_return('other@example.org,  Someone@Example.org ')
-      user = user_with(email: 'someone@example.org', roles: [])
-      expect(described_class.effective_roles_for(user)).to contain_exactly('Report Runner', 'Green River Admin')
+    it 'treats an email in SUPERSET_PRIVILEGED_EMAILS as a superset admin' do
+      stub_const('ENV', ENV.to_h.merge('SUPERSET_PRIVILEGED_EMAILS' => 'other@example.org,someone@example.org'))
+      user = user_with(email: 'someone@example.org', roles: ['Green River Admin'])
+      expect(described_class.effective_roles_for(user)).to eq(['Green River Admin'])
     end
 
     it 'adds no defaults to a true user who holds only a role outside CUSTOM_ROLES' do

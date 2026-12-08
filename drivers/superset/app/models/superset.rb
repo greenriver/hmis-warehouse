@@ -85,8 +85,9 @@ module Superset
 
   DEFAULT_ROLE_NAME = 'Report Runner'
   GREEN_RIVER_ADMIN_ROLE_NAME = 'Green River Admin'
-  GREEN_RIVER_ONLY_ROLE_NAMES = [GREEN_RIVER_ADMIN_ROLE_NAME, 'Data - Green River Admin'].freeze
+  SUPERSET_ADMIN_ONLY_ROLE_NAMES = [GREEN_RIVER_ADMIN_ROLE_NAME, 'Data - Green River Admin'].freeze
   CUSTOM_ROLE_NAMES = [DEFAULT_ROLE_NAME, GREEN_RIVER_ADMIN_ROLE_NAME, 'Report Creator', 'Warehouse Admin'].freeze
+  DEFAULT_PRIVILEGED_DOMAINS = 'greenriver.org,greenriver.com'
 
   # The Superset role names a user holds after login.
   #
@@ -98,27 +99,44 @@ module Superset
   # impersonated (`as_target: true`) we assume only CUSTOM_ROLE_NAMES exist and add the defaults when
   # none of their roles is one of those. That over-reports, which is the safe direction for a guard.
   def self.effective_roles_for(user, as_target: false)
-    green_river = green_river_user?(user.email)
+    superset_admin = superset_admin_user?(user.email)
     roles = Array(user.superset_roles).compact_blank.uniq
-    roles = fallback_roles_for(green_river: green_river) if roles.empty?
-    roles -= GREEN_RIVER_ONLY_ROLE_NAMES unless green_river
-    roles |= fallback_roles_for(green_river: green_river) if as_target && (roles & CUSTOM_ROLE_NAMES).empty?
+    roles = fallback_roles_for(superset_admin: superset_admin) if roles.empty?
+    roles -= SUPERSET_ADMIN_ONLY_ROLE_NAMES unless superset_admin
+    roles |= fallback_roles_for(superset_admin: superset_admin) if as_target && (roles & CUSTOM_ROLE_NAMES).empty?
     roles.presence || [DEFAULT_ROLE_NAME]
   end
 
-  def self.fallback_roles_for(green_river:)
-    green_river ? [DEFAULT_ROLE_NAME, GREEN_RIVER_ADMIN_ROLE_NAME] : [DEFAULT_ROLE_NAME]
+  def self.fallback_roles_for(superset_admin:)
+    superset_admin ? [DEFAULT_ROLE_NAME, GREEN_RIVER_ADMIN_ROLE_NAME] : [DEFAULT_ROLE_NAME]
   end
   private_class_method :fallback_roles_for
 
-  # The domain check is case-sensitive, matching superset-sync; the allow-list is not.
-  def self.green_river_user?(email)
+  # Whether Superset lets this user hold SUPERSET_ADMIN_ONLY_ROLE_NAMES. Superset decides this from
+  # its own SUPERSET_PRIVILEGED_DOMAINS and SUPERSET_PRIVILEGED_EMAILS, so the warehouse must be given
+  # the same values; otherwise effective_roles_for under-reports a target's roles.
+  def self.superset_admin_user?(email)
     return false if email.blank?
-    return true if email.end_with?('@greenriver.org', '@greenriver.com')
 
-    allow_list = ENV['SUPERSET_PRIVILEGED_EMAILS'].to_s.split(',').map { |e| e.strip.downcase }.compact_blank
-    allow_list.include?(email.downcase)
+    email = email.downcase
+    return true if privileged_domains.any? { |domain| email.end_with?("@#{domain}") }
+
+    privileged_emails.include?(email)
   end
+
+  # An empty SUPERSET_PRIVILEGED_DOMAINS allows no domains; unset uses DEFAULT_PRIVILEGED_DOMAINS.
+  def self.privileged_domains
+    env_list(ENV.fetch('SUPERSET_PRIVILEGED_DOMAINS', DEFAULT_PRIVILEGED_DOMAINS))
+  end
+
+  def self.privileged_emails
+    env_list(ENV.fetch('SUPERSET_PRIVILEGED_EMAILS', ''))
+  end
+
+  def self.env_list(value)
+    value.split(',').map { |entry| entry.strip.delete_prefix('@').downcase }.compact_blank
+  end
+  private_class_method :privileged_domains, :privileged_emails, :env_list
 
   def self.default_roles
     [
