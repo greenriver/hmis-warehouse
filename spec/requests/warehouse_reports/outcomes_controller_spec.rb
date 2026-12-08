@@ -88,4 +88,68 @@ RSpec.describe 'WarehouseReports::OutcomesController', type: :request do
       end
     end
   end
+
+  describe 'chart data in the page script' do
+    let(:client_id) { 987_654 }
+    let(:destinations) do
+      {
+        data: [['successful exit to PH', 1]],
+        projects_selected: false,
+        support: {
+          'successful exit to PH' => {
+            destination: 'successful exit to PH',
+            count: 1,
+            client_ids: [client_id],
+            detailed_destinations: { 'Rental by client' => 1 },
+            support: [{ client_id: client_id, race: 'White', gender: 'Woman' }],
+          },
+        },
+      }
+    end
+    let(:time_in_stabilization) do
+      {
+        labels: ['x', 'Jan 2024'],
+        data: [['x', 'Jan 2024'], ['All', 21.0]],
+        support: { 'Jan 2024' => { 'All' => { 'data' => [{ client_id: client_id, days: 12 }], 'count' => 1, 'average' => 21.0 } } },
+      }
+    end
+
+    def chart_variable(name)
+      JSON.parse(response.body[/var #{name} = (.+)$/, 1])
+    end
+
+    before do
+      # Stubbed because Reporting::Housed rows need matching service-history enrollments and there is no factory for them.
+      outcomes_reports.each_value do |config|
+        allow_any_instance_of(config[:report_class]).to receive(:destinations).and_return(destinations)
+        allow_any_instance_of(config[:report_class]).to receive(:time_in_stabilization_data).and_return(time_in_stabilization)
+      end
+    end
+
+    it 'sends only labels and counts for the destination and time charts' do
+      get warehouse_reports_psh_index_path
+
+      aggregate_failures 'checking each chart' do
+        expect(chart_variable('destination_chart_data')).to eq(
+          'data' => [['successful exit to PH', 1]],
+          'support' => { 'successful exit to PH' => { 'detailed_destinations' => { 'Rental by client' => 1 } } },
+        )
+        expect(chart_variable('stabilization_chart_data')).to eq(
+          'labels' => ['x', 'Jan 2024'],
+          'data' => [['x', 'Jan 2024'], ['All', 21.0]],
+          'support' => { 'Jan 2024' => { 'All' => { 'count' => 1 } } },
+        )
+      end
+    end
+
+    outcomes_reports.each do |name, config|
+      it "keeps client-level fields out of the #{name} page script" do
+        get "/#{config[:url]}"
+
+        script = Nokogiri::HTML(response.body).css('script').map(&:text).find { |text| text.include?('destination_chart_data') }
+        expect(script).to include('Rental by client')
+        expect(script).not_to match(/client_id|"race"|"gender"|#{client_id}/)
+      end
+    end
+  end
 end

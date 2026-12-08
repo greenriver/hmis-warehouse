@@ -32,6 +32,7 @@ class App.DataQualityReports.PHDestination extends App.DataQualityReports.Base
           max: 100
       tooltip:
         format:
+          name: (name) -> App.util.escapeHtml(name)
           value: (v) ->
             "#{v}%"
    _follow_link: (d, element) =>
