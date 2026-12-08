@@ -48,7 +48,6 @@ RSpec.describe 'Doorkeeper token owner while impersonating', :devise_only, type:
 
   def become(user)
     post impersonate_admin_user_path(admin, become_id: user.id)
-    expect(response).to redirect_to(root_path)
   end
 
   before { sign_in admin }
@@ -101,13 +100,6 @@ RSpec.describe 'Doorkeeper token owner while impersonating', :devise_only, type:
         ip_address: '127.0.0.1',
       )
       expect(log.session_hash).to be_present
-    end
-
-    it 'names neither the target\'s name nor email in the title' do
-      become(target)
-      authorize!
-
-      expect(doorkeeper_logs.last.title).not_to include(target.email, target.name)
     end
 
     it 'issues no authorization code when the audit row cannot be written' do

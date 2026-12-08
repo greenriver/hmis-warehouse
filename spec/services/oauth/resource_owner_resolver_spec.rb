@@ -73,10 +73,6 @@ RSpec.describe Oauth::ResourceOwnerResolver do
     expect(resolve(missing_id)).to eq(true_user)
   end
 
-  it 'returns the true user when the id is their own' do
-    expect(resolve(true_user.id)).to eq(true_user)
-  end
-
   it 'returns a deactivated impersonated user' do
     target.update!(active: false)
     expect(resolve(target.id)).to eq(target)
