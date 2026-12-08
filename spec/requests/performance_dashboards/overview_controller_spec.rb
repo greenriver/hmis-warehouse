@@ -72,7 +72,7 @@ RSpec.describe 'PerformanceDashboards::OverviewController', type: :request do
     expect(Nokogiri::HTML(response.body).at_css('.hero-value-prs1').text.strip).to eq('1')
   end
 
-  it 'returns the exiting count for the filter' do
+  it 'counts exiting clients in visible projects, excluding the client in a hidden project' do
     get section_performance_dashboards_overview_index_path(partial: 'hero_exiting'), params: { filters: filter_params }, xhr: true
 
     expect(Nokogiri::HTML(response.body).at_css('.hero-value-prs1').text.strip).to eq('1')
