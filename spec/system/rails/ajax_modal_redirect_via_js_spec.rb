@@ -8,7 +8,7 @@
 
 require 'rails_helper'
 
-# No controller redirects a modal request off-origin, so these examples render the
+# No controller redirects a modal request off-origin, so the script examples render the
 # redirect_via_js template directly and run its script in the browser.
 RSpec.feature 'ajax_modal_rails/redirect_via_js', type: :rails_system do
   include_context 'RailsSystemHelper'
@@ -43,9 +43,9 @@ RSpec.feature 'ajax_modal_rails/redirect_via_js', type: :rails_system do
 
   describe 'running the redirect script', js: true do
     it 'navigates to a same-origin path' do
-      page.execute_script(redirect_script(admin_collection_path(collection, redirected: 1)))
+      page.execute_script(redirect_script(admin_collection_path(collection, redirected: 1, tab: 'projects')))
 
-      expect(page).to have_current_path(admin_collection_path(collection, redirected: 1))
+      expect(page).to have_current_path(admin_collection_path(collection, redirected: 1, tab: 'projects'))
     end
 
     it 'stays on the page and closes the modal for a cross-origin url' do
@@ -56,6 +56,19 @@ RSpec.feature 'ajax_modal_rails/redirect_via_js', type: :rails_system do
 
       expect(page).to have_no_css('#ajax-modal.show')
       expect(page.evaluate_script('window.location.href')).to eq(original_href)
+    end
+  end
+
+  describe 'a modal request that the controller redirects', js: true do
+    let!(:role) { create(:admin_role, can_edit_collections: false) }
+
+    before { visit warehouse_reports_path }
+
+    it 'navigates the page to the redirect target with its flash message' do
+      page.execute_script("window.ajaxModalInstance.loadUrl('#{admin_collection_path(collection)}');")
+
+      expect(page).to have_current_path(user.my_root_path)
+      expect(page).to have_content('Sorry you are not authorized to do that.')
     end
   end
 end
