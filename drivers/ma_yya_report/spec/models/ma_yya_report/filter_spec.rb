@@ -191,27 +191,116 @@ RSpec.describe MaYyaReport::Filter, type: :model do
     end
   end
 
-  describe '#included_project_scope' do
-    it 'matches the projects whose enrollments the run keeps' do
-      [project_a, project_b, project_c, project_d, project_e, project_g].each do |project|
-        create(:she_entry, data_source_id: data_source.id, project_id: project.ProjectID, organization_id: project.OrganizationID, enrollment_group_id: "E-#{project.id}")
+  describe 'limited #describe_filter_as_html' do
+    let(:org3) { create(:hud_organization, data_source: data_source) }
+
+    def described_projects(filter)
+      Nokogiri::HTML(filter.describe_filter_as_html([:project_ids])).css('.parameter-value').text
+    end
+
+    def instantiated_project_count
+      count = 0
+      counter = lambda do |_name, _start, _finish, _id, payload|
+        count += payload[:record_count] if payload[:class_name] == 'GrdaWarehouse::Hud::Project'
       end
+      ActiveSupport::Notifications.subscribed(counter, 'instantiation.active_record') { yield }
+      count
+    end
+
+    it 'names the first five projects, confidential ones last, and counts the rest' do
+      filter = build_filter(data_source_ids: [data_source.id])
+      filter.viewer = viewer
+      visible_names = [project_a, project_b, project_c].map(&:ProjectName).sort
+
+      expect(described_projects(filter)).to eq(
+        [*visible_names, placeholder, placeholder, '1 more'].to_sentence,
+      )
+    end
+
+    it 'loads only the projects it names' do
+      4.times { create(:hud_project, data_source: data_source, OrganizationID: org3.OrganizationID) }
+      filter = build_filter(data_source_ids: [data_source.id])
+
+      expect(instantiated_project_count { filter.describe_filter_as_html([:project_ids]) }).to eq(5)
+    end
+
+    it 'names all five projects without a count when exactly five match' do
+      filter = build_filter(organization_ids: [org1.id, confidential_org.id])
+
+      expect(described_projects(filter)).to eq(
+        [project_a, project_b, project_d, project_e, project_g].map(&:ProjectName).sort.to_sentence,
+      )
+    end
+  end
+
+  describe '#included_project_scope' do
+    let(:second_data_source) { create(:grda_warehouse_data_source) }
+    let!(:second_source_project) do
+      create(:hud_project, data_source: second_data_source, OrganizationID: org1.OrganizationID)
+    end
+
+    before do
+      collection = create(:collection)
+      collection.set_viewables({ data_sources: [second_data_source.id] })
+      setup_access_control(runner, runner_role, collection)
+
+      [project_a, project_b, project_c, project_d, project_e, project_g, unviewable_project, second_source_project].each do |project|
+        create(:she_entry, data_source_id: project.data_source_id, project_id: project.ProjectID, organization_id: project.OrganizationID, enrollment_group_id: "E-#{project.id}")
+      end
+    end
+
+    def run_projects(filter)
+      filter.apply_criteria(
+        GrdaWarehouse::ServiceHistoryEnrollment.entry,
+        tags: [:warehouse],
+        except: [:filter_for_range],
+        all_project_types: true,
+        chronic_at_entry: false,
+      ).distinct.pluck(:data_source_id, :project_id)
+    end
+
+    def displayed_projects(filter)
+      filter.included_project_scope.pluck(:data_source_id, :ProjectID)
+    end
+
+    def keys(*projects)
+      projects.map { |project| [project.data_source_id, project.ProjectID] }
+    end
+
+    it 'matches the run for chosen projects, a CoC, and an organization' do
       filter = build_filter(
         project_ids: [project_a.id, project_b.id, project_c.id, project_d.id],
         coc_codes: ['XX-500'],
         organization_ids: [org1.id],
       )
 
-      run_project_ids = filter.apply_criteria(
-        GrdaWarehouse::ServiceHistoryEnrollment.entry,
-        tags: [:warehouse],
-        except: [:filter_for_range],
-        all_project_types: true,
-        chronic_at_entry: false,
-      ).distinct.pluck(:project_id)
+      expect(run_projects(filter)).to contain_exactly(*keys(project_a, project_b, project_d))
+      expect(displayed_projects(filter)).to contain_exactly(*run_projects(filter))
+    end
 
-      expect(filter.included_project_scope.pluck(:ProjectID)).to contain_exactly(*run_project_ids)
-      expect(run_project_ids).to contain_exactly(project_a.ProjectID, project_b.ProjectID, project_d.ProjectID)
+    it 'matches the run for a chosen data source' do
+      filter = build_filter(data_source_ids: [second_data_source.id])
+
+      expect(run_projects(filter)).to contain_exactly(*keys(second_source_project))
+      expect(displayed_projects(filter)).to contain_exactly(*run_projects(filter))
+    end
+
+    it 'matches the run when chosen projects and a project group combine under a CoC' do
+      group = create(:project_group)
+      group.projects = [project_b, project_c]
+      filter = build_filter(project_ids: [project_a.id], project_group_ids: [group.id], coc_codes: ['XX-500'])
+
+      expect(run_projects(filter)).to contain_exactly(*keys(project_a, project_b))
+      expect(displayed_projects(filter)).to contain_exactly(*run_projects(filter))
+    end
+
+    it 'matches the run, with no projects, when the chosen group holds only projects the runner cannot view' do
+      group = create(:project_group)
+      group.projects = [unviewable_project]
+      filter = build_filter(project_group_ids: [group.id])
+
+      expect(run_projects(filter)).to be_empty
+      expect(displayed_projects(filter)).to be_empty
     end
   end
 end

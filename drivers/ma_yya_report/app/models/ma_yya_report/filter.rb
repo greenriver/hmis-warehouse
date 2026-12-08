@@ -25,13 +25,44 @@ class MaYyaReport::Filter < ::Filters::FilterBase
     scope
   end
 
+  # The number of entries FilterBase#describe_filter_as_html names before "N more".
+  DESCRIPTION_LIMIT = 5
+
+  def describe_filter_as_html(keys = nil, limited: true, inline: false, labels: {})
+    @project_name_limit = DESCRIPTION_LIMIT if limited
+    super
+  ensure
+    @project_name_limit = nil
+  end
+
   def chosen_projects
     return nil unless project_selection_applies? || organizations_apply? || data_sources_apply? || coc_codes.present?
 
-    projects = included_project_scope.preload(:organization).to_a
-    viewer.policy_context.preload_project_dependencies(projects.map(&:id)) if projects.any?
-    names = projects.map { |project| project.name(viewer) }.sort
-    names.presence || ['None (no project matches every filter)']
+    projects = included_project_scope.
+      order(confidential_last, p_t[:ProjectName].asc, p_t[:id].asc).
+      limit(@project_name_limit).
+      preload(:organization).
+      to_a
+    return ['None (no project matches every filter)'] if projects.empty?
+
+    viewer.policy_context.preload_project_dependencies(projects.map(&:id))
+    names = projects.map { |project| project.name(viewer) }
+    return names unless @project_name_limit && projects.size == @project_name_limit
+
+    remaining = included_project_scope.count - @project_name_limit
+    return names unless remaining.positive?
+
+    # A string, so FilterBase#describe_filter_as_html doesn't shorten the list again.
+    (names + ["#{remaining} more"]).to_sentence
+  end
+
+  # Confidential projects sort after the rest, so a masked name's position doesn't reveal
+  # where its real name falls in the order.
+  private def confidential_last
+    in_confidential_org = GrdaWarehouse::Hud::Organization.confidential.
+      where(o_t[:OrganizationID].eq(p_t[:OrganizationID]).and(o_t[:data_source_id].eq(p_t[:data_source_id]))).
+      arel.exists
+    Arel::Nodes::Ascending.new(p_t[:confidential].eq(true).or(in_confidential_org))
   end
 
   private def project_selection_applies?
