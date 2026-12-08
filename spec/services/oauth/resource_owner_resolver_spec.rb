@@ -66,7 +66,7 @@ RSpec.describe Oauth::ResourceOwnerResolver do
     expect(resolve(target.id, user: impersonator)).to eq(impersonator)
   end
 
-  it 'returns the true user when the impersonated id does not exist' do
+  it 'returns the true user when the impersonated user is deleted' do
     missing_id = target.id
     target.destroy!
     expect(resolve(missing_id)).to eq(true_user)

@@ -99,6 +99,25 @@ RSpec.describe 'Admin user impersonation and Superset sessions', type: :request 
 
       expect(response).to redirect_to(root_url)
     end
+
+    it 'signs out of the Okta session of the true user while impersonating' do
+      create(
+        :oauth_identity,
+        user: admin,
+        provider: 'wh_okta',
+        raw_info: { 'id_token' => 'tok', 'id_info' => { 'iss' => 'https://okta.example.com' } },
+      )
+      jar = ActionDispatch::Request.new(Rails.application.env_config.deep_dup).cookie_jar
+      jar.signed[:active_provider] = 'wh_okta'
+      cookies[:active_provider] = jar[:active_provider]
+      superset_available_to
+      post impersonate_admin_user_path(admin, become_id: target.id)
+
+      delete destroy_user_session_path
+
+      expect(response.location).to start_with('https://okta.example.com/v1/logout?')
+      expect(response.location).to include('id_token_hint=tok')
+    end
   end
 
   context 'with JWT', :jwt_only do

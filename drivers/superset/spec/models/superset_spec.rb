@@ -298,6 +298,11 @@ RSpec.describe Superset do
       expect(described_class.effective_roles_for(user, as_target: true)).to contain_exactly('Mystery Role', 'Report Runner')
     end
 
+    it 'drops Green River-only roles from a non-Green River target before deciding whether to add defaults' do
+      user = user_with(email: 'someone@example.org', roles: ['Green River Admin', 'Mystery Role'])
+      expect(described_class.effective_roles_for(user, as_target: true)).to contain_exactly('Mystery Role', 'Report Runner')
+    end
+
     it 'adds no defaults to a target holding at least one known role' do
       user = user_with(email: 'someone@greenriver.org', roles: ['Mystery Role', 'Report Creator'])
       expect(described_class.effective_roles_for(user, as_target: true)).to contain_exactly('Mystery Role', 'Report Creator')
