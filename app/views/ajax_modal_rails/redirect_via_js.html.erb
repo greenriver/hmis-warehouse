@@ -1,4 +1,17 @@
 <%= javascript_tag nonce: true do %>
-  window.location.href = '<%= redirect %>'
+  (function() {
+    var raw = <%= raw json_escape(redirect.to_json) %>;
+    var target;
+    try {
+      target = new URL(raw, window.location.href);
+    } catch (e) {
+      target = null;
+    }
+    if (target && ['http:', 'https:'].indexOf(target.protocol) !== -1 && target.origin === window.location.origin) {
+      window.location.href = target.href;
+    } else {
+      console.warn('Refused modal redirect', raw);
+      if (window.ajaxModalInstance) window.ajaxModalInstance.close();
+    }
+  })();
 <% end %>
-
