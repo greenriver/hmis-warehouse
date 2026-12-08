@@ -17,10 +17,9 @@ RSpec.describe Superset do
 
   describe '.superset_base_url' do
     it 'splices "superset" into the FQDN when SUPERSET_FQDN is unset' do
-      # SUPERSET_FQDN is unset in the test env, so the second fetch falls through to the
-      # spliced default; only FQDN needs stubbing.
       allow(ENV).to receive(:fetch).and_call_original
       allow(ENV).to receive(:fetch).with('FQDN', anything).and_return('warehouse.example.org')
+      allow(ENV).to receive(:fetch).with('SUPERSET_FQDN', anything) { |_key, default| default }
 
       expect(described_class.superset_base_url).to eq('https://warehouse.superset.example.org')
     end
