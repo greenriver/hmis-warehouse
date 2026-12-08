@@ -86,7 +86,7 @@ module Superset
   DEFAULT_ROLE_NAME = 'Report Runner'
   GREEN_RIVER_ADMIN_ROLE_NAME = 'Green River Admin'
   SUPERSET_ADMIN_ONLY_ROLE_NAMES = [GREEN_RIVER_ADMIN_ROLE_NAME, 'Data - Green River Admin'].freeze
-  CUSTOM_ROLE_NAMES = [DEFAULT_ROLE_NAME, GREEN_RIVER_ADMIN_ROLE_NAME, 'Report Creator', 'Warehouse Admin'].freeze
+  CUSTOM_ROLE_NAMES = [GREEN_RIVER_ADMIN_ROLE_NAME, 'Warehouse Admin', 'Report Creator', DEFAULT_ROLE_NAME].freeze
   PRIVILEGED_DOMAINS = ['greenriver.org', 'greenriver.com'].freeze
 
   # The Superset role names a user holds after login.
@@ -134,12 +134,7 @@ module Superset
   private_class_method :privileged_emails
 
   def self.default_roles
-    [
-      'Green River Admin',
-      'Warehouse Admin',
-      'Report Creator',
-      'Report Runner',
-    ].freeze
+    CUSTOM_ROLE_NAMES
   end
 
   def self.ignored_roles
