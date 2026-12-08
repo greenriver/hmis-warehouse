@@ -2,6 +2,10 @@
 
 util = window.App.util ?= {}
 
+util.escapeHtml = (value) ->
+  String(value ? '').replace /[&<>"']/g, (char) ->
+    { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]
+
 # pick a color within a range with endpoints hue1 and hue2 (hue-saturation-lumosity color)
 util.fractionToColor = (fraction, hue0, hue1, saturation, lumosity) ->
   hue = Math.round( ( fraction * ( hue1 - hue0 ) ) + hue0 )

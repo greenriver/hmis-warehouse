@@ -25,8 +25,9 @@ class window.AjaxModal
   _registerLinks: ->
     $('body').on 'click', @linkTriggersSelector, (e) =>
       e.preventDefault()
-      history.replaceState({}, 'Modal', $(e.target).attr("href"))
-      @loadUrl(e.currentTarget.getAttribute("href"))
+      href = e.currentTarget.getAttribute("href")
+      history.replaceState({}, 'Modal', href)
+      @loadUrl(href)
 
   loadUrl: (url) ->
     return if new URL(url, window.location.href).origin != window.location.origin
@@ -86,10 +87,10 @@ class window.AjaxModal
     @close()
 
   reset: ->
-    $("[data-ajax-modal-title]").html("Loading")
-    $("[data-ajax-modal-body]").html("")
-    $("[data-ajax-modal-footer]").html("")
-    $("[data-ajax-modal-loading]").show()
+    @modal.find("[data-ajax-modal-title]").html("Loading")
+    @modal.find("[data-ajax-modal-body]").html("")
+    @modal.find("[data-ajax-modal-footer]").html("")
+    @modal.find("[data-ajax-modal-loading]").show()
 
   closeAndReload: ->
     @close
