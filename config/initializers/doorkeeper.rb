@@ -19,9 +19,9 @@ Doorkeeper.configure do
     # Put your resource owner authentication logic here.
     # Example implementation:
     # User.find_by(id: session[:user_id]) || redirect_to(new_user_session_url)
-    # Doorkeeper's controllers don't include pretender, so current_user is the signed-in (true)
-    # user; :impersonated_user_id is pretender's session key for the user being impersonated.
-    true_user = current_user || warden.authenticate!(scope: :user)
+    # The true user is read from Warden because pretender overrides current_user to return the
+    # impersonated user; :impersonated_user_id is pretender's session key for that user.
+    true_user = warden.user(:user) || warden.authenticate!(scope: :user)
     Oauth::ResourceOwnerResolver.call(true_user: true_user, impersonated_user_id: session[:impersonated_user_id])
   end
 
@@ -452,13 +452,13 @@ Doorkeeper.configure do
   #   Rails.logger.info(context.issued_token)
   # end
 
-  # Records who actually performed an authorization granted on behalf of another user. Doorkeeper's
-  # controllers don't include pretender, so current_user is the signed-in (true) user.
+  # Records who actually performed an authorization granted on behalf of another user. The true user
+  # is read from Warden because pretender overrides current_user to return the impersonated user.
   after_successful_authorization do |controller, context|
     grant = context.issued_token
     next unless grant.is_a?(Doorkeeper::AccessGrant)
 
-    true_user = controller.current_user
+    true_user = controller.request.env['warden'].user(:user)
     next if true_user.blank? || grant.resource_owner_id == true_user.id
 
     ActivityLog.create!(
