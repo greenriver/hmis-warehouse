@@ -342,10 +342,8 @@ class WarehouseReport::Outcomes::Base
       index_by(&:first) # NOTE: order of pluck is used later
     return {} unless leavers_with_date.present?
 
-    returner_ids = Reporting::Return.where(client_id: leavers_with_date.keys).
-      distinct.
-      pluck(:client_id)
-    entry_dates = return_entry_dates_by_client(returner_ids)
+    entry_dates = return_entry_dates_by_client(leavers_with_date.keys)
+    returner_ids = entry_dates.keys
     returner_demographics = Reporting::Return.where(client_id: returner_ids).distinct.
       pluck(:client_id, :race, :gender).
       index_by(&:first) # NOTE: order of pluck is used later for positional access

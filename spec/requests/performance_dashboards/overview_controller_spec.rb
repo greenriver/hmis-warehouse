@@ -33,10 +33,10 @@ RSpec.describe 'PerformanceDashboards::OverviewController', type: :request do
   end
 
   before do
-    # A: enrolled and entering. B: enrolled only. C: outside the range.
+    # A: enrolled and entering. B: enrolled and exiting. C: outside the range.
     # D: enrolled in a project the user can't see.
     create_enrollment(client: create_client_with_warehouse_link, project: project, entry_date: '2024-03-01')
-    create_enrollment(client: create_client_with_warehouse_link, project: project, entry_date: '2023-06-01')
+    create_enrollment(client: create_client_with_warehouse_link, project: project, entry_date: '2023-06-01', exit_date: '2024-08-01')
     create_enrollment(client: create_client_with_warehouse_link, project: project, entry_date: '2022-03-01', exit_date: '2022-04-01')
     create_enrollment(client: create_client_with_warehouse_link, project: other_project, entry_date: '2024-03-01')
     rebuild_service_history_and_clear_cache
@@ -60,7 +60,7 @@ RSpec.describe 'PerformanceDashboards::OverviewController', type: :request do
     expect(placeholders).to include('hero_enrolled', 'hero_entering', 'hero_exiting')
   end
 
-  it 'returns the enrolled count for the filter' do
+  it 'counts enrolled clients in visible projects, excluding the out-of-range client and the client in a hidden project' do
     get section_performance_dashboards_overview_index_path(partial: 'hero_enrolled'), params: { filters: filter_params }, xhr: true
 
     expect(Nokogiri::HTML(response.body).at_css('.hero-value-prs1').text.strip).to eq('2')
@@ -72,10 +72,17 @@ RSpec.describe 'PerformanceDashboards::OverviewController', type: :request do
     expect(Nokogiri::HTML(response.body).at_css('.hero-value-prs1').text.strip).to eq('1')
   end
 
+  it 'returns the exiting count for the filter' do
+    get section_performance_dashboards_overview_index_path(partial: 'hero_exiting'), params: { filters: filter_params }, xhr: true
+
+    expect(Nokogiri::HTML(response.body).at_css('.hero-value-prs1').text.strip).to eq('1')
+  end
+
   it 'returns the household dashboard enrolled count from the overview hero partial' do
     get section_performance_dashboards_household_index_path(partial: 'hero_enrolled'), params: { filters: filter_params }, xhr: true
 
     expect(response).to have_http_status(:ok)
+    expect(Nokogiri::HTML(response.body).at_css('.hero-value-prs1').text.strip).to eq('2')
     expect(Nokogiri::HTML(response.body).at_css('.hero-unit-prs1').text).to include('Household')
   end
 
