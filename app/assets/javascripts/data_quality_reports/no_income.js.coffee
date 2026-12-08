@@ -59,6 +59,7 @@ class App.DataQualityReports.NoIncome extends App.DataQualityReports.Base
   _follow_link: (d, element) =>
     return unless @support_url
     key = this.chart.categories()[d.index]
+    return unless key?
     url = @support_url + "&metric=#{encodeURIComponent(key.toLowerCase().replace(/ /g,"_").replace(/-/g, '_'))}"
 
     window.ajaxModalInstance.loadUrl(url)

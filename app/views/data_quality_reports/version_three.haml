@@ -41,54 +41,47 @@
   %h3 Outcomes
   = render 'data_quality_reports/version_three/outcomes'
 
-
   = content_for :page_js do
-    - @report.projects.each_with_index do |project, index|
+    - @report.completeness_charts(user: current_user).each_with_index do |chart, index|
       %script{ nonce: content_security_policy_nonce }
         :plain
           (function($) {
-            var url = '#{polymorphic_path(@answers_path, @report_keys)}'
-            $.get(url, function(data){
-              var completeness_#{index} = new App.DataQualityReports.Completeness(
-                data['project_missing']['#{json_escape(project.ProjectName.gsub("'",  %q(\\\')))}'],
-                '.completeness-chart-#{index}',
-                '#{dq_support_url(@support_path, @report_keys)}',
-                #{project.id}
-              );
-              completeness_#{index}.build_chart();
-            });
+            var completeness_#{index} = new App.DataQualityReports.Completeness(
+              #{(chart[:data] || {}).to_json.html_safe},
+              '.completeness-chart-#{index}',
+              '#{dq_support_url(@support_path, @report_keys)}',
+              #{chart[:project_id].to_json}
+            );
+            completeness_#{index}.build_chart();
           })(jQuery);
     %script{ nonce: content_security_policy_nonce }
       :plain
         (function($) {
-          var url = '#{polymorphic_path(@answers_path, @report_keys)}'
-          $.get(url, function(data){
-            var bed_census = new App.DataQualityReports.BedCensus(data['bed_utilization'], '.bed-census-chart',
-            '#{dq_support_url(@support_path, @report_keys.merge({key: "bed_utilization"}))}');
-            bed_census.build_chart();
+          var bed_census = new App.DataQualityReports.BedCensus(#{(@report.chart_data('bed_utilization', user: current_user) || {}).to_json.html_safe}, '.bed-census-chart',
+          '#{dq_support_url(@support_path, @report_keys.merge({key: "bed_utilization"}))}');
+          bed_census.build_chart();
 
-            var unit_census = new App.DataQualityReports.UnitCensus(data['unit_utilization'], '.unit-census-chart',
-            '#{dq_support_url(@support_path, @report_keys.merge({key: "unit_utilization"}))}');
-            unit_census.build_chart();
+          var unit_census = new App.DataQualityReports.UnitCensus(#{(@report.chart_data('unit_utilization', user: current_user) || {}).to_json.html_safe}, '.unit-census-chart',
+          '#{dq_support_url(@support_path, @report_keys.merge({key: "unit_utilization"}))}');
+          unit_census.build_chart();
 
-            var time_to_enter = new App.DataQualityReports.TimeToEnter(data['average_timeliness_of_entry'], '.time-to-enter-chart',
-            '#{dq_support_url(@support_path, @report_keys.merge({key: "timeliness_of_entry"}))}');
-            time_to_enter.build_chart();
+          var time_to_enter = new App.DataQualityReports.TimeToEnter(#{(@report.chart_data('average_timeliness_of_entry', user: current_user) || {}).to_json.html_safe}, '.time-to-enter-chart',
+          '#{dq_support_url(@support_path, @report_keys.merge({key: "timeliness_of_entry"}))}');
+          time_to_enter.build_chart();
 
-            var time_to_exit = new App.DataQualityReports.TimeToExit(data['average_timeliness_of_exit'], '.time-to-exit-chart',
-            '#{dq_support_url(@support_path, @report_keys.merge({key: "timeliness_of_exit"}))}');
-            time_to_exit.build_chart();
+          var time_to_exit = new App.DataQualityReports.TimeToExit(#{(@report.chart_data('average_timeliness_of_exit', user: current_user) || {}).to_json.html_safe}, '.time-to-exit-chart',
+          '#{dq_support_url(@support_path, @report_keys.merge({key: "timeliness_of_exit"}))}');
+          time_to_exit.build_chart();
 
-            var time_in_program = new App.DataQualityReports.TimeInProgram(data['enrolled_length_of_stay'], '.time-in-program-chart',
-            '#{dq_support_url(@support_path, @report_keys.merge({key: "enrolled_length_of_stay"}))}');
-            time_in_program.build_chart();
+          var time_in_program = new App.DataQualityReports.TimeInProgram(#{(@report.chart_data('enrolled_length_of_stay', user: current_user) || {}).to_json.html_safe}, '.time-in-program-chart',
+          '#{dq_support_url(@support_path, @report_keys.merge({key: "enrolled_length_of_stay"}))}');
+          time_in_program.build_chart();
 
-            var income = new App.DataQualityReports.Income(data['client_income'], '.income-chart',
-            '#{dq_support_url(@support_path, @report_keys.merge({key: ""}))}');
-            income.build_chart();
+          var income = new App.DataQualityReports.Income(#{(@report.chart_data('client_income', user: current_user) || {}).to_json.html_safe}, '.income-chart',
+          '#{dq_support_url(@support_path, @report_keys.merge({key: ""}))}');
+          income.build_chart();
 
-            var ph_destination = new App.DataQualityReports.PHDestination(data['ph_destinations'], '.ph-destination-chart',
-            '#{dq_support_url(@support_path, @report_keys.merge({key: "ph_destinations"}))}');
-            ph_destination.build_chart();
-          });
+          var ph_destination = new App.DataQualityReports.PHDestination(#{(@report.chart_data('ph_destinations', user: current_user) || {}).to_json.html_safe}, '.ph-destination-chart',
+          '#{dq_support_url(@support_path, @report_keys.merge({key: "ph_destinations"}))}');
+          ph_destination.build_chart();
         })(jQuery);

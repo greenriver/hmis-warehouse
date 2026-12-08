@@ -26,6 +26,9 @@ class App.DataQualityReports.TimeToExit extends App.DataQualityReports.Base
         x:
           type: "category",
           categories: @data['labels'],
+      tooltip:
+        format:
+          name: (name) -> App.util.escapeHtml(name)
 
   _follow_link: (d, element) =>
     return unless @support_url
