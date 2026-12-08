@@ -67,7 +67,8 @@ RSpec.describe 'Doorkeeper token owner while impersonating', :devise_only, type:
     expect(user_data_for_new_superset_login).to include('id' => admin.id, 'email' => admin.email)
   end
 
-  it 'returns the admin when the target is a Green River email with empty superset roles' do
+  it 'returns the admin when the target is a Green River email with empty superset roles and the admin is not' do
+    admin.update_column(:email, 'admin@example.org')
     target.update!(superset_roles: [])
     target.update_column(:email, 'target@greenriver.org')
     become(target)
@@ -107,6 +108,16 @@ RSpec.describe 'Doorkeeper token owner while impersonating', :devise_only, type:
       authorize!
 
       expect(doorkeeper_logs.last.title).not_to include(target.email, target.name)
+    end
+
+    it 'issues no authorization code when the audit row cannot be written' do
+      become(target)
+      allow_any_instance_of(ActivityLog).to receive(:valid?).and_return(false)
+
+      authorize!
+
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(response.location).to be_nil
     end
 
     it 'records no activity log for the target when not impersonating' do

@@ -30,8 +30,9 @@ RSpec.describe Oauth::ResourceOwnerResolver do
     expect(resolve(target.id)).to eq(true_user)
   end
 
-  it 'returns the true user when the target is a Green River email with empty roles and the true user is not' do
-    true_user.update!(superset_roles: ['Report Runner', 'Report Creator'])
+  it 'returns the true user when the target is a Green River email with empty roles and the true user is a non-Green River email holding Green River Admin' do
+    true_user.update_column(:email, 'admin@example.org')
+    true_user.update!(superset_roles: ['Report Runner', 'Report Creator', 'Green River Admin'])
     target.update!(superset_roles: [])
     target.update_column(:email, 'target@greenriver.org')
     expect(resolve(target.id)).to eq(true_user)
