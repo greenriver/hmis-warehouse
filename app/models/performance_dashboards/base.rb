@@ -68,6 +68,8 @@ class PerformanceDashboards::Base
     "#{section_subpath}details"
   end
 
+  def self.available_hero_sections = []
+
   def section_subpath
     "#{self.class.url}/"
   end
