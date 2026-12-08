@@ -39,7 +39,7 @@ RSpec.describe Oauth::ResourceOwnerResolver do
   end
 
   it 'returns the true user when the target is in SUPERSET_PRIVILEGED_EMAILS with empty roles and the true user is not' do
-    stub_const('ENV', ENV.to_h.except('SUPERSET_PRIVILEGED_DOMAINS').merge('SUPERSET_PRIVILEGED_EMAILS' => 'target@example.org'))
+    stub_const('ENV', ENV.to_h.merge('SUPERSET_PRIVILEGED_EMAILS' => 'target@example.org'))
     true_user.update_column(:email, 'admin@example.org')
     true_user.update!(superset_roles: ['Report Runner', 'Report Creator'])
     target.update!(superset_roles: [])

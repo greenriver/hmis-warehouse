@@ -87,11 +87,11 @@ The proper way to get things set up is to set up a doorkeeper application and up
 When an admin who is impersonating another user logs in to Superset, Doorkeeper issues the grant to the
 impersonated user when `Oauth::ResourceOwnerResolver` allows it; otherwise to the admin.
 
-The resolver works out which roles Superset would grant the target, so it needs the same
-`SUPERSET_PRIVILEGED_DOMAINS` (default `greenriver.org,greenriver.com`) and `SUPERSET_PRIVILEGED_EMAILS`
-that Superset uses to decide who may hold the Green River admin roles. Set both to the same values on
-the warehouse and on Superset. If they differ, an admin can log in to Superset as an impersonated user
-who holds roles the admin lacks.
+The resolver works out which roles Superset would grant the target, including who may hold the Green
+River admin roles: emails at greenriver.org or greenriver.com. Outside production, the warehouse and
+Superset each also read their own `SUPERSET_PRIVILEGED_EMAILS` allow-list. Nothing keeps the two equal,
+so outside production an admin can log in to Superset as an impersonated user who holds roles the
+admin lacks.
 
 Each grant issued while impersonating writes an `ActivityLog` row, with the admin as the user and the
 impersonated user as the item.

@@ -224,26 +224,15 @@ RSpec.describe Superset do
 
   describe '.superset_admin_user?' do
     def with_env(env)
-      stub_const('ENV', ENV.to_h.except('SUPERSET_PRIVILEGED_DOMAINS', 'SUPERSET_PRIVILEGED_EMAILS').merge(env))
+      stub_const('ENV', ENV.to_h.except('SUPERSET_PRIVILEGED_EMAILS').merge(env))
     end
 
-    it 'accepts the default domains when SUPERSET_PRIVILEGED_DOMAINS is unset' do
+    it 'accepts the Green River domains, ignoring case' do
       with_env({})
       expect(described_class.superset_admin_user?('someone@greenriver.org')).to be(true)
       expect(described_class.superset_admin_user?('someone@greenriver.com')).to be(true)
+      expect(described_class.superset_admin_user?('someone@GreenRiver.org')).to be(true)
       expect(described_class.superset_admin_user?('someone@example.org')).to be(false)
-    end
-
-    it 'replaces the default domains with SUPERSET_PRIVILEGED_DOMAINS' do
-      with_env('SUPERSET_PRIVILEGED_DOMAINS' => 'example.org, @Partner.example.com')
-      expect(described_class.superset_admin_user?('someone@example.org')).to be(true)
-      expect(described_class.superset_admin_user?('someone@partner.example.com')).to be(true)
-      expect(described_class.superset_admin_user?('someone@greenriver.org')).to be(false)
-    end
-
-    it 'accepts no domain when SUPERSET_PRIVILEGED_DOMAINS is empty' do
-      with_env('SUPERSET_PRIVILEGED_DOMAINS' => '')
-      expect(described_class.superset_admin_user?('someone@greenriver.org')).to be(false)
     end
 
     it 'matches only the whole domain after the @' do
@@ -251,19 +240,21 @@ RSpec.describe Superset do
       expect(described_class.superset_admin_user?('someone@notgreenriver.org')).to be(false)
     end
 
-    it 'matches the domain case-insensitively' do
-      with_env({})
-      expect(described_class.superset_admin_user?('someone@GreenRiver.org')).to be(true)
-    end
-
-    it 'matches SUPERSET_PRIVILEGED_EMAILS entries case-insensitively and ignores surrounding spaces' do
+    it 'matches SUPERSET_PRIVILEGED_EMAILS entries case-insensitively and ignores surrounding spaces outside production' do
       with_env('SUPERSET_PRIVILEGED_EMAILS' => 'other@example.org,  Someone@Example.org ')
       expect(described_class.superset_admin_user?('someone@example.org')).to be(true)
       expect(described_class.superset_admin_user?('third@example.org')).to be(false)
     end
 
+    it 'ignores SUPERSET_PRIVILEGED_EMAILS in production' do
+      with_env('SUPERSET_PRIVILEGED_EMAILS' => 'someone@example.org')
+      allow(Rails).to receive(:env).and_return(ActiveSupport::EnvironmentInquirer.new('production'))
+      expect(described_class.superset_admin_user?('someone@example.org')).to be(false)
+      expect(described_class.superset_admin_user?('someone@greenriver.org')).to be(true)
+    end
+
     it 'returns false for a blank email' do
-      with_env('SUPERSET_PRIVILEGED_DOMAINS' => '', 'SUPERSET_PRIVILEGED_EMAILS' => '')
+      with_env('SUPERSET_PRIVILEGED_EMAILS' => '')
       expect(described_class.superset_admin_user?(nil)).to be(false)
       expect(described_class.superset_admin_user?('')).to be(false)
     end
@@ -271,7 +262,7 @@ RSpec.describe Superset do
 
   describe '.effective_roles_for' do
     before do
-      stub_const('ENV', ENV.to_h.except('SUPERSET_PRIVILEGED_DOMAINS', 'SUPERSET_PRIVILEGED_EMAILS'))
+      stub_const('ENV', ENV.to_h.except('SUPERSET_PRIVILEGED_EMAILS'))
     end
 
     def user_with(email:, roles:)

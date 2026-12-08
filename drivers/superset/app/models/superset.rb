@@ -87,7 +87,7 @@ module Superset
   GREEN_RIVER_ADMIN_ROLE_NAME = 'Green River Admin'
   SUPERSET_ADMIN_ONLY_ROLE_NAMES = [GREEN_RIVER_ADMIN_ROLE_NAME, 'Data - Green River Admin'].freeze
   CUSTOM_ROLE_NAMES = [DEFAULT_ROLE_NAME, GREEN_RIVER_ADMIN_ROLE_NAME, 'Report Creator', 'Warehouse Admin'].freeze
-  DEFAULT_PRIVILEGED_DOMAINS = 'greenriver.org,greenriver.com'
+  PRIVILEGED_DOMAINS = ['greenriver.org', 'greenriver.com'].freeze
 
   # The Superset role names a user holds after login.
   #
@@ -112,31 +112,26 @@ module Superset
   end
   private_class_method :fallback_roles_for
 
-  # Whether Superset lets this user hold SUPERSET_ADMIN_ONLY_ROLE_NAMES. Superset decides this from
-  # its own SUPERSET_PRIVILEGED_DOMAINS and SUPERSET_PRIVILEGED_EMAILS, so the warehouse must be given
-  # the same values; otherwise effective_roles_for under-reports a target's roles.
+  # Whether Superset lets this user hold SUPERSET_ADMIN_ONLY_ROLE_NAMES.
+  #
+  # Outside production, Superset and the warehouse each also read their own SUPERSET_PRIVILEGED_EMAILS
+  # allow-list. Nothing keeps the two copies equal, so there the impersonation guard can under-report
+  # a target's roles.
   def self.superset_admin_user?(email)
     return false if email.blank?
 
     email = email.downcase
-    return true if privileged_domains.any? { |domain| email.end_with?("@#{domain}") }
+    return true if PRIVILEGED_DOMAINS.any? { |domain| email.end_with?("@#{domain}") }
 
     privileged_emails.include?(email)
   end
 
-  # An empty SUPERSET_PRIVILEGED_DOMAINS allows no domains; unset uses DEFAULT_PRIVILEGED_DOMAINS.
-  def self.privileged_domains
-    env_list(ENV.fetch('SUPERSET_PRIVILEGED_DOMAINS', DEFAULT_PRIVILEGED_DOMAINS))
-  end
-
   def self.privileged_emails
-    env_list(ENV.fetch('SUPERSET_PRIVILEGED_EMAILS', ''))
-  end
+    return [] if Rails.env.production?
 
-  def self.env_list(value)
-    value.split(',').map { |entry| entry.strip.delete_prefix('@').downcase }.compact_blank
+    ENV.fetch('SUPERSET_PRIVILEGED_EMAILS', '').split(',').map { |entry| entry.strip.downcase }.compact_blank
   end
-  private_class_method :privileged_domains, :privileged_emails, :env_list
+  private_class_method :privileged_emails
 
   def self.default_roles
     [
