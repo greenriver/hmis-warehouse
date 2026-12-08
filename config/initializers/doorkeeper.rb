@@ -453,12 +453,15 @@ Doorkeeper.configure do
   #   Rails.logger.info(context.issued_token)
   # end
 
-  # Records who performed an authorization granted on behalf of another user. Read from Warden, not
-  # current_user, so this stays the true user even if pretender's `impersonates` is ever applied to
-  # Doorkeeper's controllers.
+  # Marks the warehouse session as having started a Superset session, so impersonation changes know
+  # to end it, and records who performed an authorization granted on behalf of another user. Read
+  # from Warden, not current_user, so this stays the true user even if pretender's `impersonates` is
+  # ever applied to Doorkeeper's controllers.
   after_successful_authorization do |controller, context|
     grant = context.issued_token
     next unless grant.is_a?(Doorkeeper::AccessGrant)
+
+    controller.session[:superset_session_started] = true
 
     true_user = controller.warden.user(:user)
     next if true_user.blank? || grant.resource_owner_id == true_user.id

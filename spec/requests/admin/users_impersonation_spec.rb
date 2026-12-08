@@ -20,104 +20,124 @@ RSpec.describe 'Admin user impersonation and Superset sessions', type: :request 
     allow(Superset).to receive(:available_to_user?) { |user| user_access.include?(user) }
   end
 
+  def become(user)
+    post impersonate_admin_user_path(admin, become_id: user.id)
+  end
+
   before { sign_in admin }
 
   context 'with Devise', :devise_only do
-    it 'redirects Become through the Superset logout when Superset is available' do
-      stub_superset(available: true, user_access: [admin])
-
-      post impersonate_admin_user_path(admin, become_id: target.id)
-
-      expect(response).to redirect_to(superset_logout)
-    end
-
-    it 'redirects Become through the Superset logout when Superset is available to neither user' do
-      stub_superset(available: true)
-
-      post impersonate_admin_user_path(admin, become_id: target.id)
-
-      expect(response).to redirect_to(superset_logout)
-    end
-
-    it 'redirects Become to root when Superset is not available' do
-      stub_superset(available: false, user_access: [admin, target])
-
-      post impersonate_admin_user_path(admin, become_id: target.id)
-
-      expect(response).to redirect_to(root_path)
-    end
-
-    it 'redirects Stop impersonating through the Superset logout when Superset is available' do
-      post impersonate_admin_user_path(admin, become_id: target.id)
-      stub_superset(available: true, user_access: [admin])
-
-      post stop_impersonating_admin_users_path
-
-      expect(response).to redirect_to(superset_logout)
-    end
-
-    it 'redirects Stop impersonating through the Superset logout when Superset is available to neither user' do
-      post impersonate_admin_user_path(admin, become_id: target.id)
-      stub_superset(available: true)
-
-      post stop_impersonating_admin_users_path
-
-      expect(response).to redirect_to(superset_logout)
-    end
-
-    it 'redirects Stop impersonating to root when Superset is not available' do
-      post impersonate_admin_user_path(admin, become_id: target.id)
-      stub_superset(available: false, user_access: [admin, target])
-
-      post stop_impersonating_admin_users_path
-
-      expect(response).to redirect_to(root_path)
-    end
-
-    it 'redirects sign-out through the Superset logout while impersonating when Superset is available' do
-      post impersonate_admin_user_path(admin, become_id: target.id)
-      stub_superset(available: true, user_access: [target])
-
-      delete destroy_user_session_path
-
-      expect(response).to redirect_to(superset_logout)
-    end
-
-    it 'redirects sign-out through the Superset logout while impersonating when Superset is available to neither user' do
-      post impersonate_admin_user_path(admin, become_id: target.id)
-      stub_superset(available: true)
-
-      delete destroy_user_session_path
-
-      expect(response).to redirect_to(superset_logout)
-    end
-
-    it 'redirects sign-out to root while impersonating when Superset is not available' do
-      post impersonate_admin_user_path(admin, become_id: target.id)
-      stub_superset(available: false, user_access: [admin, target])
-
-      delete destroy_user_session_path
-
-      expect(response).to redirect_to(root_url)
-    end
-
-    it 'signs out of the Okta session of the true user while impersonating' do
-      create(
-        :oauth_identity,
-        user: admin,
-        provider: 'wh_okta',
-        raw_info: { 'id_token' => 'tok', 'id_info' => { 'iss' => 'https://okta.example.com' } },
+    let(:oauth_app) do
+      Doorkeeper::Application.create!(
+        name: 'superset',
+        redirect_uri: 'https://superset.example.com/oauth-authorized/The%20Warehouse',
+        scopes: 'user_data',
       )
-      jar = ActionDispatch::Request.new(Rails.application.env_config.deep_dup).cookie_jar
-      jar.signed[:active_provider] = 'wh_okta'
-      cookies[:active_provider] = jar[:active_provider]
-      stub_superset(available: false)
-      post impersonate_admin_user_path(admin, become_id: target.id)
+    end
 
-      delete destroy_user_session_path
+    # Approves Doorkeeper's consent form, which is the step that issues Superset its grant.
+    def log_in_to_superset
+      post oauth_authorization_path, params: {
+        client_id: oauth_app.uid,
+        redirect_uri: oauth_app.redirect_uri,
+        response_type: 'code',
+        scope: 'user_data',
+      }
+      expect(response.location).to start_with(oauth_app.redirect_uri)
+    end
 
-      expect(response.location).to start_with('https://okta.example.com/v1/logout?')
-      expect(response.location).to include('id_token_hint=tok')
+    before { stub_superset(available: true, user_access: [admin, target]) }
+
+    describe 'Become' do
+      it 'redirects through the Superset logout after a Superset login in this session' do
+        log_in_to_superset
+
+        become(target)
+
+        expect(response).to redirect_to(superset_logout)
+      end
+
+      it 'redirects to root without a Superset login in this session, even when both users have Superset access' do
+        become(target)
+
+        expect(response).to redirect_to(root_path)
+      end
+    end
+
+    describe 'Stop impersonating' do
+      it 'redirects through the Superset logout after a Superset login while impersonating' do
+        become(target)
+        log_in_to_superset
+
+        post stop_impersonating_admin_users_path
+
+        expect(response).to redirect_to(superset_logout)
+      end
+
+      it 'redirects to root without a Superset login in this session' do
+        become(target)
+
+        post stop_impersonating_admin_users_path
+
+        expect(response).to redirect_to(root_path)
+      end
+
+      it 'redirects to root when the Superset login was already ended by Become' do
+        log_in_to_superset
+        become(target)
+
+        post stop_impersonating_admin_users_path
+
+        expect(response).to redirect_to(root_path)
+      end
+    end
+
+    describe 'sign-out while impersonating' do
+      it 'redirects through the Superset logout after a Superset login, even when neither user has Superset access' do
+        stub_superset(available: true)
+        become(target)
+        log_in_to_superset
+
+        delete destroy_user_session_path
+
+        expect(response).to redirect_to(superset_logout)
+      end
+
+      it 'redirects through the Superset logout when the true user has Superset access' do
+        stub_superset(available: true, user_access: [admin])
+        become(target)
+
+        delete destroy_user_session_path
+
+        expect(response).to redirect_to(superset_logout)
+      end
+
+      it 'redirects to root without a Superset login when only the impersonated user has Superset access' do
+        stub_superset(available: true, user_access: [target])
+        become(target)
+
+        delete destroy_user_session_path
+
+        expect(response).to redirect_to(root_url)
+      end
+
+      it 'signs out of the Okta session of the true user' do
+        create(
+          :oauth_identity,
+          user: admin,
+          provider: 'wh_okta',
+          raw_info: { 'id_token' => 'tok', 'id_info' => { 'iss' => 'https://okta.example.com' } },
+        )
+        jar = ActionDispatch::Request.new(Rails.application.env_config.deep_dup).cookie_jar
+        jar.signed[:active_provider] = 'wh_okta'
+        cookies[:active_provider] = jar[:active_provider]
+        become(target)
+
+        delete destroy_user_session_path
+
+        expect(response.location).to start_with('https://okta.example.com/v1/logout?')
+        expect(response.location).to include('id_token_hint=tok')
+      end
     end
   end
 
@@ -131,7 +151,7 @@ RSpec.describe 'Admin user impersonation and Superset sessions', type: :request 
     it 'redirects Become to root under JWT even when Superset is available' do
       stub_superset(available: true, user_access: [admin, target])
 
-      post impersonate_admin_user_path(admin, become_id: target.id)
+      become(target)
 
       expect(response).to redirect_to(root_path)
     end
