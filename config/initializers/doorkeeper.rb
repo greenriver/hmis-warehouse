@@ -19,7 +19,10 @@ Doorkeeper.configure do
     # Put your resource owner authentication logic here.
     # Example implementation:
     # User.find_by(id: session[:user_id]) || redirect_to(new_user_session_url)
-    current_user || warden.authenticate!(scope: :user)
+    # Doorkeeper's controllers don't include pretender, so current_user is the signed-in (true)
+    # user; :impersonated_user_id is pretender's session key for the user being impersonated.
+    true_user = current_user || warden.authenticate!(scope: :user)
+    Oauth::ResourceOwnerResolver.call(true_user: true_user, impersonated_user_id: session[:impersonated_user_id])
   end
 
   # If you didn't skip applications controller from Doorkeeper routes in your application routes.rb
