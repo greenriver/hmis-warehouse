@@ -222,4 +222,85 @@ RSpec.describe Superset do
       end
     end
   end
+
+  describe '.effective_roles_for' do
+    def user_with(email:, roles:)
+      build(:user, email: email, superset_roles: roles)
+    end
+
+    it 'returns Report Runner for a non-Green River user with empty roles' do
+      user = user_with(email: 'someone@example.org', roles: [])
+      expect(described_class.effective_roles_for(user)).to eq(['Report Runner'])
+    end
+
+    it 'returns Report Runner and Green River Admin for an @greenriver.org user with empty roles' do
+      user = user_with(email: 'someone@greenriver.org', roles: [])
+      expect(described_class.effective_roles_for(user)).to contain_exactly('Report Runner', 'Green River Admin')
+    end
+
+    it 'returns Report Runner and Green River Admin for an @greenriver.com user with empty roles' do
+      user = user_with(email: 'someone@greenriver.com', roles: [])
+      expect(described_class.effective_roles_for(user)).to contain_exactly('Report Runner', 'Green River Admin')
+    end
+
+    it 'treats blank strings as empty roles' do
+      user = user_with(email: 'someone@example.org', roles: [''])
+      expect(described_class.effective_roles_for(user)).to eq(['Report Runner'])
+    end
+
+    it 'returns explicit roles as given for a Green River user' do
+      user = user_with(email: 'someone@greenriver.org', roles: ['Report Creator'])
+      expect(described_class.effective_roles_for(user)).to eq(['Report Creator'])
+    end
+
+    it 'removes the Green River admin roles from a non-Green River user' do
+      user = user_with(email: 'someone@example.org', roles: ['Green River Admin', 'Data - Green River Admin', 'Report Creator'])
+      expect(described_class.effective_roles_for(user)).to eq(['Report Creator'])
+    end
+
+    it 'returns Report Runner for a non-Green River user whose only role is Green River Admin' do
+      user = user_with(email: 'someone@example.org', roles: ['Green River Admin'])
+      expect(described_class.effective_roles_for(user)).to eq(['Report Runner'])
+    end
+
+    it 'does not treat a mixed-case @GreenRiver.org email as Green River' do
+      user = create(:user, superset_roles: [])
+      user.update_column(:email, 'someone@GreenRiver.org')
+      expect(described_class.effective_roles_for(user)).to eq(['Report Runner'])
+    end
+
+    it 'treats an email in SUPERSET_PRIVILEGED_EMAILS as Green River' do
+      allow(ENV).to receive(:[]).and_call_original
+      allow(ENV).to receive(:[]).with('SUPERSET_PRIVILEGED_EMAILS').and_return('other@example.org,someone@example.org')
+      user = user_with(email: 'someone@example.org', roles: [])
+      expect(described_class.effective_roles_for(user)).to contain_exactly('Report Runner', 'Green River Admin')
+    end
+
+    it 'matches SUPERSET_PRIVILEGED_EMAILS entries case-insensitively and ignores surrounding spaces' do
+      allow(ENV).to receive(:[]).and_call_original
+      allow(ENV).to receive(:[]).with('SUPERSET_PRIVILEGED_EMAILS').and_return('other@example.org,  Someone@Example.org ')
+      user = user_with(email: 'someone@example.org', roles: [])
+      expect(described_class.effective_roles_for(user)).to contain_exactly('Report Runner', 'Green River Admin')
+    end
+
+    it 'adds no defaults to a true user who holds only a role outside CUSTOM_ROLES' do
+      user = user_with(email: 'someone@greenriver.org', roles: ['Mystery Role'])
+      expect(described_class.effective_roles_for(user)).to eq(['Mystery Role'])
+    end
+
+    it 'adds Report Runner and Green River Admin to a Green River target whose roles are all unknown to Superset' do
+      user = user_with(email: 'someone@greenriver.org', roles: ['Mystery Role'])
+      expect(described_class.effective_roles_for(user, as_target: true)).to contain_exactly('Mystery Role', 'Report Runner', 'Green River Admin')
+    end
+
+    it 'adds only Report Runner to a non-Green River target whose roles are all unknown to Superset' do
+      user = user_with(email: 'someone@example.org', roles: ['Mystery Role'])
+      expect(described_class.effective_roles_for(user, as_target: true)).to contain_exactly('Mystery Role', 'Report Runner')
+    end
+
+    it 'adds no defaults to a target holding at least one known role' do
+      user = user_with(email: 'someone@greenriver.org', roles: ['Mystery Role', 'Report Creator'])
+      expect(described_class.effective_roles_for(user, as_target: true)).to contain_exactly('Mystery Role', 'Report Creator')
+    end
+  end
 end

@@ -78,6 +78,42 @@ module Superset
     end
   end
 
+  DEFAULT_ROLE_NAME = 'Report Runner'
+  GREEN_RIVER_ADMIN_ROLE_NAME = 'Green River Admin'
+  GREEN_RIVER_ONLY_ROLE_NAMES = [GREEN_RIVER_ADMIN_ROLE_NAME, 'Data - Green River Admin'].freeze
+  CUSTOM_ROLE_NAMES = [DEFAULT_ROLE_NAME, GREEN_RIVER_ADMIN_ROLE_NAME, 'Report Creator', 'Warehouse Admin'].freeze
+
+  # The Superset role names a user holds after login.
+  #
+  # NOTE: this needs to be kept in sync with
+  # https://github.com/greenriver/superset-sync/blob/main/docker/superset/role_resolution.py
+  #
+  # Superset drops roles it doesn't know (anything outside CUSTOM_ROLE_NAMES that it hasn't created)
+  # and then applies the defaults. We can't see which roles Superset has, so for a user being
+  # impersonated (`as_target: true`) we assume only CUSTOM_ROLE_NAMES exist and add the defaults when
+  # none of their roles is one of those. That over-reports, which is the safe direction for a guard.
+  def self.effective_roles_for(user, as_target: false)
+    green_river = green_river_user?(user.email)
+    roles = Array(user.superset_roles).compact_blank.uniq
+    roles = default_roles_for(green_river) if roles.empty?
+    roles |= default_roles_for(green_river) if as_target && (roles & CUSTOM_ROLE_NAMES).empty?
+    roles -= GREEN_RIVER_ONLY_ROLE_NAMES unless green_river
+    roles.presence || [DEFAULT_ROLE_NAME]
+  end
+
+  def self.default_roles_for(green_river)
+    green_river ? [DEFAULT_ROLE_NAME, GREEN_RIVER_ADMIN_ROLE_NAME] : [DEFAULT_ROLE_NAME]
+  end
+
+  # The domain check is case-sensitive, matching superset-sync; the allow-list is not.
+  def self.green_river_user?(email)
+    return false if email.blank?
+    return true if email.end_with?('@greenriver.org', '@greenriver.com')
+
+    allow_list = ENV['SUPERSET_PRIVILEGED_EMAILS'].to_s.split(',').map { |e| e.strip.downcase }.compact_blank
+    allow_list.include?(email.downcase)
+  end
+
   def self.default_roles
     [
       'Green River Admin',
