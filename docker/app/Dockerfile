@@ -258,7 +258,7 @@ RUN bundle config without development test doc \
   && bundle install \
   && find /bundle -name "*.o" -exec rm {} \; \
   && find /bundle -name "*.c" -exec rm {} \; \
-  && find /bundle -path '*/gems/*' \( -name Gemfile.lock -o -name gems.locked -o -name yarn.lock -o -name package-lock.json \) -delete \
+  && find /bundle -path '*/gems/*' -type f \( -name Gemfile.lock -o -name gems.locked -o -name yarn.lock -o -name package-lock.json \) -delete \
   && mkdir -p public/assets var
 
 COPY --chown=app-user:app-user . ./
