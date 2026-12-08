@@ -74,19 +74,18 @@ module Admin
       def impersonate
         become = User.find(params[:become_id].to_i)
         impersonate_user(become)
-        redirect_after_impersonation_change(become)
+        redirect_after_impersonation_change
       end
 
       def stop_impersonating
-        impersonated = current_user
         stop_impersonating_user
-        redirect_after_impersonation_change(impersonated)
+        redirect_after_impersonation_change
       end
 
       # Superset keeps its own session, so end it when the warehouse identity changes.
-      private def redirect_after_impersonation_change(other_user)
+      private def redirect_after_impersonation_change
         return redirect_to(root_path) unless AuthMethod.devise?
-        return redirect_to(root_path) unless [true_user, other_user].any? { |u| Superset.available_to_user?(u) }
+        return redirect_to(root_path) unless Superset.available?
 
         redirect_to(Superset.logout_url(root_url), allow_other_host: true)
       end

@@ -57,9 +57,14 @@ module DeviseCurrentUser
           identity&.idp_signout_url(post_logout_redirect_uri: root_url) || root_url
         else
           # If no provider exists, attempt to log the user out of superset (if they have access)
-          # this will redirect back to the warehouse
-          superset_users = [user, request.env['last_impersonated_user']].compact
-          superset_logout = Superset.logout_url(root_url) if superset_users.any? { |u| Superset.available_to_user?(u) }
+          # this will redirect back to the warehouse. Superset login is not permission-gated, so
+          # an impersonated session may have created one whenever Superset is available.
+          superset_available = if request.env['last_impersonated_user'].present?
+            Superset.available?
+          else
+            Superset.available_to_user?(user)
+          end
+          superset_logout = Superset.logout_url(root_url) if superset_available
           superset_logout || root_url
         end
       else
