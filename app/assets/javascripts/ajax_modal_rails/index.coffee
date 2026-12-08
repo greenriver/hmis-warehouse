@@ -91,9 +91,3 @@ class window.AjaxModal
     @modal.find("[data-ajax-modal-body]").html("")
     @modal.find("[data-ajax-modal-footer]").html("")
     @modal.find("[data-ajax-modal-loading]").show()
-
-  closeAndReload: ->
-    @close
-    if @initialPath
-      history.pushState({}, 'Modal', @initialPath);
-    window.location.reload()
