@@ -34,11 +34,11 @@ RSpec.describe 'PerformanceDashboards::OverviewController', type: :request do
 
   before do
     # A: enrolled and entering. B: enrolled and exiting. C: outside the range.
-    # D: enrolled in a project the user can't see.
+    # D: enrolled and exiting in a project the user can't see.
     create_enrollment(client: create_client_with_warehouse_link, project: project, entry_date: '2024-03-01')
     create_enrollment(client: create_client_with_warehouse_link, project: project, entry_date: '2023-06-01', exit_date: '2024-08-01')
     create_enrollment(client: create_client_with_warehouse_link, project: project, entry_date: '2022-03-01', exit_date: '2022-04-01')
-    create_enrollment(client: create_client_with_warehouse_link, project: other_project, entry_date: '2024-03-01')
+    create_enrollment(client: create_client_with_warehouse_link, project: other_project, entry_date: '2024-03-01', exit_date: '2024-09-01')
     rebuild_service_history_and_clear_cache
 
     Collection.maintain_system_groups
