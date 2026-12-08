@@ -1,0 +1,119 @@
+###
+# Copyright Green River Data Group, Inc.
+#
+# License detail: https://github.com/greenriver/hmis-warehouse/blob/production/LICENSE.md
+###
+
+# frozen_string_literal: true
+
+require 'rails_helper'
+
+RSpec.describe 'Admin user impersonation and Superset sessions', type: :request do
+  let(:impersonator_role) { create(:admin_role, can_impersonate_users: true) }
+  let(:admin) { create(:user).tap { |u| u.legacy_roles << impersonator_role } }
+  let(:target) { create(:user) }
+  let(:superset_logout) { 'https://superset.example.com/logout/?next=http%3A%2F%2Fwww.example.com%2F' }
+
+  def superset_available_to(*users)
+    allow(Superset).to receive(:superset_base_url).and_return('https://superset.example.com')
+    allow(Superset).to receive(:available_to_user?) { |user| users.include?(user) }
+  end
+
+  before { sign_in admin }
+
+  context 'with Devise', :devise_only do
+    it 'redirects Become through the Superset logout when Superset is available to the admin' do
+      superset_available_to(admin)
+
+      post impersonate_admin_user_path(admin, become_id: target.id)
+
+      expect(response).to redirect_to(superset_logout)
+    end
+
+    it 'redirects Become through the Superset logout when only the target has Superset access' do
+      superset_available_to(target)
+
+      post impersonate_admin_user_path(admin, become_id: target.id)
+
+      expect(response).to redirect_to(superset_logout)
+    end
+
+    it 'redirects Become to root when Superset is available to neither user' do
+      superset_available_to
+
+      post impersonate_admin_user_path(admin, become_id: target.id)
+
+      expect(response).to redirect_to(root_path)
+    end
+
+    it 'redirects Stop impersonating through the Superset logout when Superset is available to the admin' do
+      post impersonate_admin_user_path(admin, become_id: target.id)
+      superset_available_to(admin)
+
+      post stop_impersonating_admin_users_path
+
+      expect(response).to redirect_to(superset_logout)
+    end
+
+    it 'redirects Stop impersonating through the Superset logout when only the target has Superset access' do
+      post impersonate_admin_user_path(admin, become_id: target.id)
+      superset_available_to(target)
+
+      post stop_impersonating_admin_users_path
+
+      expect(response).to redirect_to(superset_logout)
+    end
+
+    it 'redirects Stop impersonating to root when Superset is available to neither user' do
+      post impersonate_admin_user_path(admin, become_id: target.id)
+      superset_available_to
+
+      post stop_impersonating_admin_users_path
+
+      expect(response).to redirect_to(root_path)
+    end
+
+    it 'redirects sign-out through the Superset logout while impersonating, when only the target has Superset access' do
+      post impersonate_admin_user_path(admin, become_id: target.id)
+      superset_available_to(target)
+
+      delete destroy_user_session_path
+
+      expect(response).to redirect_to(superset_logout)
+    end
+
+    it 'redirects sign-out through the Superset logout while impersonating, when only the admin has Superset access' do
+      post impersonate_admin_user_path(admin, become_id: target.id)
+      superset_available_to(admin)
+
+      delete destroy_user_session_path
+
+      expect(response).to redirect_to(superset_logout)
+    end
+
+    it 'redirects sign-out to root while impersonating when Superset is available to neither user' do
+      post impersonate_admin_user_path(admin, become_id: target.id)
+      superset_available_to
+
+      delete destroy_user_session_path
+
+      expect(response).to redirect_to(root_url)
+    end
+  end
+
+  context 'with JWT', :jwt_only do
+    before do
+      allow(admin).to receive(:training_required?).and_return(false)
+      allow(admin).to receive(:pending_compliance_requirements).and_return([])
+      allow(User).to receive(:find_or_create_from_jwt).and_return(admin)
+    end
+
+    it 'redirects Become to root under JWT even when Superset is available' do
+      superset_available_to(admin, target)
+
+      post impersonate_admin_user_path(admin, become_id: target.id)
+
+      expect(response).to redirect_to(root_path)
+    end
+  end
+end

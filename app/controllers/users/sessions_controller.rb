@@ -63,7 +63,8 @@ class Users::SessionsController < Devise::SessionsController
   end
 
   def destroy
-    request.env['last_user'] = current_user
+    request.env['last_user'] = true_user
+    request.env['last_impersonated_user'] = current_user if current_user != true_user
 
     super
   end

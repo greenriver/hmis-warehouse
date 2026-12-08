@@ -58,7 +58,8 @@ module DeviseCurrentUser
         else
           # If no provider exists, attempt to log the user out of superset (if they have access)
           # this will redirect back to the warehouse
-          superset_logout = "#{Superset.superset_base_url}/logout/?next=#{CGI.escape(root_url)}" if Superset.available_to_user?(user)
+          superset_users = [user, request.env['last_impersonated_user']].compact
+          superset_logout = Superset.logout_url(root_url) if superset_users.any? { |u| Superset.available_to_user?(u) }
           superset_logout || root_url
         end
       else

@@ -18,6 +18,11 @@ module Superset
     'https://' + ENV.fetch('SUPERSET_FQDN', tokens.join('.'))
   end
 
+  # Ends the Superset session, then returns the browser to `next_url`.
+  def self.logout_url(next_url)
+    "#{superset_base_url}/logout/?next=#{CGI.escape(next_url)}"
+  end
+
   def self.warehouse_login_url(user = nil)
     return "#{superset_base_url}/login/The%20Warehouse" unless AuthMethod.jwt?
 
