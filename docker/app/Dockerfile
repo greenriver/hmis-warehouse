@@ -252,10 +252,13 @@ FROM build-deps AS builder
 COPY --chown=app-user:app-user --from=cert /key.pem /cert.pem /app/config/
 COPY --chown=app-user:app-user Gemfile Gemfile.lock ./
 
+# Gems ship their own development lockfiles (e.g. cable_ready's Gemfile.lock and yarn.lock).
+# The app never loads them, but image scanners report every pinned version in them.
 RUN bundle config without development test doc \
   && bundle install \
   && find /bundle -name "*.o" -exec rm {} \; \
   && find /bundle -name "*.c" -exec rm {} \; \
+  && find /bundle -path '*/gems/*' \( -name Gemfile.lock -o -name gems.locked -o -name yarn.lock -o -name package-lock.json \) -delete \
   && mkdir -p public/assets var
 
 COPY --chown=app-user:app-user . ./
