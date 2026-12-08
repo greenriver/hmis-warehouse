@@ -11,7 +11,7 @@
       %h1.mb-5 #{@report.performance_type} Performance
       .mb-4.d-flex.flex-wrap
         - @report.class.available_hero_sections.each do |section|
-          .rollup{data: {partial: section}}
+          .rollup.hero-rollup-prs1{data: {partial: section}}
             %p.well.text-center.jRemoveWhenComplete Loading...
     .main-inner-prs1
       .mt-2= render 'disaggregation_picker'
