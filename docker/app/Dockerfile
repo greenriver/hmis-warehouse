@@ -276,8 +276,11 @@ COPY --chown=app-user:app-user docker/app/database.open-path-warehouse.yml ./con
 # to change the assets in any way
 RUN SECRET_KEY_BASE=dummysecretdummysecretdummysecretdummysecretdummysecret RAILS_ENV=production CLIENT=warehouse DATABASE_ADAPTER=postgresql DATABASE_HOST=postgres DATABASE_PASS=postgres DATABASE_USER=postgres DEFAULT_FROM=greenriver.testing@mailinator.com ENCRYPTION_KEY=strongEncryptionstrongEncryptionstrongEncryption HEALTH_DATABASE_ADAPTER=postgresql HEALTH_DATABASE_HOST=postgres HEALTH_DATABASE_PASS=postgres HEALTH_DATABASE_USER=postgres REPORTING_DATABASE_ADAPTER=postgresql REPORTING_DATABASE_HOST=postgres REPORTING_DATABASE_PASS=postgres REPORTING_DATABASE_USER=postgres WAREHOUSE_DATABASE_ADAPTER=postgis WAREHOUSE_DATABASE_HOST=postgres WAREHOUSE_DATABASE_PASS=postgres WAREHOUSE_DATABASE_USER=postgres WAREHOUSE_DATABASE_DB=warehouse_db HEALTH_DATABASE_DB=health_db REPORTING_DATABASE_DB=reporting_db DISABLE_SPRING=1 bundle exec rails assets:precompile
 
+# assets:precompile runs yarn install; some npm packages ship their own lockfiles too (e.g. uri-js's
+# yarn.lock). The app's own /app/yarn.lock is outside node_modules and stays.
 RUN rm -rf tmp/* \
-  && mkdir -p tmp/pids
+  && mkdir -p tmp/pids \
+  && { [ ! -d /app/node_modules ] || find /app/node_modules -mindepth 2 -type f \( -name yarn.lock -o -name package-lock.json -o -name Gemfile.lock -o -name gems.locked \) -delete; }
 
 ########################################
 ## Stage/target for use in production ##
