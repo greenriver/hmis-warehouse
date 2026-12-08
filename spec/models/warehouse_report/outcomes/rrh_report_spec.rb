@@ -78,10 +78,10 @@ RSpec.describe WarehouseReport::Outcomes::RrhReport, type: :model do
     let!(:early_returner) { housed(102) }
 
     before do
-      return_entry(101, exit_date - 10.days)
-      return_entry(101, exit_date)
-      return_entry(101, exit_date + 20.days)
       return_entry(101, exit_date + 90.days)
+      return_entry(101, exit_date + 20.days)
+      return_entry(101, exit_date)
+      return_entry(101, exit_date - 10.days)
       return_entry(102, exit_date - 5.days)
       return_entry(103, exit_date + 1.day)
     end

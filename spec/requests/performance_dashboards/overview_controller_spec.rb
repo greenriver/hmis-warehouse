@@ -101,7 +101,6 @@ RSpec.describe 'PerformanceDashboards::OverviewController', type: :request do
 
     get section_performance_dashboards_overview_index_path(partial: 'hero_enrolled'), params: { filters: filter_params }, xhr: true
 
-    expect(response).to have_http_status(:redirect)
-    expect(response.body).not_to include('hero-value-prs1')
+    expect(response).to redirect_to(other_user.my_root_path)
   end
 end
