@@ -84,21 +84,14 @@ The proper way to get things set up is to set up a doorkeeper application and up
 
 ### Impersonation
 
-When an admin who is impersonating another user in the warehouse logs in to Superset, Doorkeeper
-issues the grant to the impersonated user, so Superset logs in as them. `Oauth::ResourceOwnerResolver`
-decides who the grant goes to. It picks the impersonated user only if the admin has
-`can_edit_users` and `can_impersonate_users`, and the target's effective Superset roles are a subset
-of the admin's. Otherwise the grant goes to the admin.
-
-`Superset.effective_roles_for` computes those roles. It mirrors `role_resolution.py` in superset-sync;
-change one and change the other.
+When an admin who is impersonating another user logs in to Superset, Doorkeeper issues the grant to the
+impersonated user when `Oauth::ResourceOwnerResolver` allows it; otherwise to the admin.
 
 Each grant issued while impersonating writes an `ActivityLog` row, with the admin as the user and the
 impersonated user as the item.
 
 Superset keeps its own session, so it has to be ended when the warehouse identity changes. Become,
-Stop impersonating, and sign-out while impersonating redirect through Superset's logout
-(`Superset.logout_url`) when `Superset.available?`. Sign-out under an Okta (`active_provider`) login
+Stop impersonating, and sign-out while impersonating redirect through Superset's logout. Sign-out under an Okta (`active_provider`) login
 does not reach Superset's logout, so stop impersonating before signing out.
 
 The jwt path (oauth2-proxy) does not support this.
