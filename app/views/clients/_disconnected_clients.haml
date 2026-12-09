@@ -23,10 +23,10 @@
                   %td= link_to pii.full_name, edit_client_path(c)
                   %td= pii.dob_or_age
                   %td= pii.ssn
-                  %td= @client.warehouse_client_destination.last.reviewed_at
+                  %td= @client.warehouse_client_destination.last&.reviewed_at
                   %td
-                    - reviewer_id = @client.warehouse_client_destination.last.reviewd_by.to_i
-                    - if reviewer_id != 0 && user = User.find(reviewer_id)
+                    - reviewer_id = @client.warehouse_client_destination.last&.reviewd_by.to_i
+                    - if reviewer_id != 0 && user = User.find_by(id: reviewer_id)
                       = user.name
         - else
           %tr
@@ -52,10 +52,10 @@
                   %td= link_to pii.full_name, edit_client_path(c)
                   %td= pii.dob_or_age
                   %td= pii.ssn
-                  %td= c.warehouse_client_destination.first.reviewed_at
+                  %td= c.warehouse_client_destination.first&.reviewed_at
                   %td
-                    - reviewer_id = @client.warehouse_client_destination.last.reviewd_by.to_i
-                    - if reviewer_id != 0 && user = User.find(reviewer_id)
+                    - reviewer_id = c.warehouse_client_destination.first&.reviewd_by.to_i
+                    - if reviewer_id != 0 && user = User.find_by(id: reviewer_id)
                       = user.name
         - else
           %tr
