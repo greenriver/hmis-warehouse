@@ -106,7 +106,7 @@ module HudReports
         end
       end
 
-      return ActionController::Base.helpers.content_tag(:pre, JSON.pretty_generate(value)) if include_content_tag
+      return StructuredDataTable.new(value).to_html if include_content_tag
 
       value
     end
