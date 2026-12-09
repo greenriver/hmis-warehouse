@@ -137,6 +137,31 @@ jobs:
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           ruby bin/ci_matrix_router.rb
 
+      # Per-file timings saved by update_timings on main. Restore with the prefix, which returns the most
+      # recently saved entry; main's caches are readable from every branch and PR.
+      - name: Restore spec timings
+        if: steps.set-matrix.outputs.run_unit == 'true' && steps.set-matrix.outputs.focused_path == ''
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: tmp/ci_timings_store/rspec_timings.json
+          key: rspec-timings-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            rspec-timings-v1-
+
+      # Log-only for now: the matrix still comes from the tag-based buckets. Compare this plan's
+      # estimates with the current buckets before switching. Falls back to the committed seed when no
+      # cache was restored. Bucket count matches the planned UNIT_BUCKET_COUNT (10).
+      - name: Build bucket plan (log only)
+        if: steps.set-matrix.outputs.run_unit == 'true' && steps.set-matrix.outputs.focused_path == ''
+        continue-on-error: true
+        run: |
+          timings=tmp/ci_timings_store/rspec_timings.json
+          if [ ! -f "$timings" ]; then
+            echo "No cached timings restored; using the seed."
+            timings=.github/rspec_timings.json
+          fi
+          ruby bin/ci_bucket_plan.rb build --timings "$timings" --buckets 10 --out tmp/ci_bucket_plan
+
   unit_tests:
     needs: determine_matrix
     if: needs.determine_matrix.outputs.run_unit == 'true'
@@ -153,6 +178,10 @@ jobs:
     # Containers must run in Linux based operating systems
     runs-on: ubuntu-24.04
     container: ruby:3.4.13-slim-trixie
+
+    env:
+      # Names this job's per-file timings file (tmp/ci_timings/$CI_BUCKET_ID.json).
+      CI_BUCKET_ID: ${{ matrix.test_group.id }}
 
     # Docker Hub image that the job executes in
     # $RUBY_VERSION
@@ -309,9 +338,25 @@ jobs:
               mkdir -p tmp/rspec_profiles
               bundle exec rspec --format json --out "tmp/rspec_profiles/rspec_results.json" --profile 100000 --fail-fast=$MAX_FAILURES --color --pattern "spec/**/*_spec.rb,drivers/*/spec/**/*_spec.rb" --tag ${{ matrix.test_group.tag }} --tag ~type:system --tag ~type:rails_system
             else
-              bundle exec rspec -fd --fail-fast=$MAX_FAILURES --color --pattern "spec/**/*_spec.rb,drivers/*/spec/**/*_spec.rb" --tag ${{ matrix.test_group.tag }} --tag ~type:system --tag ~type:rails_system
+              # CiRspec::FileTimingFormatter records per-file wall time for update_timings.
+              bundle exec rspec -fd \
+                --require ./lib/ci_rspec/file_timing_formatter \
+                --format CiRspec::FileTimingFormatter --out "tmp/ci_timings/$CI_BUCKET_ID.json" \
+                --fail-fast=$MAX_FAILURES --color --pattern "spec/**/*_spec.rb,drivers/*/spec/**/*_spec.rb" --tag ${{ matrix.test_group.tag }} --tag ~type:system --tag ~type:rails_system
             fi
           fi
+
+      # Tagged buckets only (not focused or ci_auth). The file is missing after a profiling run. RSpec
+      # creates it at startup, so it is empty if rspec was killed before finishing (OOM, second SIGINT);
+      # merge skips empty or unreadable files.
+      - name: Upload spec timings
+        if: always() && matrix.test_group.tag
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          if-no-files-found: ignore
+          overwrite: true
+          name: ci-timings-${{ matrix.test_group.id }}
+          path: tmp/ci_timings/
 
       - name: Run okta tests
         if: matrix.test_group.auth || needs.determine_matrix.outputs.okta == 'true'
@@ -373,6 +418,55 @@ jobs:
             tmp/rspec_profiles/
             tmp/capybara/screenshots/
             var/deprecations/*.yml
+
+  # Merges this run's per-file timings into the store that bin/ci_bucket_plan.rb packs from. Runs only
+  # on main, so no PR-scoped cache entry can shadow main's. Failed test jobs still contribute the files
+  # they finished. Re-running failed jobs re-runs this job; merge replaces this run's samples in place.
+  update_timings:
+    needs: [determine_matrix, unit_tests]
+    if: >-
+      !cancelled() &&
+      github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      needs.determine_matrix.outputs.run_unit == 'true' &&
+      needs.determine_matrix.outputs.focused_path == ''
+    runs-on: ubuntu-24.04
+    container: ruby:3.4.13-slim-trixie
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Restore spec timings
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: tmp/ci_timings_store/rspec_timings.json
+          key: rspec-timings-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            rspec-timings-v1-
+
+      - name: Download spec timings
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: ci-timings-*
+          merge-multiple: true
+          path: tmp/ci_timings
+
+      - name: Merge spec timings
+        run: |
+          ruby bin/ci_bucket_plan.rb merge \
+            --timings tmp/ci_timings_store/rspec_timings.json \
+            --samples tmp/ci_timings \
+            --run-id ${{ github.run_id }} \
+            --out tmp/ci_timings_store/rspec_timings.json
+
+      # Cache keys are immutable, so each save needs a unique key; run_attempt lets a re-run save.
+      - name: Save spec timings
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: tmp/ci_timings_store/rspec_timings.json
+          key: rspec-timings-v1-${{ github.run_id }}-${{ github.run_attempt }}
 
   hmis_system_tests:
     needs: determine_matrix
