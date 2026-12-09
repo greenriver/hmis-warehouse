@@ -64,6 +64,11 @@ class Hmis::AuthPolicies::HmisProjectPolicy < Hmis::AuthPolicies::ResourcePolicy
       project_permissions.include?(:can_edit_enrollments)
     end
 
+    # Whether the user can exit all open enrollments in a closed project at once.
+    def can_exit_closed_project_enrollments?
+      can_edit? && can_edit_enrollments?
+    end
+
     # Whether the user can create a new Enrollment in the project by submitting the ENROLLMENT form.
     # TODO(#7475) - This should be updated to take permission 'can_enroll_clients' into account,
     # but leaving the legacy behavior in place for now.
