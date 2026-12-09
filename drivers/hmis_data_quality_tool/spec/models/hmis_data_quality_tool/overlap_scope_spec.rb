@@ -198,6 +198,15 @@ RSpec.describe HmisDataQualityTool::Report, type: :model do
               expect(outside['project']).to eq('(Project Name Redacted)')
             end
 
+            it 'redacts identifiers when the in-report project was deleted after the report ran' do
+              report_project.destroy
+
+              inside = displayed_inside_entry(user_with_client_access)
+
+              expect(identifiers(inside).values).to eq(['(Redacted)'] * 3)
+              expect(inside['project']).to eq('(Project Name Redacted)')
+            end
+
             it 'redacts identifiers of an outside entry stored without a project id' do
               item.overlapping_entry_exit_details = [
                 [
