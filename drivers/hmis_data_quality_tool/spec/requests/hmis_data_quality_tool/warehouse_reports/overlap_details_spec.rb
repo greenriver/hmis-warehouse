@@ -108,6 +108,14 @@ RSpec.describe 'HmisDataQualityTool::WarehouseReports::ReportsController#items o
     end
   end
 
+  describe 'a key that matches no section' do
+    it 'renders the empty state instead of raising' do
+      get items_hmis_data_quality_tool_warehouse_reports_report_path(@report, key: 'Not A Section')
+
+      expect(response).to have_http_status(:ok)
+    end
+  end
+
   describe 'non-overlap drilldowns' do
     it 'does not build the overlap details lookup' do
       expect_any_instance_of(HmisDataQualityTool::Report).not_to receive(:overlap_details_lookup)

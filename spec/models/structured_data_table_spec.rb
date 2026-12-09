@@ -120,5 +120,13 @@ RSpec.describe StructuredDataTable do
     it 'is empty for an empty array' do
       expect(table([]).to_html).to eq('')
     end
+
+    it 'is empty for a hash with no keys' do
+      expect(table({}).to_html).to eq('')
+    end
+
+    it 'is empty for rows that have no columns' do
+      expect(table([{}]).to_html).to eq('')
+    end
   end
 end

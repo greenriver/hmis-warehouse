@@ -44,7 +44,7 @@ class StructuredDataTable
 
   def to_html
     return pre_html unless tabular?
-    return ''.html_safe if rows.empty?
+    return ''.html_safe if rows.empty? || columns.empty?
 
     html.content_tag(:table, class: 'table table-sm table-bordered mb-0') do
       html.content_tag(:tbody) do

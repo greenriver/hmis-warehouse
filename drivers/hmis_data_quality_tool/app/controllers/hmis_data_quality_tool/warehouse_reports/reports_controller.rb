@@ -146,7 +146,7 @@ module HmisDataQualityTool::WarehouseReports
 
     # Only drilldowns with a column of overlap details need the lookup
     private def overlap_detail_columns?
-      return false unless @result.slug.present?
+      return false unless @result&.slug.present?
 
       item_class = @result.item_class.constantize
       headers = item_class.detail_headers_for(@result.slug, @report, export: true)
