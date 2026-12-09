@@ -11,6 +11,7 @@
 # by Hmis::EnrollmentExitCreator.
 #
 # Households that can't be exited cleanly are left open and returned with a reason:
+# - the enrollment has no HouseholdID (possible in imported data). Each one is reported on its own, by enrollment id
 # - any member has an incomplete (WIP) enrollment
 # - any open member entered after the end date
 # - any open member entered on the end date, in a project that doesn't allow same-day exits
@@ -23,6 +24,7 @@ class Hmis::ClosedProjectEnrollmentsExiter
   class AlreadyRunningError < StandardError; end
 
   SKIP_REASONS = {
+    missing_household_id: 'The enrollment has no Household ID',
     incomplete_enrollment: 'A household member has an incomplete enrollment',
     entry_after_end_date: 'A household member entered after the project end date',
     same_day_exit: 'A household member entered on the project end date, and this project does not allow same-day exits',
@@ -31,7 +33,8 @@ class Hmis::ClosedProjectEnrollmentsExiter
   }.freeze
 
   Result = Struct.new(:exited_household_ids, :exited_enrollment_count, :skipped_households, keyword_init: true)
-  SkippedHousehold = Struct.new(:household_id, :reason, keyword_init: true)
+  # household_id is nil, and enrollment_id is set, only for an enrollment with no HouseholdID
+  SkippedHousehold = Struct.new(:household_id, :enrollment_id, :reason, keyword_init: true)
 
   def self.call(**args)
     new(**args).call
@@ -66,14 +69,17 @@ class Hmis::ClosedProjectEnrollmentsExiter
   end
 
   def exit_households
-    open_enrollments = @project.enrollments.open_excluding_wip.to_a
+    open_enrollments, missing_household = @project.enrollments.open_excluding_wip.to_a.partition { |e| e.household_id.present? }
     enrollments_by_household = open_enrollments.group_by(&:household_id)
     wip_household_ids = @project.enrollments.in_progress.where(HouseholdID: enrollments_by_household.keys).distinct.pluck(:HouseholdID).to_set
     ce_household_ids = household_ids_with_active_ce_referral(open_enrollments)
 
     exited_household_ids = []
     exited_enrollment_count = 0
-    skipped_households = []
+    # Without a HouseholdID we can't find the rest of the household, so leave these open for a person to fix
+    skipped_households = missing_household.sort_by(&:id).map do |enrollment|
+      SkippedHousehold.new(household_id: nil, enrollment_id: enrollment.id, reason: SKIP_REASONS.fetch(:missing_household_id))
+    end
 
     enrollments_by_household.sort_by(&:first).each do |household_id, enrollments|
       reason = skip_reason(enrollments, wip: wip_household_ids.include?(household_id), ce_referral: ce_household_ids.include?(household_id))

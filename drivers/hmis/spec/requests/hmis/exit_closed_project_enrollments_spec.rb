@@ -30,6 +30,7 @@ RSpec.describe 'ExitClosedProjectEnrollments mutation', type: :request do
           skippedHouseholds {
             householdId
             shortHouseholdId
+            enrollmentId
             reason
           }
           errors {
@@ -66,11 +67,30 @@ RSpec.describe 'ExitClosedProjectEnrollments mutation', type: :request do
         {
           'householdId' => e2.household_id,
           'shortHouseholdId' => Hmis::Hud::Household.short_id(e2.household_id),
+          'enrollmentId' => nil,
           'reason' => Hmis::ClosedProjectEnrollmentsExiter::SKIP_REASONS[:entry_after_end_date],
         },
       )
 
       expect(e1.reload.exit.exit_date).to eq(end_date)
+      expect(e2.reload.exit).to be_nil
+    end
+
+    it 'reports an enrollment with no HouseholdID by enrollment id' do
+      e2.update_column(:HouseholdID, nil)
+
+      response, result = perform_mutation
+      expect(response.status).to eq(200), result.inspect
+      payload = result.dig('data', 'exitClosedProjectEnrollments')
+
+      expect(payload['skippedHouseholds']).to contain_exactly(
+        {
+          'householdId' => nil,
+          'shortHouseholdId' => nil,
+          'enrollmentId' => e2.id.to_s,
+          'reason' => Hmis::ClosedProjectEnrollmentsExiter::SKIP_REASONS[:missing_household_id],
+        },
+      )
       expect(e2.reload.exit).to be_nil
     end
 

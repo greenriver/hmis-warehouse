@@ -108,6 +108,7 @@ When a project closes, every enrollment still open on it should be exited on the
 - **Which projects:** only a project whose operating end date is on or before today (`Hmis::ClosedProjectEnrollmentsExiter.project_closed?`). For any other project, the mutation returns a validation error.
 - **What it records:** for each household, `Hmis::EnrollmentExitCreator` exits every open member on the operating end date with Destination "No exit interview completed", creates the exit assessment, and releases units. The exits are attributed to the user who ran it. `Exit.auto_exited` is left blank, so these exits aren't marked as Auto-Exit.
 - **Skipped households:** a household is left open when any member meets a reason in `Hmis::ClosedProjectEnrollmentsExiter::SKIP_REASONS`. The mutation returns each skipped household's ID, short ID, and reason, but no client names. Unlike Auto-Exit, it never moves the exit date. A member who entered after the end date, or on it in a project that doesn't allow same-day exits, causes the household to be skipped.
+- **Enrollments with no HouseholdID:** an open enrollment whose HouseholdID is null or blank is skipped on its own, because the rest of its household can't be found. The app always generates a HouseholdID, but imported data may lack one when the `FixBlankHouseholdIds` import cleanup isn't enabled for the data source. For these rows the skipped entry has no household ID and carries the enrollment's `id` instead.
 - **Failures and reruns:** each household is exited in its own transaction. If a household's exit fails validation (`ActiveRecord::RecordInvalid`), the error goes to Sentry, the household is skipped, and the run continues. Any other error stops the run, but households already exited stay exited. A rerun is safe, because exited households are no longer open.
 - **One run at a time:** a run holds a per-project advisory lock. A second run on the same project while the first is going exits nothing and returns an error. This lock is separate from the `Hmis::AutoExitJob` lock.
 - **Runs in the request:** the exit runs inside the GraphQL request, not in a background job.
@@ -119,6 +120,8 @@ When a project closes, every enrollment still open on it should be exited on the
 A user with permission to edit both the project's details and its enrollments can exit every household still open on a closed project. The project must have an operating end date that is today or earlier.
 
 Every open member of each household is exited on the project's operating end date, with Destination "No exit interview completed" and an exit assessment. Any assigned unit is released. The exit is recorded as made by the user who ran it, not by Auto-Exit.
+
+An enrollment with no Household ID is left open and listed by its enrollment ID. This can happen with imported data.
 
 A household is left open, and listed with the reason, if any member:
 

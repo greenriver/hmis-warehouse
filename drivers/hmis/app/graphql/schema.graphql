@@ -12733,9 +12733,13 @@ enum SexualOrientation {
 A household that was left open by a bulk exit, with the reason it was skipped
 """
 type SkippedHousehold {
-  householdId: ID!
+  """
+  Set only for an enrollment with no Household ID, which also has a null householdId
+  """
+  enrollmentId: ID
+  householdId: ID
   reason: String!
-  shortHouseholdId: String!
+  shortHouseholdId: String
 }
 
 """
