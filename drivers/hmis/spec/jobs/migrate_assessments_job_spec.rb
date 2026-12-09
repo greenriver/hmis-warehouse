@@ -30,6 +30,7 @@ RSpec.describe Hmis::MigrateAssessmentsJob, type: :model do
   # Assessments the job's cached HUD users hold in memory via the `assessments` inverse (not a DB query).
   def assessments_held_by_cached_users(job)
     users = job.instance_variable_get(:@hud_users_by_id)&.values.to_a + [job.instance_variable_get(:@system_user)].compact
+    expect(users).not_to be_empty # guards against a renamed cache making the leak specs pass vacuously
     users.flat_map { |u| u.association(:assessments).target }
   end
 
