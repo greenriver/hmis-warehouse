@@ -80,8 +80,9 @@ RSpec.describe 'Filters::Criteria smoke test' do
         expect(criteria.id).to eq(criterion_id)
       end
 
-      it 'runs apply() without raising an error' do
-        expect { criteria.apply(scope) }.not_to raise_error
+      it 'runs apply() and loads the scope without raising an error' do
+        # load the relation so invalid SQL raises here, not just when building the query
+        expect { criteria.apply(scope).to_a }.not_to raise_error
       end
     end
   end
