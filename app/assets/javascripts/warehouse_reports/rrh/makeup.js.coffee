@@ -53,7 +53,7 @@ class App.WarehouseReports.Rrh.Makeup
     tooltip_title = defaultTitleFormat(d[0].x)
     html = "<table class='bb-tooltip'>"
     html += "<thead>"
-    html += "<tr><th colspan='4'>#{tooltip_title}</th></tr>"
+    html += "<tr><th colspan='4'>#{App.util.escapeHtml(tooltip_title)}</th></tr>"
     html += "<tr><th>Project</th><th>Percent</th><th>Client Count</th></tr>"
     html += "</thead>"
     html += "<tbody>"
@@ -63,11 +63,10 @@ class App.WarehouseReports.Rrh.Makeup
       if row?
         bg_color = color(row.id)
         html += "<tr class='bb-tooltip-name-#{@chart.internal.getTargetSelectorSuffix(row.id)}'>"
-        box = "<td class='name'><svg><rect style='fill:#{bg_color}' width='10' height='10'></rect></svg>#{row.name}</td>"
+        box = "<td class='name'><svg><rect style='fill:#{bg_color}' width='10' height='10'></rect></svg>#{App.util.escapeHtml(row.name)}</td>"
         value = "<td>#{row.value}%</td>"
-        numerator = @data.support[tooltip_title][row.id].numerator
-        denominator = @data.support[tooltip_title][row.id].denominator
-        count = "<td>#{numerator} of #{denominator}</td>"
+        support = @data.support?[tooltip_title]?[row.id]
+        count = "<td>#{App.util.escapeHtml(support?.numerator)} of #{App.util.escapeHtml(support?.denominator)}</td>"
         html += box
         html += value
         html += count

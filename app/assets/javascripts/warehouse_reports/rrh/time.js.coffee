@@ -67,7 +67,7 @@ class App.WarehouseReports.Rrh.Time
     tooltip_title = defaultTitleFormat(d[0].x)
     html = "<table class='bb-tooltip'>"
     html += "<thead>"
-    html += "<tr><th colspan='4'>#{tooltip_title}</th></tr>"
+    html += "<tr><th colspan='4'>#{App.util.escapeHtml(tooltip_title)}</th></tr>"
     html += "<tr><th>Project</th><th>Average Days</th><th>Client Count</th></tr>"
     html += "</thead>"
     html += "<tbody>"
@@ -77,10 +77,10 @@ class App.WarehouseReports.Rrh.Time
       if row?
         bg_color = color(row.id)
         html += "<tr class='bb-tooltip-name-#{@chart.internal.getTargetSelectorSuffix(row.id)}'>"
-        box = "<td class='name'><svg><rect style='fill:#{bg_color}' width='10' height='10'></rect></svg>#{row.name}</td>"
+        box = "<td class='name'><svg><rect style='fill:#{bg_color}' width='10' height='10'></rect></svg>#{App.util.escapeHtml(row.name)}</td>"
         value = "<td>#{row.value}</td>"
-        client_count = @data.support[tooltip_title][row.id].count
-        count = "<td>#{client_count}</td>"
+        client_count = @data.support?[tooltip_title]?[row.id]?.count
+        count = "<td>#{App.util.escapeHtml(client_count)}</td>"
         html += box
         html += value
         html += count
