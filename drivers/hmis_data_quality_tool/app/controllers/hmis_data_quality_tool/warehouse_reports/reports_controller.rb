@@ -120,7 +120,7 @@ module HmisDataQualityTool::WarehouseReports
       all_project_ids = all_project_ids_from_items(@items)
       current_user.policy_context.preload_project_dependencies(all_project_ids)
       current_user.policy_context.preload_client_dependencies(@items.map(&:destination_client_id_for_pii))
-      @project_names = @report.overlap_project_names(items: @items, user: current_user)
+      @overlap_lookup = @report.overlap_details_lookup(items: @items, user: current_user)
 
       respond_to do |format|
         format.html {}

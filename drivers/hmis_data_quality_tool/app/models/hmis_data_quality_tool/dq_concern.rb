@@ -20,6 +20,11 @@ module HmisDataQualityTool::DqConcern
       )
     end
 
+    # Labels for the columns of a structured (hash or array) value, keyed by detail header.
+    def self.detail_columns_for_structured(_key)
+      {}
+    end
+
     def self.section_title(slug, report)
       sections(report)[slug].try(:[], :title)
     end
@@ -68,10 +73,10 @@ module HmisDataQualityTool::DqConcern
       end
     end
 
-    def download_value(key, pii_policy:, project_names: nil)
+    def download_value(key, pii_policy:, overlap_lookup: nil)
       translator = self.class.detail_headers[key][:translator]
       value = transform_value(key, public_send(key), pii_policy)
-      value = resolve_project_names(key, value, project_names) if project_names
+      value = resolve_overlap_lookup(key, value, overlap_lookup) if overlap_lookup
       return translator.call(value) if translator.present?
       return value == true ? 'Yes' : 'No' if value.in?([true, false])
 
@@ -79,7 +84,7 @@ module HmisDataQualityTool::DqConcern
     end
 
     # Item classes whose details reference projects outside the report redefine this
-    def resolve_project_names(_key, value, _project_names)
+    def resolve_overlap_lookup(_key, value, _lookup)
       value
     end
 
