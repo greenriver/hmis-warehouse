@@ -13,6 +13,7 @@ module HmisDataQualityTool::WarehouseReports
     include ArelHelper
     include BaseFilters
     include HistoryFilter
+    helper StructuredDataHelper
 
     before_action :require_can_access_some_version_of_clients!, only: [:details, :items]
     before_action :set_report, only: [:show, :by_client, :by_chart, :destroy, :details, :items]
@@ -204,8 +205,8 @@ module HmisDataQualityTool::WarehouseReports
       { resource_name: @report.title }
     end
 
-    def formatted_cell(cell)
-      return view_context.content_tag(:pre, JSON.pretty_generate(cell)) if cell.is_a?(Array) || cell.is_a?(Hash)
+    def formatted_cell(cell, columns: {})
+      return view_context.structured_data_table(cell, columns: columns) if cell.is_a?(Array) || cell.is_a?(Hash)
       return view_context.yes_no(cell) if cell.in?([true, false])
 
       cell
