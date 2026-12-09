@@ -15,12 +15,19 @@
 # - any open member entered after the end date
 # - any open member entered on the end date, in a project that doesn't allow same-day exits
 # - any open member's enrollment is the source or target of an active CE referral
+# - the exit failed validation (the error is reported to Sentry and the remaining households are still processed)
+#
+# Only one run per project at a time: a run holds a per-project advisory lock, and a concurrent run
+# raises AlreadyRunningError instead of creating duplicate Exit records.
 class Hmis::ClosedProjectEnrollmentsExiter
+  class AlreadyRunningError < StandardError; end
+
   SKIP_REASONS = {
     incomplete_enrollment: 'A household member has an incomplete enrollment',
     entry_after_end_date: 'A household member entered after the project end date',
     same_day_exit: 'A household member entered on the project end date, and this project does not allow same-day exits',
     active_ce_referral: 'A household member has an active Coordinated Entry referral',
+    exit_failed: 'The exit could not be saved',
   }.freeze
 
   Result = Struct.new(:exited_household_ids, :exited_enrollment_count, :skipped_households, keyword_init: true)
@@ -42,6 +49,23 @@ class Hmis::ClosedProjectEnrollmentsExiter
   def call
     raise ArgumentError, 'Project must have an operating end date on or before today' unless self.class.project_closed?(@project)
 
+    result = nil
+    # Session-level lock, so each household's exit still commits in its own transaction.
+    ::GrdaWarehouseBase.with_advisory_lock(lock_name, timeout_seconds: 0) do
+      result = exit_households
+    end
+    raise AlreadyRunningError, 'Enrollments in this project are already being exited' unless result
+
+    result
+  end
+
+  private
+
+  def lock_name
+    "#{self.class.name.demodulize}_project_#{@project.id}"
+  end
+
+  def exit_households
     open_enrollments = @project.enrollments.open_excluding_wip.to_a
     enrollments_by_household = open_enrollments.group_by(&:household_id)
     wip_household_ids = @project.enrollments.in_progress.where(HouseholdID: enrollments_by_household.keys).distinct.pluck(:HouseholdID).to_set
@@ -58,20 +82,25 @@ class Hmis::ClosedProjectEnrollmentsExiter
         next
       end
 
-      Hmis::EnrollmentExitCreator.call(
-        enrollment_id: enrollments.first.id,
-        exit_date: end_date,
-        exit_household_members: true,
-        acting_user_id: @acting_user.id,
-      )
+      begin
+        Hmis::EnrollmentExitCreator.call(
+          enrollment_id: enrollments.first.id,
+          exit_date: end_date,
+          exit_household_members: true,
+          acting_user_id: @acting_user.id,
+        )
+      rescue ActiveRecord::RecordInvalid => e
+        # The household's transaction rolled back. Report it and keep exiting the other households.
+        Sentry.capture_exception(e)
+        skipped_households << SkippedHousehold.new(household_id: household_id, reason: SKIP_REASONS.fetch(:exit_failed))
+        next
+      end
       exited_household_ids << household_id
       exited_enrollment_count += enrollments.size
     end
 
     Result.new(exited_household_ids: exited_household_ids, exited_enrollment_count: exited_enrollment_count, skipped_households: skipped_households)
   end
-
-  private
 
   def end_date
     @project.operating_end_date

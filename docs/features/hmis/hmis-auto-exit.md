@@ -4,9 +4,13 @@ sources:
   - drivers/hmis/app/models/hmis/enrollment_exit_creator.rb
   - drivers/hmis/app/models/hmis/project_auto_exit_config.rb
   - drivers/hmis/app/models/hmis/project_config.rb
+  - drivers/hmis/app/models/hmis/closed_project_enrollments_exiter.rb
+  - drivers/hmis/app/graphql/mutations/exit_closed_project_enrollments.rb
 ---
 
 # HMIS Auto-Exit
+
+This doc covers Auto-Exit (`Hmis::AutoExitJob`) and the closed-project exit (`Hmis::ClosedProjectEnrollmentsExiter`). Both exit whole households through `Hmis::EnrollmentExitCreator`.
 
 ## Overview
 
@@ -14,7 +18,7 @@ Auto-Exit exits household enrollments that have had no contact with a project fo
 
 - **Configuration:** `Hmis::ProjectAutoExitConfig` (`Hmis::ProjectConfig` with `config_type` `AUTO_EXIT`) stores `length_of_absence_days`, which must be at least 30. `Hmis::ProjectConfig.detect_best_config_for_project` picks the most specific config: project, then organization, then project type. The job skips entirely when no config exists.
 - **Who is exited:** `Hmis::AutoExitJob` decides who to exit and the exit date. It works per household, skips households with incomplete (WIP) enrollments or an active CE referral, and finds each member's most recent contact. Night-by-Night Emergency Shelters only consider bed nights and entry date.
-- **How they are exited:** `Hmis::EnrollmentExitCreator` creates the Exit record and an associated Exit Assessment for every open household member. Bulk-exit and `BulkVoider` flows reuse it.
+- **How they are exited:** `Hmis::EnrollmentExitCreator` creates the Exit record and an associated Exit Assessment for every open household member. The closed-project exit (see [Exiting every household when a project closes](#exiting-every-household-when-a-project-closes)) and `BulkVoider` reuse it.
 - **HUD guidance:** HUD only specifies auto-exit for Night-by-Night shelters: exit after a community-set length of absence (e.g. 90 days), Exit Date the day after the last bed night, Destination "No exit interview completed" (FY2026 Data Standards Manual 2.02 and 3.11). Other project types, household-level exits, and the 30-day minimum are Open Path decisions.
 
 ## Support reference
@@ -95,3 +99,33 @@ For each exited member, Auto-Exit records:
 - **Same-day ties:** if two records share the most recent date and one is a Bed Night, the Bed Night is used and the exit moves to the next day. When the tied records belong to different household members, the system may use either member's record, so the date may or may not move. If a Bed Night and another HUD service share the most recent date, either may be used.
 - **Members who started later:** the same-day-exit rule only looks at the Project Start of the member whose record set the date. In a shelter, another member whose Project Start falls on the exit date can end up with the same entry and exit date.
 - **No other date checks:** the exit date isn't compared against the project's operating end date or any funder rules.
+
+## Exiting every household when a project closes
+
+When a project closes, every enrollment still open on it should be exited on the project's operating end date. Auto-Exit doesn't do this, because it picks each household's exit date from its last contact and ignores the end date. `Hmis::ClosedProjectEnrollmentsExiter` exits them instead. A user starts it with the `exitClosedProjectEnrollments` mutation.
+
+- **Who can run it:** `HmisProjectPolicy#can_exit_closed_project_enrollments?`, which requires both `can_edit_project_details` and `can_edit_enrollments` at the project. The frontend reads it from `ProjectAccess.canExitClosedProjectEnrollments`.
+- **Which projects:** only a project whose operating end date is on or before today (`Hmis::ClosedProjectEnrollmentsExiter.project_closed?`). For any other project, the mutation returns a validation error.
+- **What it records:** for each household, `Hmis::EnrollmentExitCreator` exits every open member on the operating end date with Destination "No exit interview completed", creates the exit assessment, and releases units. The exits are attributed to the user who ran it. `Exit.auto_exited` is left blank, so these exits aren't marked as Auto-Exit.
+- **Skipped households:** a household is left open when any member meets a reason in `Hmis::ClosedProjectEnrollmentsExiter::SKIP_REASONS`. The mutation returns each skipped household's ID, short ID, and reason, but no client names. Unlike Auto-Exit, it never moves the exit date. A member who entered after the end date, or on it in a project that doesn't allow same-day exits, causes the household to be skipped.
+- **Failures and reruns:** each household is exited in its own transaction. If a household's exit fails validation (`ActiveRecord::RecordInvalid`), the error goes to Sentry, the household is skipped, and the run continues. Any other error stops the run, but households already exited stay exited. A rerun is safe, because exited households are no longer open.
+- **One run at a time:** a run holds a per-project advisory lock. A second run on the same project while the first is going exits nothing and returns an error. This lock is separate from the `Hmis::AutoExitJob` lock.
+- **Runs in the request:** the exit runs inside the GraphQL request, not in a background job.
+
+### Support reference
+
+> This section explains the closed-project exit for support staff and HMIS administrators, in plain language with no code details.
+
+A user with permission to edit both the project's details and its enrollments can exit every household still open on a closed project. The project must have an operating end date that is today or earlier.
+
+Every open member of each household is exited on the project's operating end date, with Destination "No exit interview completed" and an exit assessment. Any assigned unit is released. The exit is recorded as made by the user who ran it, not by Auto-Exit.
+
+A household is left open, and listed with the reason, if any member:
+
+- has an incomplete enrollment (for example, an intake that hasn't been submitted yet)
+- entered the project after its operating end date
+- entered on the operating end date, in a project that doesn't allow same-day exits (see [Projects that allow same-day exits](#projects-that-allow-same-day-exits))
+- has an enrollment that is the source or target of an active Coordinated Entry referral
+- has an exit that couldn't be saved
+
+Fix the listed households by hand, or resolve the reason and run the exit again. Running it again only affects households that are still open.

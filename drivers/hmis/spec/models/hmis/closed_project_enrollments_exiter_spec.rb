@@ -157,6 +157,29 @@ RSpec.describe Hmis::ClosedProjectEnrollmentsExiter, type: :model do
     expect(result.exited_household_ids).to eq([exitable.household_id])
   end
 
+  it 'skips a household whose exit fails validation and exits the remaining households' do
+    households = Array.new(3) { create_household.first }
+    failing = households.second
+
+    allow(Hmis::EnrollmentExitCreator).to receive(:call).and_call_original
+    allow(Hmis::EnrollmentExitCreator).to receive(:call).with(hash_including(enrollment_id: failing.id)).and_raise(ActiveRecord::RecordInvalid)
+    expect(Sentry).to receive(:capture_exception).with(an_instance_of(ActiveRecord::RecordInvalid))
+
+    result = run_exiter
+
+    expect(result.exited_household_ids).to contain_exactly(households.first.household_id, households.third.household_id)
+    expect(result.exited_enrollment_count).to eq(2)
+    expect_skipped(result, failing.household_id, :exit_failed)
+    expect(failing.reload.exit).to be_nil
+  end
+
+  it 'raises AlreadyRunningError and exits nothing when another run holds the project lock' do
+    create_household
+    allow(GrdaWarehouseBase).to receive(:with_advisory_lock).and_return(false)
+
+    expect { run_exiter }.to raise_error(described_class::AlreadyRunningError).and(not_change(Hmis::Hud::Exit, :count))
+  end
+
   it 'raises when the project has no operating end date' do
     p1.update!(operating_end_date: nil)
     create_household

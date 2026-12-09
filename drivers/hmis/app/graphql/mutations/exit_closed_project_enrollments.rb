@@ -26,7 +26,13 @@ module Mutations
         return { errors: errors }
       end
 
-      result = Hmis::ClosedProjectEnrollmentsExiter.call(project: project, acting_user: current_user)
+      begin
+        result = Hmis::ClosedProjectEnrollmentsExiter.call(project: project, acting_user: current_user)
+      rescue Hmis::ClosedProjectEnrollmentsExiter::AlreadyRunningError => e
+        errors = HmisErrors::Errors.new
+        errors.add :base, :invalid, full_message: e.message
+        return { errors: errors }
+      end
 
       {
         project: project,

@@ -98,6 +98,15 @@ RSpec.describe 'ExitClosedProjectEnrollments mutation', type: :request do
       expect(response.status).to eq(200), result.inspect
       expect(result.dig('data', 'exitClosedProjectEnrollments', 'errors', 0, 'fullMessage')).to eq('Project must have an operating end date on or before today')
     end
+
+    it 'returns an error and exits nothing when a run is already in progress for the project' do
+      allow(GrdaWarehouseBase).to receive(:with_advisory_lock).and_return(false)
+
+      response, result = nil
+      expect { response, result = perform_mutation }.not_to change(Hmis::Hud::Exit, :count)
+      expect(response.status).to eq(200), result.inspect
+      expect(result.dig('data', 'exitClosedProjectEnrollments', 'errors', 0, 'fullMessage')).to eq('Enrollments in this project are already being exited')
+    end
   end
 
   context 'when the user lacks can_edit_project_details' do
