@@ -121,7 +121,7 @@ module HmisDataQualityTool::WarehouseReports
       all_project_ids = all_project_ids_from_items(@items)
       current_user.policy_context.preload_project_dependencies(all_project_ids)
       current_user.policy_context.preload_client_dependencies(@items.map(&:destination_client_id_for_pii))
-      @overlap_lookup = @report.overlap_details_lookup(items: @items, user: current_user)
+      @overlap_lookup = @report.overlap_details_lookup(items: @items, user: current_user) if overlap_detail_columns?
 
       respond_to do |format|
         format.html {}
@@ -143,6 +143,15 @@ module HmisDataQualityTool::WarehouseReports
       params.permit(:key)
     end
     helper_method :details_params
+
+    # Only drilldowns with a column of overlap details need the lookup
+    private def overlap_detail_columns?
+      return false unless @result.slug.present?
+
+      item_class = @result.item_class.constantize
+      headers = item_class.detail_headers_for(@result.slug, @report, export: true)
+      headers.keys.any? { |k| item_class.structured_value_column_labels(k).present? }
+    end
 
     private def set_report
       @report = report_scope.find(params[:id].to_i)

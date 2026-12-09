@@ -49,7 +49,7 @@
                   - elsif k.to_s == 'personal_id'
                     = hmis_external_link(item.client, data_source: item.data_source, user: current_user, wrapper_class: nil, text: formatted_cell(value), icon_class: nil, icon_style: nil) || formatted_cell(value)
                   - else
-                    = formatted_cell(value, columns: item.class.detail_columns_for_structured(k))
+                    = formatted_cell(value, columns: item.class.structured_value_column_labels(k))
     = content_for :page_js do
       %script{ nonce: content_security_policy_nonce }
         :plain

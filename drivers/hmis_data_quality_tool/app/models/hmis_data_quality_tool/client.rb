@@ -69,13 +69,13 @@ module HmisDataQualityTool
       end
     end
 
-    def resolve_overlap_lookup(key, value, lookup)
+    def resolve_overlap_details(key, value, lookup)
       return value unless key.to_sym.in?(OVERLAP_DETAIL_COLUMNS)
 
       self.class.resolve_overlap_details(value, lookup)
     end
 
-    def self.detail_columns_for_structured(key)
+    def self.structured_value_column_labels(key)
       key.to_sym.in?(OVERLAP_DETAIL_COLUMNS) ? OVERLAP_DETAIL_LABELS : {}
     end
 
@@ -134,13 +134,13 @@ module HmisDataQualityTool
         ssn_data_quality: { title: 'SSN Data Quality', translator: ->(v) { "#{HudHelper.util.ssn_data_quality(v)} (#{v})" } },
         ssn_issue_reason: { title: 'Invalid SSN Reason' },
         overlapping_entry_exit: { title: 'Overlapping Entry/Exit enrollments in ES, SH, and TH' },
-        overlapping_entry_exit_details: { title: 'Overlapping Entry/Exit enrollments in ES, SH, and TH Details' },
+        overlapping_entry_exit_details: { title: 'Overlapping Entry/Exit enrollments in ES, SH, and TH Details', sheet_title: 'Overlap Entry-Exit Details' },
         overlapping_nbn: { title: 'Overlapping Night-by-Night ES enrollments with other ES, SH, and TH' },
-        overlapping_nbn_details: { title: 'Overlapping Night-by-Night ES enrollments with other ES, SH, and TH details' },
+        overlapping_nbn_details: { title: 'Overlapping Night-by-Night ES enrollments with other ES, SH, and TH details', sheet_title: 'Overlap NbN Details' },
         overlapping_pre_move_in: { title: 'Overlapping Homeless Service After Move-in in PH' },
-        overlapping_pre_move_in_details: { title: 'Overlapping Homeless Service After Move-in in PH details' },
+        overlapping_pre_move_in_details: { title: 'Overlapping Homeless Service After Move-in in PH details', sheet_title: 'Overlap Homeless After Move-in' },
         overlapping_post_move_in: { title: 'Overlapping Moved-in PH' },
-        overlapping_post_move_in_details: { title: 'Overlapping Moved-in PH details' },
+        overlapping_post_move_in_details: { title: 'Overlapping Moved-in PH details', sheet_title: 'Overlap Moved-in PH Details' },
         ch_at_most_recent_entry: { title: 'Chronically Homeless at Most-Recent Entry' },
         ch_at_any_entry: { title: 'Chronically Homeless at Any Entry' },
       }.freeze

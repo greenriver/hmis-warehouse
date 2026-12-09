@@ -14,10 +14,16 @@ RSpec.describe 'HmisDataQualityTool::WarehouseReports::ReportsController#items o
 
   let!(:report_definition) { create(:touch_point_report, url: 'hmis_data_quality_tool/warehouse_reports/reports', name: 'HMIS Data Quality Tool') }
   let!(:psh_project) { create_project(project_type: 3) }
-  let!(:outside_psh_project) { create_project(project_type: 3) }
+  let!(:outside_data_source) { create(:source_data_source, name: 'Outside Source Name', short_name: 'OSN') }
+  let!(:outside_organization) { create(:hud_organization, data_source: outside_data_source) }
+  let!(:outside_psh_project) do
+    create(:hud_project, project_type: 3, organization: outside_organization, data_source: outside_data_source, ContinuumProject: 1).tap do |project|
+      create(:hud_project_coc, project: project, ProjectID: project.ProjectID, data_source: outside_data_source, coc_code: 'MA-500')
+    end
+  end
   let!(:client) { create_client_with_warehouse_link }
   let!(:second_source_client) do
-    create(:hud_client, data_source: data_source, dob: client.DOB).tap do |source_client|
+    create(:hud_client, data_source: outside_data_source, dob: client.DOB, PersonalID: 'OUTSIDE-PID').tap do |source_client|
       create(:warehouse_client, destination_id: client.destination_client.id, source_id: source_client.id)
     end
   end
@@ -26,7 +32,7 @@ RSpec.describe 'HmisDataQualityTool::WarehouseReports::ReportsController#items o
   before do
     HmisDataQualityTool::Goal.create!(coc_code: 'MA-500', global_overlap_checks: true)
     @inside_enrollment = create_enrollment(client: client, project: psh_project, entry_date: '2022-11-15'.to_date, exit_date: '2023-01-15'.to_date, move_in_date: '2022-12-01'.to_date)
-    @outside_enrollment = create_enrollment(client: second_source_client, project: outside_psh_project, entry_date: '2022-11-20'.to_date, exit_date: '2023-02-01'.to_date, move_in_date: '2022-12-10'.to_date)
+    @outside_enrollment = create_outside_enrollment(client: second_source_client, project: outside_psh_project, entry_date: '2022-11-20'.to_date, exit_date: '2023-02-01'.to_date, move_in_date: '2022-12-10'.to_date)
     @report = setup_report([psh_project.id])
     reports_collection = create(:collection)
     reports_collection.set_viewables({ reports: [report_definition.id], projects: [psh_project.id] })
@@ -36,6 +42,21 @@ RSpec.describe 'HmisDataQualityTool::WarehouseReports::ReportsController#items o
 
   after do
     HmisDataQualityTool::Goal.where(coc_code: 'MA-500').destroy_all
+  end
+
+  # create_enrollment builds in the main data source; move the enrollment and its exit to the outside one
+  def create_outside_enrollment(enrollment_id: 'OUTSIDE-EID', **args)
+    enrollment = create_enrollment(**args)
+    GrdaWarehouse::Hud::Exit.where(data_source_id: data_source.id, EnrollmentID: enrollment.EnrollmentID).update_all(data_source_id: outside_data_source.id, EnrollmentID: enrollment_id)
+    enrollment.update!(data_source_id: outside_data_source.id, EnrollmentID: enrollment_id)
+    enrollment
+  end
+
+  def detail_rows(page)
+    page.all('td table').flat_map do |table|
+      headers = table.all('th').map(&:text)
+      table.all('tr').map { |tr| headers.zip(tr.all('td').map(&:text)).to_h if tr.all('td').any? }.compact
+    end
   end
 
   def limited_user
@@ -59,7 +80,7 @@ RSpec.describe 'HmisDataQualityTool::WarehouseReports::ReportsController#items o
 
       expect(page).to have_css('td table th', text: 'HMIS Personal ID')
       expect(page).to have_css('td table th', text: 'Entry Date')
-      expect(response.body).not_to include('"entry_date":')
+      expect(page).not_to have_css('td pre')
     end
 
     it 'shows each overlapping enrollment its own Personal ID and the in-report project name' do
@@ -79,15 +100,26 @@ RSpec.describe 'HmisDataQualityTool::WarehouseReports::ReportsController#items o
     it 'redacts the outside enrollment project name and identifiers for a user limited to the report project' do
       sign_in limited_user
       page = items_page
-      outside_row = page.all('td table tr').map { |tr| tr.all('td').map(&:text) }.detect { |cells| cells.include?('Yes') }
+      outside_row = detail_rows(page).detect { |row| row['Outside Report'] == 'Yes' }
 
-      expect(outside_row).to include('(Redacted)', '(Project Name Redacted)')
-      expect(page.all('td').map(&:text)).not_to include(second_source_client.PersonalID.to_s, @outside_enrollment.EnrollmentID.to_s, outside_psh_project.ProjectName)
+      expect(outside_row).to include('Project' => '(Project Name Redacted)')
+      expect(outside_row.values_at('HMIS Personal ID', 'HMIS Enrollment ID', 'Data Source')).to eq(['(Redacted)'] * 3)
+      expect(page.all('td').map(&:text)).not_to include('OUTSIDE-PID', 'OUTSIDE-EID', outside_data_source.name, outside_psh_project.ProjectName)
+    end
+  end
+
+  describe 'non-overlap drilldowns' do
+    it 'does not build the overlap details lookup' do
+      expect_any_instance_of(HmisDataQualityTool::Report).not_to receive(:overlap_details_lookup)
+
+      get items_hmis_data_quality_tool_warehouse_reports_report_path(@report, key: 'Race')
+
+      expect(response).to have_http_status(:ok)
     end
   end
 
   describe 'Excel download' do
-    let(:detail_sheet_name) { 'Overlapping Moved-in PH details' }
+    let(:detail_sheet_name) { 'Overlap Moved-in PH Details' }
 
     def workbook
       get items_hmis_data_quality_tool_warehouse_reports_report_path(@report, key: items_key, format: :xlsx)
@@ -163,7 +195,7 @@ RSpec.describe 'HmisDataQualityTool::WarehouseReports::ReportsController#items o
       cells = book.sheets.flat_map { |name| rows_of(book, name).flatten.compact.map(&:to_s) }
       outside_row = rows_of(book, detail_sheet_name).detect { |row| row.include?('Yes') }
 
-      expect(cells).not_to include(second_source_client.PersonalID.to_s, @outside_enrollment.EnrollmentID.to_s, outside_psh_project.ProjectName)
+      expect(cells).not_to include('OUTSIDE-PID', 'OUTSIDE-EID', outside_data_source.name, outside_psh_project.ProjectName)
       expect(outside_row).to include('(Redacted)', '(Project Name Redacted)')
       expect(outside_row.values_at(2, 3, 4)).to eq(['(Redacted)'] * 3)
     end
@@ -173,7 +205,7 @@ RSpec.describe 'HmisDataQualityTool::WarehouseReports::ReportsController#items o
 
       before do
         create_enrollment(client: empty_client, project: psh_project, entry_date: '2022-11-15'.to_date, exit_date: '2023-01-15'.to_date, move_in_date: '2022-12-01'.to_date)
-        create_enrollment(client: empty_client, project: outside_psh_project, entry_date: '2022-11-20'.to_date, exit_date: '2023-02-01'.to_date, move_in_date: '2022-12-10'.to_date)
+        create_enrollment(client: empty_client, project: create_project(project_type: 3), entry_date: '2022-11-20'.to_date, exit_date: '2023-02-01'.to_date, move_in_date: '2022-12-10'.to_date)
         @report = setup_report([psh_project.id])
         HmisDataQualityTool::Client.where(report_id: @report.id, client_id: empty_client.id).update_all(overlapping_post_move_in_details: [])
       end
