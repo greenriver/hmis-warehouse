@@ -61,7 +61,7 @@ class StructuredDataTable
 
   # The header sits in tbody because the report tables make every thead th sticky.
   def header_row
-    html.content_tag(:tr) { html.safe_join(columns.values.map { |label| html.content_tag(:th, label) }) }
+    html.content_tag(:tr) { html.safe_join(columns.values.map { |label| html.content_tag(:th, label, class: 'text-nowrap') }) }
   end
 
   def body_row(row)

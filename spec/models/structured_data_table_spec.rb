@@ -104,6 +104,15 @@ RSpec.describe StructuredDataTable do
       expect(Capybara.string(html)).to have_css('table.table.table-sm.table-bordered.mb-0 tbody tr:first-child th', text: 'A')
     end
 
+    it 'keeps every header title on one line' do
+      html = table([{ a: 1, b: 2 }], columns: { 'a' => 'A long column title' }).to_html
+      page = Capybara.string(html)
+
+      expect(page).to have_css('th.text-nowrap', count: 2)
+      expect(page).not_to have_css('th:not(.text-nowrap)')
+      expect(page).not_to have_css('td.text-nowrap')
+    end
+
     it 'renders one body row per flattened row, with nil as an empty cell' do
       html = table([{ a: 1, b: nil }, { a: 2, b: 'x' }]).to_html
       cells = Capybara.string(html).all('tbody tr:not(:first-child)').map { |tr| tr.all('td').map(&:text) }
