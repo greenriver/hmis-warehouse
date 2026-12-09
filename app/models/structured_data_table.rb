@@ -74,7 +74,7 @@ class StructuredDataTable
     case cell
     when nil then ''
     when true, false then boolean_formatter.call(cell)
-    else cell.to_s
+    else String.new(cell.to_s)
     end
   end
 

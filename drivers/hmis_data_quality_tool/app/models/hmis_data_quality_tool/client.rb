@@ -24,6 +24,7 @@ module HmisDataQualityTool
 
     REDACTED_PROJECT_NAME = '(Project Name Redacted)'
     REDACTED_IDENTIFIER = '(Redacted)'
+    EMPTY_OVERLAP_LOOKUP = { project_names: {}, real_name_project_ids: Set.new, identifiers: {} }.freeze
     OVERLAP_DETAIL_COLUMNS = [
       :overlapping_entry_exit_details,
       :overlapping_nbn_details,

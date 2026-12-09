@@ -81,6 +81,7 @@ RSpec.describe 'HmisDataQualityTool::WarehouseReports::ReportsController#items o
       expect(page).to have_css('td table th', text: 'HMIS Personal ID')
       expect(page).to have_css('td table th', text: 'Entry Date')
       expect(page).not_to have_css('td pre')
+      expect(page).not_to have_css('td table a')
     end
 
     it 'shows each overlapping enrollment its own Personal ID and the in-report project name' do

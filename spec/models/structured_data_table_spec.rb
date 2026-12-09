@@ -90,6 +90,13 @@ RSpec.describe StructuredDataTable do
       expect(html).not_to include('<script')
     end
 
+    it 'escapes html-safe cell values' do
+      html = table([{ 'a' => '<script>x</script>'.html_safe }]).to_html
+
+      expect(html).to include('&lt;script&gt;')
+      expect(html).not_to include('<script>')
+    end
+
     it 'puts the header row in tbody so sticky thead styling does not apply' do
       html = table([{ a: 1 }]).to_html
 
