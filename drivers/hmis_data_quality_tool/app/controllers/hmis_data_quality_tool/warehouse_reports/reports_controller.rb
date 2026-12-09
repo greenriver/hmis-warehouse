@@ -115,7 +115,8 @@ module HmisDataQualityTool::WarehouseReports
       end
 
       @result = @report.result_from_key(@key)
-      @items = @report.items_for(@key)
+      # items_for creates a cell for any key, so an unknown key skips it
+      @items = @key.nil? ? [] : @report.items_for(@key)
 
       # Preload project dependencies for PII policy checks
       all_project_ids = all_project_ids_from_items(@items)

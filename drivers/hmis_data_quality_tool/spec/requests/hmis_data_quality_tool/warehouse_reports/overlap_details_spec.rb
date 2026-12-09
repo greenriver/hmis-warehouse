@@ -115,6 +115,12 @@ RSpec.describe 'HmisDataQualityTool::WarehouseReports::ReportsController#items o
 
       expect(response).to have_http_status(:ok)
     end
+
+    it 'does not create a report cell for the unknown key' do
+      expect do
+        get items_hmis_data_quality_tool_warehouse_reports_report_path(@report, key: 'Not A Section')
+      end.not_to change { @report.report_cells.count }
+    end
   end
 
   describe 'non-overlap drilldowns' do
@@ -204,7 +210,9 @@ RSpec.describe 'HmisDataQualityTool::WarehouseReports::ReportsController#items o
       personal_ids = [2, 3].map { |row| book.cell(row, 3) }
 
       expect(personal_ids).to include('00123')
-      expect([2, 3].map { |row| book.celltype(row, 3) }).to all(eq(:string))
+      [3, 4, 11].each do |column|
+        expect([2, 3].map { |row| book.celltype(row, column) }).to all(eq(:string))
+      end
     end
 
     it 'redacts the outside enrollment on every worksheet for a user limited to the report project' do
