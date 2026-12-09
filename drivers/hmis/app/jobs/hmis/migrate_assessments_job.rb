@@ -299,8 +299,7 @@ module Hmis
         end
 
         assessment = Hmis::Hud::CustomAssessment.new(
-          **uniq_attributes.merge(metadata_attributes),
-          user: hud_or_system_user(metadata_attributes[:user_id]),
+          **uniq_attributes.merge(metadata_attributes, user_id: hud_or_system_user_id(metadata_attributes[:user_id])),
           wip: false,
         )
 
@@ -375,7 +374,7 @@ module Hmis
     # preserving IDs. Returns the FormProcessor.
     def reconcile_existing_assessment(existing_assessment, metadata_attributes, hud_reference_columns)
       existing_assessment.assign_attributes(**metadata_attributes)
-      existing_assessment.user = hud_or_system_user(metadata_attributes[:user_id])
+      existing_assessment.user_id = hud_or_system_user_id(metadata_attributes[:user_id])
 
       # Reset the HUD columns first, so references removed since the last import are cleared.
       # Then apply the new values. Non-HUD columns are left untouched.
@@ -438,9 +437,10 @@ module Hmis
       @hud_users_by_id ||= Hmis::Hud::User.where(data_source_id: data_source_id).index_by(&:user_id)
     end
 
-    # Resolve the HUD user for a given UserID, falling back to the system user when not found.
-    def hud_or_system_user(user_id)
-      hud_users_by_id[user_id] || system_user
+    # Resolve a UserID to a known HUD user's, else the system user's. Returns the ID because assigning
+    # the cached user as `user` appends each assessment to its in-memory `assessments` for the whole run.
+    def hud_or_system_user_id(user_id)
+      (hud_users_by_id[user_id] || system_user).user_id
     end
 
     def project_scope
