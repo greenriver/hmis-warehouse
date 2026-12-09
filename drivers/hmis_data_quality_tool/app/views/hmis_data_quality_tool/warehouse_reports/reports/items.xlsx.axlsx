@@ -32,7 +32,7 @@ item_values = @items.map do |item|
   headers.keys.index_with { |k| item.download_value(k, pii_policy: pii_policy, overlap_lookup: @overlap_lookup) }
 end
 
-structured_keys = headers.keys.select { |k| (item_class || @items.first&.class)&.structured_value_column_labels(k).present? }
+structured_keys = headers.keys.select { |k| item_class&.structured_value_column_labels(k).present? }
 main_keys = headers.keys - structured_keys
 reference_key = headers.keys.first
 
@@ -68,12 +68,12 @@ structured_keys.each do |k|
   entries = detail_rows[k]
   next if entries.empty?
 
-  columns = structured_data_columns(entries.map { |entry| entry[:row] }, columns: (item_class || @items.first.class).structured_value_column_labels(k))
+  columns = structured_data_columns(entries.map { |entry| entry[:row] }, columns: item_class.structured_value_column_labels(k))
   wb.add_worksheet(name: sheet_name.call(headers[k][:sheet_title] || headers[k][:title])) do |sheet|
     sheet.add_row([headers[reference_key][:title]] + columns.values, style: title)
     entries.each do |entry|
       values = [entry[:reference]]
-      types = [:string]
+      types = [nil]
       styles = [nil]
       columns.each_key do |column|
         value = entry[:row][column]

@@ -169,6 +169,16 @@ RSpec.describe 'HmisDataQualityTool::WarehouseReports::ReportsController#items o
       expect(by_personal_id[client.PersonalID.to_s][5]).to eq(psh_project.ProjectName)
     end
 
+    it 'writes the client ID reference cell with the same numeric type as the main sheet' do
+      book = workbook
+      main_type = book.celltype(2, 1, book.sheets.first)
+      detail_types = [2, 3].map { |row| book.celltype(row, 1, detail_sheet_name) }
+
+      expect(book.cell(2, 1, book.sheets.first)).to eq(client.destination_client.id)
+      expect(main_type).to eq(:float)
+      expect(detail_types).to all(eq(main_type))
+    end
+
     it 'writes date columns as dates' do
       book = workbook
       book.default_sheet = detail_sheet_name
