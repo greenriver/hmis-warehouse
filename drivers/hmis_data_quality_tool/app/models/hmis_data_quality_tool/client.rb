@@ -79,6 +79,11 @@ module HmisDataQualityTool
       key.to_sym.in?(OVERLAP_DETAIL_COLUMNS) ? OVERLAP_DETAIL_LABELS : {}
     end
 
+    # Structured columns holding identifiers, written as text so leading zeros survive.
+    def self.structured_value_text_columns(key)
+      key.to_sym.in?(OVERLAP_DETAIL_COLUMNS) ? ['id', 'personal_id', 'hmis_enrollment_id'] : []
+    end
+
     # Overlap detail entries across all overlap columns, with string keys
     def overlap_entries
       OVERLAP_DETAIL_COLUMNS.flat_map do |column|

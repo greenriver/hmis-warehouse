@@ -39,15 +39,16 @@
               - headers.each_key do |k|
                 -# - value = item.public_send(k)
                 - value = item.download_value(k, pii_policy: pii_policy, overlap_lookup: @overlap_lookup)
+                - formatted_value = formatted_cell(value)
                 %td
                   - if k.to_s == 'destination_client_id'
                     = link_to_if @report.can_see_client_details?(current_user), value, appropriate_client_path(item[k])
                     %a{href: '#', class: ['btn', 'btn-sm'], data: { 'bs-toggle' => :popover, 'bs-title' => 'Client Information', 'bs-url' => api_client_path(item.client_id), 'bs-html' => 'true' }}
                       %i.icon-info
                   - elsif k.to_s == 'hmis_enrollment_id'
-                    = hmis_external_link(item.enrollment, data_source: item.data_source, user: current_user, wrapper_class: nil, text: formatted_cell(value), icon_class: nil, icon_style: nil) || formatted_cell(value)
+                    = hmis_external_link(item.enrollment, data_source: item.data_source, user: current_user, wrapper_class: nil, text: formatted_value, icon_class: nil, icon_style: nil) || formatted_value
                   - elsif k.to_s == 'personal_id'
-                    = hmis_external_link(item.client, data_source: item.data_source, user: current_user, wrapper_class: nil, text: formatted_cell(value), icon_class: nil, icon_style: nil) || formatted_cell(value)
+                    = hmis_external_link(item.client, data_source: item.data_source, user: current_user, wrapper_class: nil, text: formatted_value, icon_class: nil, icon_style: nil) || formatted_value
                   - else
                     = formatted_cell(value, columns: item.class.structured_value_column_labels(k))
     = content_for :page_js do

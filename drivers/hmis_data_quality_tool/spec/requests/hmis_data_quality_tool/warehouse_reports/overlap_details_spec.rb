@@ -142,7 +142,7 @@ RSpec.describe 'HmisDataQualityTool::WarehouseReports::ReportsController#items o
       main_header = workbook.sheet(0).row(1)
 
       expect(main_header).to include('Warehouse Client ID', 'Overlapping Moved-in PH')
-      expect(main_header).not_to include(detail_sheet_name)
+      expect(main_header).not_to include('Overlapping Moved-in PH details')
     end
 
     it 'writes labelled columns that no row lacks, led by the main-sheet row reference' do

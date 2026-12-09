@@ -36,8 +36,6 @@ structured_keys = headers.keys.select { |k| item_class&.structured_value_column_
 main_keys = headers.keys - structured_keys
 reference_key = headers.keys.first
 
-# Structured columns holding identifiers are written as text so leading zeros survive.
-text_columns = ['id', 'personal_id', 'hmis_enrollment_id']
 date_value = lambda do |value|
   next value if value.is_a?(Date)
   next unless value.is_a?(String) && value.match?(/\A\d{4}-\d{2}-\d{2}\z/)
@@ -68,6 +66,7 @@ structured_keys.each do |k|
   entries = detail_rows[k]
   next if entries.empty?
 
+  text_columns = item_class.structured_value_text_columns(k)
   columns = structured_data_columns(entries.map { |entry| entry[:row] }, columns: item_class.structured_value_column_labels(k))
   wb.add_worksheet(name: sheet_name.call(headers[k][:sheet_title] || headers[k][:title])) do |sheet|
     sheet.add_row([headers[reference_key][:title]] + columns.values, style: title)

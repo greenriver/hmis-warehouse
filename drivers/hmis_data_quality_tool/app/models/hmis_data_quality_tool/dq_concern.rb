@@ -25,6 +25,10 @@ module HmisDataQualityTool::DqConcern
       {}
     end
 
+    def self.structured_value_text_columns(_key)
+      []
+    end
+
     def self.section_title(slug, report)
       sections(report)[slug].try(:[], :title)
     end
