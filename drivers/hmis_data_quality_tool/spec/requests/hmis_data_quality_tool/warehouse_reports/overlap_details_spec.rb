@@ -207,14 +207,14 @@ RSpec.describe 'HmisDataQualityTool::WarehouseReports::ReportsController#items o
 
       book = workbook
       book.default_sheet = detail_sheet_name
-      personal_ids = [2, 3].map { |row| book.cell(row, 3) }
-
-      expect(personal_ids).to include('00123')
       titles = ['HMIS Personal ID', 'HMIS Enrollment ID', 'Warehouse Enrollment ID']
       header = (1..book.last_column).map { |column| book.cell(1, column) }
-      columns = titles.map { |title| header.index(title)&.succ }
 
-      expect(columns).to all(be_a(Integer))
+      expect(header).to include(*titles)
+      columns = titles.map { |title| header.index(title).succ }
+      personal_ids = [2, 3].map { |row| book.cell(row, columns.first) }
+
+      expect(personal_ids).to include('00123')
       columns.each do |column|
         expect([2, 3].map { |row| book.celltype(row, column) }).to all(eq(:string))
       end
