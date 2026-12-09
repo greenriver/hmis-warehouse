@@ -73,7 +73,7 @@ module HmisDataQualityTool
     def resolve_overlap_details(key, value, lookup)
       return value unless key.to_sym.in?(OVERLAP_DETAIL_COLUMNS)
 
-      self.class.resolve_overlap_details(value, lookup)
+      self.class.resolve_overlap_details(value, lookup || EMPTY_OVERLAP_LOOKUP)
     end
 
     def self.structured_value_column_labels(key)

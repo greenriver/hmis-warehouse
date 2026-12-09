@@ -152,11 +152,13 @@ RSpec.describe HmisDataQualityTool::Report, type: :model do
             expect(displayed_inside_entry(user_with_client_access)['id']).to eq(@inside_enrollment.id)
           end
 
-          it 'redacts the outside entry when no lookup is supplied' do
+          it 'redacts the outside and in-report entries when no lookup is supplied' do
             details = item.download_value(:overlapping_entry_exit_details, pii_policy: pii_policy, overlap_lookup: nil)
             outside = details.first.detect { |en| en['outside_report'] == 'Yes' }
+            inside = details.first.detect { |en| en['outside_report'] == 'No' }
 
             expect(outside).to include('project' => '(Project Name Redacted)', 'personal_id' => '(Redacted)')
+            expect(inside).to include('project' => '(Project Name Redacted)', 'personal_id' => '(Redacted)')
           end
 
           describe 'identifiers' do

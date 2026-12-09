@@ -80,7 +80,7 @@ module HmisDataQualityTool::DqConcern
     def download_value(key, pii_policy:, overlap_lookup: nil)
       translator = self.class.detail_headers[key][:translator]
       value = transform_value(key, public_send(key), pii_policy)
-      value = resolve_overlap_details(key, value, overlap_lookup || HmisDataQualityTool::Client::EMPTY_OVERLAP_LOOKUP)
+      value = resolve_overlap_details(key, value, overlap_lookup)
       return translator.call(value) if translator.present?
       return value == true ? 'Yes' : 'No' if value.in?([true, false])
 
