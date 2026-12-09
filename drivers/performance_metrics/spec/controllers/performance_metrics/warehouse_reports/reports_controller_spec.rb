@@ -29,5 +29,11 @@ RSpec.describe PerformanceMetrics::WarehouseReports::ReportsController, type: :c
       expect(page).not_to have_css('table')
       expect(JSON.parse(page.find('pre').text)).to eq(value)
     end
+
+    it 'renders a nested true value through the yes_no helper' do
+      page = render_cell([{ 'flag' => true }])
+
+      expect(page.all('td').map(&:text)).to eq([Capybara.string(controller.view_context.yes_no(true)).text])
+    end
   end
 end
