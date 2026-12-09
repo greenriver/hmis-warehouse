@@ -119,7 +119,7 @@ RSpec.describe 'HmisDataQualityTool::WarehouseReports::ReportsController#items o
     it 'does not create a report cell for the unknown key' do
       expect do
         get items_hmis_data_quality_tool_warehouse_reports_report_path(@report, key: 'Not A Section')
-      end.not_to change { @report.report_cells.count }
+      end.not_to(change { @report.report_cells.count })
     end
   end
 
