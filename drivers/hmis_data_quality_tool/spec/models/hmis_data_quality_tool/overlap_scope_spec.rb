@@ -190,10 +190,12 @@ RSpec.describe HmisDataQualityTool::Report, type: :model do
             end
 
             it 'redacts identifiers of an outside entry stored without a project id' do
-              item.overlapping_entry_exit_details = [[
-                { 'id' => @outside_enrollment.id, 'project_id' => nil, 'outside_report' => true },
-                { 'id' => @inside_enrollment.id, 'project_id' => report_project.id },
-              ]]
+              item.overlapping_entry_exit_details = [
+                [
+                  { 'id' => @outside_enrollment.id, 'project_id' => nil, 'outside_report' => true },
+                  { 'id' => @inside_enrollment.id, 'project_id' => report_project.id },
+                ],
+              ]
 
               expect(identifiers(displayed_outside_entry(user_with_client_access)).values).to eq(['(Redacted)'] * 3)
               expect(identifiers(displayed_inside_entry(user_with_client_access))).to eq(identifiers_of(@inside_enrollment))

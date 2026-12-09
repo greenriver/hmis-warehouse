@@ -20,7 +20,7 @@ RSpec.describe StructuredDataHelper, type: :helper do
     rows = helper.structured_data_rows(value)
 
     expect(helper.structured_data_columns(rows, columns: { 'project' => 'Project' })).to eq(
-      'group' => 'Group', 'project' => 'Project', 'id' => 'Id'
+      'group' => 'Group', 'project' => 'Project', 'id' => 'Id',
     )
   end
 
