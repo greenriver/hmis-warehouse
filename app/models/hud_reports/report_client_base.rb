@@ -14,7 +14,7 @@ module HudReports
     has_many :report_clients, as: :universe_membership, dependent: :destroy
 
     def display_value(col, pii_policy:, include_content_tag: true, cell_val: nil, calculate_cell: true)
-      cell_val = fetch_cell_value(col) if calculate_cell
+      cell_val = structured_value(col.to_s, fetch_cell_value(col)) if calculate_cell
 
       return format_complex_value(col, cell_val, pii_policy, include_content_tag) if cell_val.is_a?(Array) || cell_val.is_a?(Hash)
       return format_boolean(cell_val, include_content_tag) if cell_val.in?([true, false])
@@ -80,6 +80,16 @@ module HudReports
 
     private
 
+    # Subclasses reshape a stored value here, e.g. into rows that read as a table.
+    def structured_value(_col, value)
+      value
+    end
+
+    # Subclasses label the columns of a structured value here; unlabeled keys are humanized.
+    def structured_value_column_labels(_col)
+      {}
+    end
+
     def fetch_cell_value(col)
       # We are expecting some columns to come through with a dot notation.
       # This will separate the object and method in order to call the appropriate column/method
@@ -106,7 +116,7 @@ module HudReports
         end
       end
 
-      return StructuredDataTable.new(value).to_html if include_content_tag
+      return StructuredDataTable.new(value, columns: structured_value_column_labels(col.to_s)).to_html if include_content_tag
 
       value
     end
