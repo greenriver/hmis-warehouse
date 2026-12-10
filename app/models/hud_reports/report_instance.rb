@@ -30,6 +30,8 @@ module HudReports
     attr_accessor :active_job
 
     belongs_to :user, optional: true
+    # Set when another report ran this one as part of its own run.
+    belongs_to :parent_report, polymorphic: true, optional: true
     has_many :report_cells # , dependent: :destroy # for the moment, this is too slow
     has_many :universe_cells, -> do
       universe
@@ -56,6 +58,14 @@ module HudReports
 
     def mark_snapshot_completed!
       update!(snapshot_status: HudReports::GeneratorBase::COMPLETED)
+    end
+
+    # A link back to the report that ran this one, for the viewer, or nil when there isn't one they can open.
+    # @return [Hash, nil] { label:, path: }
+    def parent_report_link(user, table: nil, cell: nil)
+      return unless parent_report.respond_to?(:sub_report_link)
+
+      parent_report.sub_report_link(self, user: user, table: table, cell: cell)
     end
 
     def policy_class
@@ -89,8 +99,10 @@ module HudReports
       HudReports::ReportInstance.report_definition_url_for(report_name)
     end
 
-    def self.from_filter(filter, report_name, build_for_questions:)
+    # Pass parent_report when another report runs this one; see HudReports::SubReportParent.
+    def self.from_filter(filter, report_name, build_for_questions:, parent_report: nil)
       new(
+        parent_report: parent_report,
         report_name: report_name,
         build_for_questions: build_for_questions,
         remaining_questions: build_for_questions,
