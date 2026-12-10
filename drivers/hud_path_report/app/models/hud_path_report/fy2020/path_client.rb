@@ -86,6 +86,12 @@ module HudPathReport::Fy2020
       [[source, label], [amount, INCOME_AMOUNT_LABELS.fetch(amount)]]
     end.to_h.merge(BENEFIT_AND_INSURANCE_LABELS).freeze
 
+    INCOME_SPEC = StructuredData::ColumnSpec.new(labels: INCOME_LABELS)
+
+    def self.structured_value_spec(col)
+      col.in?(INCOME_COLUMNS) ? INCOME_SPEC : StructuredData::ColumnSpec::NONE
+    end
+
     private def structured_value(col, value)
       case col
       when 'services' then service_rows(value)
@@ -93,10 +99,6 @@ module HudPathReport::Fy2020
       when *INCOME_COLUMNS then income_responses(value)
       else value
       end
-    end
-
-    private def structured_value_column_labels(col)
-      col.in?(INCOME_COLUMNS) ? INCOME_LABELS : {}
     end
 
     # Stored as { date => [service type, ...] }

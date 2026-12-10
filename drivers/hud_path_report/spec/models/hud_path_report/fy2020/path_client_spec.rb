@@ -61,4 +61,9 @@ RSpec.describe HudPathReport::Fy2020::PathClient, type: :model do
   it 'renders nothing for a client with no services' do
     expect(described_class.new(services: {}).display_value('services', pii_policy: pii_policy)).to eq('')
   end
+
+  it 'describes income columns with HUD labels and leaves other columns undescribed' do
+    expect(described_class.structured_value_spec('incomes_at_exit').labels['SSI']).to eq('Supplemental Security Income (SSI)')
+    expect(described_class.structured_value_spec('services')).to eq(StructuredData::ColumnSpec::NONE)
+  end
 end

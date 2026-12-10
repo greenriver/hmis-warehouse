@@ -74,6 +74,11 @@ module HudReports
       []
     end
 
+    # Subclasses describe how the columns of a structured value display; unlabeled keys are humanized.
+    def self.structured_value_spec(_col)
+      StructuredData::ColumnSpec::NONE
+    end
+
     def self.restricted_client_id_columns
       []
     end
@@ -83,11 +88,6 @@ module HudReports
     # Subclasses reshape a stored value here, e.g. into rows that read as a table.
     def structured_value(_col, value)
       value
-    end
-
-    # Subclasses label the columns of a structured value here; unlabeled keys are humanized.
-    def structured_value_column_labels(_col)
-      {}
     end
 
     def fetch_cell_value(col)
@@ -116,7 +116,7 @@ module HudReports
         end
       end
 
-      return StructuredDataTable.new(value, columns: structured_value_column_labels(col.to_s)).to_html if include_content_tag
+      return StructuredData::HtmlTable.render(value, spec: self.class.structured_value_spec(col.to_s)) if include_content_tag
 
       value
     end
