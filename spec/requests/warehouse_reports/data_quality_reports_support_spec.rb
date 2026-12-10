@@ -85,8 +85,8 @@ RSpec.describe 'DataQualityReportsController#support', type: :request do
     excel_file&.unlink
   end
 
-  def get_dob_after_entry(format: nil)
-    get support_project_data_quality_report_path(project, report, individual: true, method: 'dob_after_entry', format: format)
+  def get_dob_after_entry(format: nil, **request_options)
+    get support_project_data_quality_report_path(project, report, individual: true, method: 'dob_after_entry', format: format), **request_options
   end
 
   before do
@@ -106,6 +106,12 @@ RSpec.describe 'DataQualityReportsController#support', type: :request do
 
       expect(response).to have_http_status(:ok)
       expect(table_rows[open_destination_client.id][1..4]).to eq(['Open', 'Doe', 'Redacted', 'XXX-XX-4321'])
+    end
+
+    it 'renders the ajax modal at the extra-large size' do
+      get_dob_after_entry(xhr: true, headers: { 'X-AJAX-MODAL' => 'true', 'Accept' => 'text/html' })
+
+      expect(Capybara.string(response.body)).to have_css('[data-ajax-modal-content-size-value="modal-xl"]')
     end
 
     context 'when the project role grants full SSN and DOB' do

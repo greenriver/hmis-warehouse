@@ -102,6 +102,7 @@ module Types
       bool_field(:can_edit_project_details) { policy.can_edit? }
       bool_field(:can_view_enrollment_details) { policy.can_view_enrollment_details? }
       bool_field(:can_edit_enrollments) { policy.can_edit_enrollments? }
+      bool_field(:can_exit_closed_project_enrollments) { policy.can_exit_closed_project_enrollments? }
       bool_field(:can_manage_units) { policy.can_manage_units? }
       bool_field(:can_update_unit_availability) { policy.can_update_unit_availability? }
       bool_field(:can_manage_outgoing_referrals) { policy.can_send_out_direct_referral? }

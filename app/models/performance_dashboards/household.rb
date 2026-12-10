@@ -39,6 +39,10 @@ class PerformanceDashboards::Household < PerformanceDashboards::Base
     ]
   end
 
+  def self.available_hero_sections
+    ['hero_enrolled', 'hero_entering', 'hero_exiting']
+  end
+
   def self.available_chart_types
     chart_types = [
       'by_household',

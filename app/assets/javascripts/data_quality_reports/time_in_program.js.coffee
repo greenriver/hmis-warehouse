@@ -17,22 +17,18 @@ class App.DataQualityReports.TimeInProgram extends App.DataQualityReports.Base
         x:
           type: "category",
           categories: @data['labels']
+      tooltip:
+        format:
+          name: (name) -> App.util.escapeHtml(name)
   _follow_link: (d, element) =>
     return unless @support_url
     # Do nothing by default
     project_id = @data.projects[d.name]
     label = @data.labels[d.index]
     range = @data.ranges[label]
-    if @support_url.includes('individual') # VersionFour support links are different
-      url = @support_url + "&selected_project_id=#{project_id}&metric=#{range}"
-    else
-      url = @support_url + "_#{project_id}_#{range}&layout=false"
+    url = @support_url + "&selected_project_id=#{encodeURIComponent(project_id)}&metric=#{encodeURIComponent(range)}"
     if project_id?
-      $('.modal .modal-content').html('Loading...')
-      $('.modal').modal('show')
-      $('.modal .modal-content').load url, (response, status, xhr) ->
-        if xhr.status != 200
-          $('.modal .modal-content').html(response)
+      window.ajaxModalInstance.loadUrl(url)
 
   _over: (d) =>
     $('html,body').css('cursor', 'pointer')

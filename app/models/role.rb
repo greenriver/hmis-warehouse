@@ -225,6 +225,12 @@ class Role < ApplicationRecord
         category: 'Client Access',
         sub_category: 'General Client Access',
       },
+      can_view_restricted_clients: {
+        description: 'Lets the user see restricted clients as if they were not restricted, for clients with an enrollment at a project where this permission is assigned. The user can search for these clients by name and SSN. Whether the user sees their name, SSN, date of birth, photo, or HIV status still depends on the user\'s other permissions. Note: downloads the user creates, including HMIS CSV exports, may include unredacted records for restricted clients for anyone who can download them.',
+        administrative: false,
+        category: 'Client Access',
+        sub_category: 'General Client Access',
+      },
       can_view_client_enrollments_with_roi: {
         description: 'When combined with an Entity Group through an Access Control, exposes enrollments at projects in the entity group for clients with an active ROI in a CoC assigned to the user.',
         administrative: false,
@@ -264,7 +270,7 @@ class Role < ApplicationRecord
         sub_category: 'Administrative',
       },
       can_mark_clients_as_restricted: {
-        description: 'Ability to mark and unmark clients as restricted. A restricted client\'s name, SSN, date of birth, photo, and HIV status are hidden from every warehouse user. Applies to clients enrolled at projects the user can access. When removing a restriction, the confirmation shows the client\'s last name, subject to the user\'s name permission, so they can confirm the right client.',
+        description: 'Ability to mark and unmark clients as restricted. A restricted client\'s name, SSN, date of birth, photo, and HIV status are hidden from every warehouse user except those who can view restricted clients at a project where the client is or was enrolled. Applies to clients enrolled at projects the user can access. When removing a restriction, the confirmation shows the client\'s last name, subject to the user\'s name permission, so they can confirm the right client.',
         administrative: true,
         category: 'Client Access',
         sub_category: 'Administrative',

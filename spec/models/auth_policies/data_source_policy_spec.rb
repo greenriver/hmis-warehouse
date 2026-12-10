@@ -184,6 +184,60 @@ RSpec.describe GrdaWarehouse::AuthPolicies::DataSourcePolicy, type: :model do
     end
   end
 
+  describe '#can_resume_imports?' do
+    context 'with user access control permissions' do
+      let(:user) { create(:acl_user) }
+      let(:policy) { User.find(user.id).policy_for(data_source) }
+      let(:collection) { create(:collection) }
+
+      before { collection.set_viewables({ data_sources: [data_source.id] }) }
+
+      it 'allows a user with the upload permission from a grant on the data source' do
+        setup_access_control(user, upload_only_role, collection)
+        expect(policy.can_resume_imports?).to be true
+      end
+
+      it 'denies a user whose grant on the data source lacks the upload permission' do
+        setup_access_control(user, edit_only_role, collection)
+        setup_access_control(user, upload_only_role, create(:collection))
+        expect(policy.can_resume_imports?).to be false
+      end
+    end
+
+    context 'with legacy user permissions' do
+      let(:access_group) { create(:access_group) }
+      let(:user) do
+        user = create(:user)
+        role.add(user)
+        access_group.add(user)
+        user
+      end
+      let(:policy) { User.find(user.id).policy_for(data_source) }
+
+      context 'with the upload permission' do
+        let(:role) { upload_only_role }
+
+        it 'allows the user when their access group includes the data source' do
+          access_group.add_viewable(data_source)
+          expect(policy.can_resume_imports?).to be true
+        end
+
+        it 'denies the user when their access group does not include the data source' do
+          expect(policy.can_resume_imports?).to be false
+        end
+      end
+
+      context 'without the upload permission' do
+        let(:role) { edit_only_role }
+
+        it 'denies the user even when their access group includes the data source' do
+          access_group.add_viewable(data_source)
+          expect(policy.can_resume_imports?).to be false
+        end
+      end
+    end
+  end
+
   describe 'import monitoring checks' do
     let(:user) { create(:acl_user) }
     let(:collection) { create(:collection) }

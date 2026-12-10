@@ -12,8 +12,7 @@ class NonHmisUploadsController < ApplicationController
 
   def index
     attributes = GrdaWarehouse::NonHmisUpload.column_names - ['import_errors', 'content']
-    @uploads = upload_source.select(*attributes).
-      where(data_source_id: @data_source.id).
+    @uploads = data_source_uploads.select(*attributes).
       order(created_at: :desc)
     @pagy, @uploads = pagy(@uploads)
   end
@@ -23,7 +22,7 @@ class NonHmisUploadsController < ApplicationController
   end
 
   def show
-    @upload = upload_source.find(params[:id].to_i)
+    @upload = data_source_uploads.find(params[:id].to_i)
     send_data(@upload.file_data, type: @upload.content_type, filename: @upload.filename.presence || 'upload')
   end
 
@@ -71,11 +70,15 @@ class NonHmisUploadsController < ApplicationController
   end
 
   def data_source_source
-    GrdaWarehouse::DataSource.viewable_by current_user
+    GrdaWarehouse::DataSource.non_hmis_uploadable_by(current_user)
   end
 
   def upload_source
     GrdaWarehouse::NonHmisUpload
+  end
+
+  def data_source_uploads
+    upload_source.where(data_source_id: @data_source.id)
   end
 
   def set_data_source

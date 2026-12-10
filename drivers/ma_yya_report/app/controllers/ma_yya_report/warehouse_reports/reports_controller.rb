@@ -9,20 +9,21 @@
 module MaYyaReport::WarehouseReports
   class ReportsController < ApplicationController
     include WarehouseReportAuthorization
-    before_action :set_report, only: [:show, :destroy, :details, :reload_from_csv]
+    include AjaxModalRails::Controller
+    before_action :set_report, only: [:show, :destroy, :details, :reload_from_csv, :criteria]
 
     def index
       if params[:filter].present?
-        @filter = ::Filters::FilterBase.new(user_id: current_user.id)
+        @filter = MaYyaReport::Filter.new(user_id: current_user.id)
         @filter.update(filter_params.merge(user_id: current_user.id))
       else
-        @filter = ::Filters::FilterBase.new(user_id: current_user.id, **default_filter_params)
+        @filter = MaYyaReport::Filter.new(user_id: current_user.id, **default_filter_params)
       end
       @pagy, @reports = pagy(report_scope)
     end
 
     def create
-      @filter = ::Filters::FilterBase.new(user_id: current_user.id).update(filter_params)
+      @filter = MaYyaReport::Filter.new(user_id: current_user.id).update(filter_params)
 
       if @filter.valid?
         @report = report_scope.create(user_id: @filter.user_id, options: report_options(@filter))
@@ -75,6 +76,9 @@ module MaYyaReport::WarehouseReports
       end
     end
 
+    def criteria
+    end
+
     def report_class
       MaYyaReport::Report
     end
@@ -87,11 +91,20 @@ module MaYyaReport::WarehouseReports
     private def filter_params
       return [] unless params[:filter].present?
 
-      params.require(:filter).permit(*::Filters::FilterBase.new(user_id: current_user.id).known_params)
+      permitted = params.require(:filter).permit(*MaYyaReport::Filter.new(user_id: current_user.id).known_params)
+      permitted[:project_group_ids] = viewable_project_group_ids(permitted[:project_group_ids]) if permitted.key?(:project_group_ids)
+      permitted
+    end
+
+    private def viewable_project_group_ids(ids)
+      ids = Array(ids).compact_blank
+      return [] if ids.empty?
+
+      GrdaWarehouse::ProjectGroup.options_for_select(user: current_user, ids: ids).map(&:last)
     end
 
     private def default_filter_params
-      last_report = MaYyaReport::Report.last
+      last_report = report_scope.first
       day_in_last_quarter = Date.current - 90.days
       {
         start: day_in_last_quarter.beginning_of_quarter,

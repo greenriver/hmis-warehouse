@@ -10,10 +10,10 @@ require 'rails_helper'
 
 RSpec.describe HapReport::Report, type: :model do
   before(:all) do
-    HmisCsvTwentyTwenty::Utility.clear!
+    HmisCsvImporter::Utility.clear!
     GrdaWarehouse::Utility.clear!
     import_hmis_csv_fixture(
-      'drivers/hap_report/spec/fixtures/files/fy2020/default',
+      'drivers/hap_report/spec/fixtures/files/default',
       version: 'AutoMigrate',
       run_jobs: true,
     )
@@ -105,7 +105,7 @@ RSpec.describe HapReport::Report, type: :model do
   # describe 'with just NBN projects' do
   #   before(:all) do
   #     import_hmis_csv_fixture(
-  #       'drivers/hap_report/spec/fixtures/files/fy2020/default',
+  #       'drivers/hap_report/spec/fixtures/files/default',
   #       version: 'AutoMigrate',
   #       run_jobs: true,
   #     )

@@ -46,7 +46,7 @@ module HmisCsvTwentyTwentySix::Importer
     def self.hmis_validations
       {
         PersonalID: [
-          class: HmisCsvValidation::NonBlank,
+          class: HmisCsvImporter::HmisCsvValidation::NonBlank,
         ],
         NameDataQuality: [
           {

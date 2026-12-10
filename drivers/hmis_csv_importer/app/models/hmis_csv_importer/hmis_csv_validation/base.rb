@@ -19,6 +19,7 @@ class HmisCsvImporter::HmisCsvValidation::Base < GrdaWarehouseBase
       HmisCsvImporter::HmisCsvValidation::EntryAfterExit,
       HmisCsvImporter::HmisCsvValidation::InclusionInSet,
       HmisCsvImporter::HmisCsvValidation::NonBlankValidation,
+      HmisCsvImporter::HmisCsvValidation::NonBlankValidationHoh,
       HmisCsvImporter::HmisCsvValidation::OneHeadOfHousehold,
       HmisCsvImporter::HmisCsvValidation::ValidFormat,
     ].freeze

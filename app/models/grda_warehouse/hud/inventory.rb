@@ -94,12 +94,6 @@ module GrdaWarehouse::Hud
       where(HouseholdType: HOUSEHOLD_TYPES[:child_only])
     end
 
-    def for_export
-      row = HmisCsvTwentyTwentyTwo::Exporter::Inventory::Overrides.apply_overrides(self)
-      row = HmisCsvTwentyTwentyTwo::Exporter::Inventory.adjust_keys(row)
-      row
-    end
-
     def self.related_item_keys
       [:ProjectID]
     end

@@ -30,6 +30,7 @@ RSpec.describe HmisCsvImporter::Cleanup::ExpireImportersJob, type: :model do
 
     # Every import predates the cutoff, so only retain_item_count keeps anything.
     before do
+      create(:hud_organization, OrganizationID: organization_hud_key, data_source: data_source)
       [7, 6, 5].each { |days_ago| import_csv_records(run_at: base_time - days_ago.days) }
     end
 
@@ -49,6 +50,29 @@ RSpec.describe HmisCsvImporter::Cleanup::ExpireImportersJob, type: :model do
       expect(organization.imported_items_2024.pluck(:id)).to eq([newest_importer_row_id])
       expect(organization.loaded_items_2024.pluck(:id)).to eq([newest_loader_row_id])
       expect(organization.most_recent_import_year).to eq('2024')
+    end
+  end
+
+  describe 'across active versions' do
+    let(:base_time) { DateTime.current.beginning_of_hour }
+    let(:fy2024_importer) { HmisCsvTwentyTwentyFour::Importer::Organization }
+    let(:fy2026_importer) { HmisCsvTwentyTwentySix::Importer::Organization }
+
+    before do
+      [7, 6, 5].each { |days_ago| import_csv_records(run_at: base_time - days_ago.days, versions: ['2024', '2026']) }
+    end
+
+    it 'expires all but the newest row in each version' do
+      newest_ids = [fy2024_importer, fy2026_importer].to_h { |klass| [klass, klass.maximum(:id)] }
+
+      HmisCsvImporter::Cleanup::ExpireImportersJob.new.perform(
+        dry_run: false,
+        retain_after_date: base_time + 10.years,
+        retain_item_count: 1,
+      )
+
+      expect(fy2024_importer.pluck(:id)).to eq([newest_ids[fy2024_importer]])
+      expect(fy2026_importer.pluck(:id)).to eq([newest_ids[fy2026_importer]])
     end
   end
 

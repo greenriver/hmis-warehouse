@@ -40,11 +40,11 @@ class App.WarehouseReports.Rrh.Returns
       row = d[i]
       if row?
         bg_color = color(row.id)
-        box = "<td class='name'><svg><rect style='fill:#{bg_color}' width='10' height='10'></rect></svg>#{row.name}</td>"
+        box = "<td class='name'><svg><rect style='fill:#{bg_color}' width='10' height='10'></rect></svg>#{App.util.escapeHtml(row.name)}</td>"
         value = "<td>#{row.value}</td>"
         details = "<td class='text-left'>"
-        for k, v of @data.destinations[row.index]
-          details += "#{k} (#{v})<br />"
+        for k, v of (@data.destinations?[row.index] || {})
+          details += "#{App.util.escapeHtml(k)} (#{App.util.escapeHtml(v)})<br />"
         details +="</td>"
         html += box
         html += value
@@ -59,9 +59,7 @@ class App.WarehouseReports.Rrh.Returns
     return unless @support_url.length > 1
     # if @data.projects_selected == true
     bucket = @data.labels[d.index]
-    url = @support_url + encodeURI("&selected_project=#{d.name}&bucket=#{bucket}")
+    url = @support_url + "&selected_project=#{encodeURIComponent(d.name)}&bucket=#{encodeURIComponent(bucket)}"
     # console.log(d, @data, url)
 
-    $('.modal .modal-content').html('Loading...')
-    $('.modal').modal('show')
-    $('.modal .modal-content').load(url)
+    window.ajaxModalInstance.loadUrl(url)

@@ -8,19 +8,10 @@
 
 module HmisCsvTwentyTwenty::Loader
   class LoaderLog < GrdaWarehouseBase
-    include HmisTwentyTwenty
     include ActionView::Helpers::DateHelper
 
     self.table_name = 'hmis_csv_loader_logs'
     has_many :load_errors
-
-    def self.module_scope
-      'HmisCsvTwentyTwenty::Loader'
-    end
-
-    def successfully_loaded?
-      status.to_s == 'loaded'
-    end
 
     def load_time
       return unless persisted?
