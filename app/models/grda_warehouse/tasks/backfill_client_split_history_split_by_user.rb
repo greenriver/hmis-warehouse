@@ -37,7 +37,7 @@ module GrdaWarehouse::Tasks
         first
     end
 
-    # Prefer the current (impersonated) user recorded in whodunnit; version.user_id is the true user.
+    # Prefer the current user recorded in whodunnit; version.user_id is the true user.  These differ during impersonation.
     private def split_by_user_id_from(version)
       whodunnit = version.whodunnit.to_s
       return whodunnit.to_i if whodunnit.match?(/\A\d+\z/)
