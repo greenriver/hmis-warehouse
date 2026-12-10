@@ -198,5 +198,13 @@ class TaskQueue < ApplicationRecord
     config.queued_tasks[:drop_importer_pending_deletion_indexes] = -> do
       GrdaWarehouse::Tasks::DropImporterPendingDeletionIndexes.run!
     end
+
+    # Backfill ClientSplitHistory#split_by_user_id for splits that predate it (see
+    # db/warehouse/migrate/20261210120000_add_split_by_user_id_to_client_split_histories.rb).
+    # Runs after the deploy, so it also fills splits made on old pods mid-deploy.
+    # Remove with the class once rolled out.
+    config.queued_tasks[:backfill_client_split_history_split_by_user] = -> do
+      GrdaWarehouse::Tasks::BackfillClientSplitHistorySplitByUser.new.run!
+    end
   end
 end

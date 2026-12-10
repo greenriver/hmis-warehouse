@@ -6,7 +6,7 @@
     %h4 Client Split From
     .card
       %table.table
-        - split_froms = @client.splits_from
+        - split_froms = @client.splits_from.preload(:split_by_user)
         - if split_froms.any?{ |split| split.source_client }
           %thead
             %th Name
@@ -19,17 +19,12 @@
               - c = split.source_client
               - if c
                 - pii = c.pii_provider(user: current_user)
-                -# The split's link has the earliest reviewed_at; later merges re-stamp it, and auto-links leave it nil
-                - split_link = @client.warehouse_client_destination.order(:reviewed_at).first
                 %tr
                   %td= link_to pii.full_name, edit_client_path(c)
                   %td= pii.dob_or_age
                   %td= pii.ssn
-                  %td= split_link&.reviewed_at
-                  %td
-                    - reviewer_id = split_link&.reviewd_by.to_i
-                    - if reviewer_id != 0 && user = User.find_by(id: reviewer_id)
-                      = user.name
+                  %td= split.created_at
+                  %td= split.split_by_user&.name
         - else
           %tr
             %td None.
@@ -37,7 +32,7 @@
     %h4 Client Split Into
     .card
       %table.table
-        - split_into = @client.splits_to
+        - split_into = @client.splits_to.preload(:split_by_user)
         - if split_into.any?
           %thead
             %th Name
@@ -50,17 +45,12 @@
               - c = split.destination_client
               - if c
                 - pii = c.pii_provider(user: current_user)
-                -# The split's link has the earliest reviewed_at; later merges re-stamp it, and auto-links leave it nil
-                - split_link = c.warehouse_client_destination.order(:reviewed_at).first
                 %tr
                   %td= link_to pii.full_name, edit_client_path(c)
                   %td= pii.dob_or_age
                   %td= pii.ssn
-                  %td= split_link&.reviewed_at
-                  %td
-                    - reviewer_id = split_link&.reviewd_by.to_i
-                    - if reviewer_id != 0 && user = User.find_by(id: reviewer_id)
-                      = user.name
+                  %td= split.created_at
+                  %td= split.split_by_user&.name
         - else
           %tr
             %td None.
