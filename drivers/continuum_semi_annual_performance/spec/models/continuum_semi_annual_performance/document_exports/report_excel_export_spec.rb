@@ -21,12 +21,19 @@ RSpec.describe ContinuumSemiAnnualPerformance::DocumentExports::ReportExcelExpor
     include_context 'report visibility users'
     let(:report_attributes) { { options: { coc_codes: ['XX-500'] }, completed_at: Time.current } }
 
+    let(:data_source) { create(:grda_warehouse_data_source) }
+    let(:organization) { create(:hud_organization, data_source: data_source, OrganizationName: 'Shelter Org') }
+    let(:open_project) { create(:hud_project, data_source: data_source, OrganizationID: organization.OrganizationID, ProjectName: 'Open Shelter', ProjectType: 0) }
+    let(:hidden_project) do
+      create(:hud_project, data_source: data_source, OrganizationID: organization.OrganizationID, ProjectName: 'Hidden Shelter', ProjectType: 0, confidential: true)
+    end
+
     before do
       hud = create(
         :hud_reports_report_instance,
         report_name: 'APR',
         user_id: own_reports_user.id,
-        project_ids: [1],
+        project_ids: [open_project.id, hidden_project.id],
         start_date: Date.new(2026, 1, 1),
         end_date: Date.new(2026, 12, 31),
       )
@@ -45,7 +52,7 @@ RSpec.describe ContinuumSemiAnnualPerformance::DocumentExports::ReportExcelExpor
     end
 
     it 'writes the summary and every tab for the full CoC' do
-      expect(sheets('all').sheets).to eq(['Summary', 'ES', 'Report Info'])
+      expect(sheets('all').sheets).to eq(['Summary', 'ES', 'Included Projects', 'Report Info'])
     end
 
     it 'writes the summary row with the type, project count, persons and households' do
@@ -53,7 +60,33 @@ RSpec.describe ContinuumSemiAnnualPerformance::DocumentExports::ReportExcelExpor
       book.default_sheet = 'Summary'
 
       expect(book.row(1)).to eq(['Project type', 'Projects', 'Persons served', 'Households served'])
-      expect(book.row(2)).to eq([ContinuumSemiAnnualPerformance::ReportsHelper.tab_title(:es), 1, 42, 30])
+      expect(book.row(2)).to eq([ContinuumSemiAnnualPerformance::ReportsHelper.tab_title(:es), 2, 42, 30])
+    end
+
+    it 'heads each project type sheet with Category, Source and Value' do
+      book = sheets('es')
+      book.default_sheet = 'ES'
+
+      expect(book.row(1)).to eq(['Category', 'Source', 'Value'])
+    end
+
+    it 'lists included projects with names the exporting user may see' do
+      book = sheets('all')
+      book.default_sheet = 'Included Projects'
+      es = ContinuumSemiAnnualPerformance::ReportsHelper.tab_title(:es)
+
+      expect(book.row(1)).to eq(['Project type', 'Organization', 'Project'])
+      expect((2..book.last_row).map { |i| book.row(i) }).to contain_exactly(
+        [es, 'Shelter Org', 'Open Shelter'],
+        [es, GrdaWarehouse::Hud::Organization.confidential_organization_name, GrdaWarehouse::Hud::Project.confidential_project_name],
+      )
+    end
+
+    it 'leaves out the Included Projects sheet when the run stored no project ids' do
+      summary = own_report.report_cells.find_by!(name: 'es.summary')
+      summary.update!(structured_data: summary.structured_data.except('project_ids'))
+
+      expect(sheets('all').sheets).to eq(['Summary', 'ES', 'Report Info'])
     end
 
     it 'refuses a purged report' do

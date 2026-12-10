@@ -30,6 +30,8 @@ module HudReports
     attr_accessor :active_job
 
     belongs_to :user, optional: true
+    # Set when another report ran this one as part of its own run.
+    belongs_to :parent_report, polymorphic: true, optional: true
     has_many :report_cells # , dependent: :destroy # for the moment, this is too slow
     has_many :universe_cells, -> do
       universe
@@ -58,12 +60,49 @@ module HudReports
       update!(snapshot_status: HudReports::GeneratorBase::COMPLETED)
     end
 
+    # A link back to the report that ran this one, for the viewer, or nil when there isn't one they can open.
+    # @return [Hash, nil] { label:, path: }
+    def parent_report_link(user, table: nil, cell: nil)
+      return unless parent_report.respond_to?(:sub_report_link)
+
+      parent_report.sub_report_link(self, user: user, table: table, cell: cell)
+    end
+
     def policy_class
       GrdaWarehouse::AuthPolicies::HudReportPolicy
     end
 
-    def self.from_filter(filter, report_name, build_for_questions:)
+    # Built once from both registries; a spec that stubs or changes either registry must call
+    # reset_report_definition_urls! afterwards.
+    def self.report_definition_url_for(report_name)
+      report_definition_urls[report_name]
+    end
+
+    def self.reset_report_definition_urls!
+      HudReports::ReportInstance.instance_variable_set(:@report_definition_urls, nil)
+    end
+
+    def self.report_definition_urls
+      HudReports::ReportInstance.instance_variable_get(:@report_definition_urls) ||
+        HudReports::ReportInstance.instance_variable_set(:@report_definition_urls, build_report_definition_urls)
+    end
+
+    def self.build_report_definition_urls
+      config = Rails.application.config
+      config.hud_reports.merge(config.hud_report_definition_aliases).to_h do |class_name, options|
+        [class_name.constantize.title, HudReports::GeneratorBase.definition_url_for_helper(options.fetch(:helper))]
+      end
+    end
+    private_class_method :report_definition_urls, :build_report_definition_urls
+
+    def report_definition_url
+      HudReports::ReportInstance.report_definition_url_for(report_name)
+    end
+
+    # Pass parent_report when another report runs this one; see HudReports::SubReportParent.
+    def self.from_filter(filter, report_name, build_for_questions:, parent_report: nil)
       new(
+        parent_report: parent_report,
         report_name: report_name,
         build_for_questions: build_for_questions,
         remaining_questions: build_for_questions,

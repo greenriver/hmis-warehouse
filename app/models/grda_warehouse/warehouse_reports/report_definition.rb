@@ -42,7 +42,12 @@ module GrdaWarehouse::WarehouseReports
       HUD_URLS.fetch(key)
     end
 
+    # Drilldown membership reveals HIV status, so these are granted explicitly
+    # instead of through the system All HUD Reports collection and group.
+    OPT_IN_HUD_URLS = [hud_url(:hopwa_capers)].freeze
+
     scope :hud, -> { where(report_group: HUD_REPORT_GROUP) }
+    scope :system_granted_hud, -> { hud.where.not(url: OPT_IN_HUD_URLS) }
 
     # Report-level gate for code that knows a report only by its index url
     # (HUD sub-pages, exports, cross-report links).
@@ -1013,7 +1018,7 @@ module GrdaWarehouse::WarehouseReports
       r_list['Performance'] << {
         url: 'continuum_semi_annual_performance/warehouse_reports/mid_year_reports',
         name: 'CoC Mid-Year Performance Report',
-        description: 'Summary of APR and CE APR performance by project type as defined for mid-year reporting.',
+        description: 'Summary of APR performance by project type as defined for mid-year reporting.',
         limitable: true,
       }
       r_list['Performance'] << {

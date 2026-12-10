@@ -36,7 +36,7 @@ module ContinuumSemiAnnualPerformance
     end
 
     def description
-      'Summary of APR and CE APR performance by project type as defined for mid-year reporting.'
+      'Summary of APR performance by project type as defined for mid-year reporting.'
     end
   end
 end

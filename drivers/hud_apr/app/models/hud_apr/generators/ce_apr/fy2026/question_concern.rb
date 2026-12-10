@@ -48,17 +48,12 @@ module HudApr::Generators::CeApr::Fy2026::QuestionConcern
       other_client_ids = client_ids - assessed_clients.keys
       household_keys = assessed_clients.values.map(&:last).map { |enrollment| [enrollment.data_source_id, enrollment.household_id] }
 
-      other_household_members = scope.
-        joins(:project).
-        preload(**preloads).
-        merge(GrdaWarehouse::Hud::Project.coc_funded).
-        where.not(household_id: nil).
-        where(client_id: other_client_ids).
-        where([:data_source_id, :household_id] => household_keys).
-        order(first_date_in_program: :asc).
-        group_by(&:client_id).
-        transform_values { |enrollments| enrollments.select { |enrollment| nbn_with_service?(enrollment) } }.
-        reject { |_, enrollments| enrollments.empty? }
+      other_household_members = ce_household_member_enrollments(
+        scope,
+        preloads,
+        other_client_ids,
+        household_keys,
+      )
 
       non_household_client_ids = other_client_ids - other_household_members.keys
 
@@ -75,6 +70,24 @@ module HudApr::Generators::CeApr::Fy2026::QuestionConcern
       assessed_clients.
         merge(other_household_members).
         merge(non_household_members)
+    end
+
+    # Enrollments for clients in the batch who share a household with an assessed client, grouped by client_id
+    private def ce_household_member_enrollments(scope, preloads, client_ids, household_keys)
+      # An empty tuple list renders as `AND ()`, which is invalid SQL
+      return {} if household_keys.empty?
+
+      scope.
+        joins(:project).
+        preload(**preloads).
+        merge(GrdaWarehouse::Hud::Project.coc_funded).
+        where.not(household_id: nil).
+        where(client_id: client_ids).
+        where([:data_source_id, :household_id] => household_keys).
+        order(first_date_in_program: :asc).
+        group_by(&:client_id).
+        transform_values { |enrollments| enrollments.select { |enrollment| nbn_with_service?(enrollment) } }.
+        reject { |_, enrollments| enrollments.empty? }
     end
 
     # private def enrollment_scope_without_preloads

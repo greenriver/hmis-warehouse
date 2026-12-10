@@ -283,6 +283,63 @@ RSpec.describe 'CoC semi-annual performance reports', type: :request, exclude_fi
           end
         end
 
+        describe 'returning from a drill-down' do
+          let(:es_title) { ContinuumSemiAnnualPerformance::ReportsHelper.tab_title(:es) }
+          let(:return_label) { "« #{own_report.title}: #{es_title}" }
+          let(:tab_path) { "#{report_path.call(own_report)}?tab=es" }
+
+          before do
+            hud_report.update!(parent_report: own_report, report_name: 'Annual Performance Report - FY 2026', options: { 'report_version' => 'fy2026' })
+            grant_apr_definition
+            sign_in(own_reports_user)
+          end
+
+          def crumbs
+            Nokogiri::HTML(response.body).css('.crumbs a').map { |a| [a.text.strip, a['href']] }
+          end
+
+          it 'gives the linked row an id the return link can target' do
+            get report_path.call(own_report), params: { tab: 'es' }
+
+            expect(Nokogiri::HTML(response.body).at_css('tr#cell-q7a-b6 td').text.strip).to eq('Persons Served - Total')
+          end
+
+          it 'links the cell drill-down back to the tab and row of the report that ran the APR' do
+            get drilldown_link
+
+            expect(response).to have_http_status(:ok)
+            expect(crumbs).to include([return_label, "#{tab_path}#cell-q7a-b6"])
+          end
+
+          it 'links the APR question page back to the tab of the report that ran the APR' do
+            get Rails.application.routes.url_helpers.result_hud_reports_apr_question_path(apr_id: hud_report.id, id: 'Question 7')
+
+            expect(response).to have_http_status(:ok)
+            expect(crumbs).to include([return_label, tab_path])
+          end
+
+          it 'leaves out the return link when the viewer cannot open the report that ran the APR' do
+            collection.set_viewables({ reports: [apr_definition.id] })
+            Rails.cache.clear
+
+            get drilldown_link
+
+            expect(response).to have_http_status(:ok)
+            expect(crumbs.map(&:last)).to all(satisfy { |href| !href.start_with?(report_path.call(own_report)) })
+            expect(response.body).not_to include(own_report.title)
+          end
+
+          it 'leaves out the return link for a viewer who can open the APR but not the other user\'s report that ran it' do
+            sign_in(user_with_role(can_view_assigned_reports: true, can_view_all_hud_reports: true))
+
+            get drilldown_link
+
+            expect(response).to have_http_status(:ok)
+            expect(crumbs.map(&:last)).to all(satisfy { |href| !href.start_with?(report_path.call(own_report)) })
+            expect(response.body).not_to include(own_report.title)
+          end
+        end
+
         it 'falls back to the summary tab for an unknown tab' do
           sign_in(own_reports_user)
 
@@ -294,9 +351,71 @@ RSpec.describe 'CoC semi-annual performance reports', type: :request, exclude_fi
         end
       end
 
+      describe 'included projects on the summary tab' do
+        include_context 'report visibility users'
+        let(:report_attributes) { { options: { coc_codes: ['XX-500'] }, completed_at: Time.current } }
+        let(:data_source) { create(:grda_warehouse_data_source) }
+        let(:organization) { create(:hud_organization, data_source: data_source, OrganizationName: 'Shelter Org') }
+
+        def project(name, confidential: false)
+          create(:hud_project, data_source: data_source, OrganizationID: organization.OrganizationID, ProjectName: name, ProjectType: 0, confidential: confidential)
+        end
+
+        before do
+          projects = [project('Open Shelter'), project('Hidden Shelter', confidential: true)]
+          hud_report = create(:hud_reports_report_instance, report_name: 'Test APR', user_id: own_reports_user.id, project_ids: projects.map(&:id))
+          ContinuumSemiAnnualPerformance::CellSnapshot.new(report: own_report, project_type: :es, hud_report: hud_report).save!
+          sign_in(own_reports_user)
+        end
+
+        it 'lists each project with its organization, hiding confidential project and organization names from a user without access' do
+          get report_path.call(own_report)
+
+          rows = Nokogiri::HTML(response.body).css('#included-projects tbody tr').map { |tr| tr.css('td').map { |td| td.text.strip } }
+          es = ContinuumSemiAnnualPerformance::ReportsHelper.tab_title(:es)
+          expect(rows).to contain_exactly(
+            [es, 'Shelter Org', 'Open Shelter'],
+            [es, GrdaWarehouse::Hud::Organization.confidential_organization_name, GrdaWarehouse::Hud::Project.confidential_project_name],
+          )
+          expect(response.body).not_to include('Hidden Shelter')
+        end
+
+        it 'omits the section when the run stored no project ids' do
+          summary = own_report.report_cells.find_by!(name: 'es.summary')
+          summary.update!(structured_data: summary.structured_data.except('project_ids'))
+
+          get report_path.call(own_report)
+
+          expect(response.body).to include('Persons served')
+          expect(response.body).not_to include('Included Projects')
+          expect(Nokogiri::HTML(response.body).css('#included-projects')).to be_empty
+        end
+      end
+
       describe 'the report list' do
         include_context 'report visibility users'
         let(:report_attributes) { { options: { coc_codes: ['XX-500'] }, completed_at: Time.current } }
+
+        it 'marks only runs whose newest approval is an approval' do
+          unapproved_report = report_class.create!(user_id: own_reports_user.id, **report_attributes)
+          withdrawn_report = report_class.create!(user_id: own_reports_user.id, **report_attributes)
+          own_report.approve!(user: own_reports_user, approved: true)
+          withdrawn_report.approve!(user: own_reports_user, approved: true)
+          withdrawn_report.approve!(user: own_reports_user, approved: false)
+          sign_in(own_reports_user)
+
+          get index_path
+
+          notes = Nokogiri::HTML(response.body).css('tbody.report-listing tr').to_h do |tr|
+            status = tr.at_css('td')
+            [status.at_css('a')['href'], status.at_css('.text-muted')&.text&.strip]
+          end
+          expect(notes).to eq(
+            report_path.call(own_report) => 'Approved',
+            report_path.call(unapproved_report) => nil,
+            report_path.call(withdrawn_report) => nil,
+          )
+        end
 
         it 'links to the user own reports and not to another user\'s' do
           sign_in(own_reports_user)

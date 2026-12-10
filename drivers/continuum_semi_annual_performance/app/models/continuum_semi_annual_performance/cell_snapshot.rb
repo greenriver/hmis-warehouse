@@ -62,7 +62,7 @@ module ContinuumSemiAnnualPerformance
 
     def summary_data(values)
       counts = SUMMARY_CELLS.transform_values { |(table, cell)| value_for(values, table, cell) }
-      { projects: hud_report.project_ids.size, hud_report_id: hud_report.id }.merge(counts)
+      { projects: hud_report.project_ids.size, project_ids: hud_report.project_ids, hud_report_id: hud_report.id }.merge(counts)
     end
 
     def record(name, data, now)
