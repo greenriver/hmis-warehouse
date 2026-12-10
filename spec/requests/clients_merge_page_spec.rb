@@ -182,10 +182,18 @@ RSpec.describe ClientsController, '#edit suggested matches', type: :request do
   end
 
   def split_into_row_for(client)
+    split_row_for('Client Split Into', client)
+  end
+
+  def split_from_row_for(client)
+    split_row_for('Client Split From', client)
+  end
+
+  def split_row_for(heading, client)
     doc = Nokogiri::HTML(response.body)
-    split_into_rows = doc.xpath("//h4[normalize-space()='Client Split Into']/following-sibling::div[1]//tbody/tr")
-    full_name = client.pii_provider(user: user).full_name
-    split_into_rows.find { |tr| tr.css('td').first&.text&.strip == full_name }
+    rows = doc.xpath("//h4[normalize-space()='#{heading}']/following-sibling::div[1]//tbody/tr")
+    client_link = "a[href='#{edit_client_path(client)}']"
+    rows.find { |tr| tr.at_css(client_link) }
   end
 
   it 'renders blank Split and Split By cells for a split-into client with no source link' do
@@ -251,6 +259,43 @@ RSpec.describe ClientsController, '#edit suggested matches', type: :request do
     row = split_into_row_for(split_into_destination)
     expect(row).to be_present
     expect(row.css('td').last.text.strip).to be_empty
+  end
+
+  it 'shows the split, not a later merge or auto-link, on both clients\' pages' do
+    splitter = create(:user, first_name: 'Splitter')
+    merger = create(:user, first_name: 'Merger')
+    split_off_source = create(:hud_client, FirstName: 'Splitoff', LastName: 'Zzsplit', data_source_id: active_ds.id)
+    GrdaWarehouse::WarehouseClient.create!(destination_id: destination_client.id, source_id: split_off_source.id, id_in_source: split_off_source.PersonalID)
+
+    # Linked before the split, so its WarehouseClient row has a lower id than the split's row
+    older_source = create(:hud_client, data_source_id: active_ds.id)
+    older_destination = create(:hud_client, data_source_id: destination_ds.id)
+    GrdaWarehouse::WarehouseClient.create!(destination_id: older_destination.id, source_id: older_source.id, id_in_source: older_source.PersonalID)
+
+    split_at = Time.zone.local(2026, 1, 5, 10)
+    merged_at = split_at + 3.days
+    travel_to(split_at) { destination_client.split([split_off_source.id], nil, [], splitter) }
+    split_off_client = split_off_source.reload.destination_client
+    travel_to(merged_at) do
+      split_off_client.merge_from(older_destination, reviewed_by: merger, reviewed_at: Time.current)
+    end
+    # The nightly linker attaches new sources without a reviewed_at or reviewd_by
+    auto_linked_source = create(:hud_client, data_source_id: active_ds.id)
+    GrdaWarehouse::WarehouseClient.create!(destination_id: split_off_client.id, source_id: auto_linked_source.id, id_in_source: auto_linked_source.PersonalID)
+
+    get edit_client_path(destination_client)
+    expect(response).to have_http_status(:ok)
+    split_into_cells = split_into_row_for(split_off_client).css('td')
+
+    get edit_client_path(split_off_client)
+    expect(response).to have_http_status(:ok)
+    split_from_cells = split_from_row_for(destination_client).css('td')
+
+    [split_into_cells, split_from_cells].each do |cells|
+      split_cell, split_by_cell = cells.to_a.last(2)
+      expect(split_cell.text.strip).to eq(split_at.to_s)
+      expect(split_by_cell.text.strip).to eq(splitter.name)
+    end
   end
 end
 

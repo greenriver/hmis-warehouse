@@ -19,13 +19,15 @@
               - c = split.source_client
               - if c
                 - pii = c.pii_provider(user: current_user)
+                -# The split's link has the earliest reviewed_at; later merges re-stamp it, and auto-links leave it nil
+                - split_link = @client.warehouse_client_destination.order(:reviewed_at).first
                 %tr
                   %td= link_to pii.full_name, edit_client_path(c)
                   %td= pii.dob_or_age
                   %td= pii.ssn
-                  %td= @client.warehouse_client_destination.last&.reviewed_at
+                  %td= split_link&.reviewed_at
                   %td
-                    - reviewer_id = @client.warehouse_client_destination.last&.reviewd_by.to_i
+                    - reviewer_id = split_link&.reviewd_by.to_i
                     - if reviewer_id != 0 && user = User.find_by(id: reviewer_id)
                       = user.name
         - else
@@ -48,13 +50,15 @@
               - c = split.destination_client
               - if c
                 - pii = c.pii_provider(user: current_user)
+                -# The split's link has the earliest reviewed_at; later merges re-stamp it, and auto-links leave it nil
+                - split_link = c.warehouse_client_destination.order(:reviewed_at).first
                 %tr
                   %td= link_to pii.full_name, edit_client_path(c)
                   %td= pii.dob_or_age
                   %td= pii.ssn
-                  %td= c.warehouse_client_destination.first&.reviewed_at
+                  %td= split_link&.reviewed_at
                   %td
-                    - reviewer_id = c.warehouse_client_destination.first&.reviewd_by.to_i
+                    - reviewer_id = split_link&.reviewd_by.to_i
                     - if reviewer_id != 0 && user = User.find_by(id: reviewer_id)
                       = user.name
         - else
