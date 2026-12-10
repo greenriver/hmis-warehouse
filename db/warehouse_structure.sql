@@ -45147,7 +45147,9 @@ CREATE TABLE public.hud_report_instances (
     generator_class_name character varying,
     snapshot_status character varying,
     household_context_count integer,
-    archival_metadata jsonb
+    archival_metadata jsonb,
+    parent_report_type character varying,
+    parent_report_id bigint
 );
 
 
@@ -360222,6 +360224,7 @@ SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
 ('20261210120000'),
+('20261204120000'),
 ('20261124140000'),
 ('20261123120000'),
 ('20261117160000'),
