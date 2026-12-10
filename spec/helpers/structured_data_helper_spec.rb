@@ -13,11 +13,18 @@ RSpec.describe StructuredDataHelper, type: :helper do
     expect([helper.structured_data_cell(5), helper.structured_data_cell('x')]).to eq([nil, nil])
   end
 
-  it 'renders an array or hash cell as a table with spec labels' do
+  it 'renders an array cell as a table headed by spec labels' do
     spec = StructuredData::ColumnSpec.new(labels: { 'a' => 'A!' })
     html = helper.structured_data_cell([{ a: 1 }], spec: spec)
 
     expect(Capybara.string(html).all('th').map(&:text)).to eq(['A!'])
+  end
+
+  it 'renders a hash cell as label and value pairs using spec labels' do
+    spec = StructuredData::ColumnSpec.new(labels: { 'a' => 'A!' })
+    page = Capybara.string(helper.structured_data_cell({ a: 7 }, spec: spec))
+
+    expect([page.all('th').map(&:text), page.all('td').map(&:text)]).to eq([['A!'], ['7']])
   end
 
   it 'renders booleans through yes_no' do

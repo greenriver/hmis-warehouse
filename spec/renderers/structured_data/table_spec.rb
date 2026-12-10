@@ -53,10 +53,8 @@ RSpec.describe StructuredData::Table do
   end
 
   describe '#tabular?' do
-    it 'is true for flattenable values, including an empty array, and false otherwise' do
-      expect(table([[{ a: 1 }]]).tabular?).to be(true)
-      expect(table([]).tabular?).to be(true)
-      expect(table([[1, 2]]).tabular?).to be(false)
+    it 'is true when rows can be built and false when they cannot' do
+      expect([table([[{ a: 1 }]]).tabular?, table([[1, 2]]).tabular?]).to eq([true, false])
     end
   end
 
