@@ -20,13 +20,9 @@ module HmisDataQualityTool::DqConcern
       )
     end
 
-    # Labels for the columns of a structured (hash or array) value, keyed by detail header.
-    def self.structured_value_column_labels(_key)
-      {}
-    end
-
-    def self.structured_value_text_columns(_key)
-      []
+    # How the columns of a structured (hash or array) value display, keyed by detail header.
+    def self.structured_value_spec(_key)
+      StructuredData::ColumnSpec::NONE
     end
 
     def self.section_title(slug, report)

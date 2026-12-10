@@ -32,18 +32,9 @@ item_values = @items.map do |item|
   headers.keys.index_with { |k| item.download_value(k, pii_policy: pii_policy, overlap_lookup: @overlap_lookup) }
 end
 
-structured_keys = headers.keys.select { |k| item_class&.structured_value_column_labels(k).present? }
+structured_keys = headers.keys.select { |k| item_class&.structured_value_spec(k)&.any? }
 main_keys = headers.keys - structured_keys
 reference_key = headers.keys.first
-
-date_value = lambda do |value|
-  next value if value.is_a?(Date)
-  next unless value.is_a?(String) && value.match?(/\A\d{4}-\d{2}-\d{2}\z/)
-
-  Date.iso8601(value)
-rescue Date::Error
-  nil
-end
 
 detail_rows = structured_keys.index_with { [] }
 
@@ -54,39 +45,20 @@ wb.add_worksheet(name: sheet_name.call("#{@result.category} #{@result.title}")) 
     values = item_values[index]
     sheet.add_row(main_keys.map { |k| values[k] })
     structured_keys.each do |k|
-      rows = structured_data_rows(values[k])
+      rows = StructuredData::Table.new(values[k]).rows
       rows&.each { |row| detail_rows[k] << { reference: values[reference_key], row: row } }
     end
   end
 end
 
-title = wb.styles.add_style(sz: 12, b: true, alignment: { horizontal: :center })
-date_style = wb.styles.add_style(format_code: 'yyyy-mm-dd')
 structured_keys.each do |k|
   entries = detail_rows[k]
   next if entries.empty?
 
-  text_columns = item_class.structured_value_text_columns(k)
-  columns = structured_data_columns(entries.map { |entry| entry[:row] }, columns: item_class.structured_value_column_labels(k))
-  wb.add_worksheet(name: sheet_name.call(headers[k][:sheet_title] || headers[k][:title])) do |sheet|
-    sheet.add_row([headers[reference_key][:title]] + columns.values, style: title)
-    entries.each do |entry|
-      values = [entry[:reference]]
-      types = [nil]
-      styles = [nil]
-      columns.each_key do |column|
-        value = entry[:row][column]
-        types << (text_columns.include?(column) ? :string : nil)
-        if column.end_with?('_date') && (date = date_value.call(value))
-          value = date
-          types[-1] = :date
-          styles << date_style
-        else
-          styles << nil
-        end
-        values << (text_columns.include?(column) && !value.nil? ? value.to_s : value)
-      end
-      sheet.add_row(values, types: types, style: styles)
-    end
-  end
+  StructuredData::XlsxDetailSheet.new(
+    workbook: wb,
+    name: sheet_name.call(headers[k][:sheet_title] || headers[k][:title]),
+    reference_title: headers[reference_key][:title],
+    spec: item_class.structured_value_spec(k),
+  ).add(entries)
 end

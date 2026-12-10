@@ -151,7 +151,7 @@ module HmisDataQualityTool::WarehouseReports
 
       item_class = @result.item_class.constantize
       headers = item_class.detail_headers_for(@result.slug, @report, export: true)
-      headers.keys.any? { |k| item_class.structured_value_column_labels(k).present? }
+      headers.keys.any? { |k| item_class.structured_value_spec(k).any? }
     end
 
     private def set_report
@@ -215,8 +215,9 @@ module HmisDataQualityTool::WarehouseReports
       { resource_name: @report.title }
     end
 
-    def formatted_cell(cell, columns: {})
-      return view_context.structured_data_table(cell, columns: columns) if cell.is_a?(Array) || cell.is_a?(Hash)
+    def formatted_cell(cell, spec: StructuredData::ColumnSpec::NONE)
+      table = view_context.structured_data_cell(cell, spec: spec)
+      return table if table
       return view_context.yes_no(cell) if cell.in?([true, false])
 
       cell

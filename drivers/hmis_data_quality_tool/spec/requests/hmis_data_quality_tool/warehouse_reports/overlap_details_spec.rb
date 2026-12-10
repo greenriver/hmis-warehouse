@@ -218,10 +218,14 @@ RSpec.describe 'HmisDataQualityTool::WarehouseReports::ReportsController#items o
     it 'writes date columns as dates' do
       book = workbook
       book.default_sheet = detail_sheet_name
-      column = detail_column(book, 'Entry Date')
-      entry_dates = [2, 3].map { |row| [book.celltype(row, column), book.cell(row, column)] }
+      entry_dates = [2, 3].map { |row| [book.celltype(row, detail_column(book, 'Entry Date')), book.cell(row, detail_column(book, 'Entry Date'))] }
+      other_types = ['Move-in Date', 'Exit Date'].index_with do |title|
+        column = detail_column(book, title)
+        (2..book.last_row).reject { |row| book.cell(row, column).nil? }.map { |row| book.celltype(row, column) }
+      end
 
       expect(entry_dates).to contain_exactly([:date, '2022-11-15'.to_date], [:date, '2022-11-20'.to_date])
+      expect(other_types.values).to all(be_present.and(all(eq(:date))))
     end
 
     it 'writes identifier columns as text so leading zeros survive' do

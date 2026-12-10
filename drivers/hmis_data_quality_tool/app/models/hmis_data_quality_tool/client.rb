@@ -43,6 +43,12 @@ module HmisDataQualityTool
       'outside_report' => 'Outside Report',
       'id' => 'Warehouse Enrollment ID',
     }.freeze
+    # Identifier columns are written as Excel text so leading zeros survive.
+    OVERLAP_DETAIL_SPEC = StructuredData::ColumnSpec.new(
+      labels: OVERLAP_DETAIL_LABELS,
+      text_columns: ['id', 'personal_id', 'hmis_enrollment_id'],
+      date_columns: ['entry_date', 'move_in_date', 'exit_date'],
+    )
 
     has_many :hud_reports_universe_members, inverse_of: :universe_membership, class_name: 'HudReports::UniverseMember', foreign_key: :universe_membership_id
     belongs_to :client, class_name: 'GrdaWarehouse::Hud::Client', optional: true
@@ -76,13 +82,8 @@ module HmisDataQualityTool
       self.class.resolve_overlap_details(value, lookup || EMPTY_OVERLAP_LOOKUP)
     end
 
-    def self.structured_value_column_labels(key)
-      key.to_sym.in?(OVERLAP_DETAIL_COLUMNS) ? OVERLAP_DETAIL_LABELS : {}
-    end
-
-    # Structured columns holding identifiers, written as text so leading zeros survive.
-    def self.structured_value_text_columns(key)
-      key.to_sym.in?(OVERLAP_DETAIL_COLUMNS) ? ['id', 'personal_id', 'hmis_enrollment_id'] : []
+    def self.structured_value_spec(key)
+      key.to_sym.in?(OVERLAP_DETAIL_COLUMNS) ? OVERLAP_DETAIL_SPEC : StructuredData::ColumnSpec::NONE
     end
 
     # Overlap detail entries across all overlap columns, with string keys

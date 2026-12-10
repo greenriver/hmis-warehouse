@@ -9,21 +9,6 @@
 require 'rails_helper'
 
 RSpec.describe StructuredDataHelper, type: :helper do
-  let(:value) { [[{ id: 2, project: 'A' }], [{ id: 3 }]] }
-
-  it 'delegates row flattening to StructuredDataTable' do
-    expect(helper.structured_data_rows(value)).to eq(StructuredDataTable.new(value).rows)
-    expect(helper.structured_data_rows([[1, 2]])).to be_nil
-  end
-
-  it 'delegates column ordering and labelling' do
-    rows = helper.structured_data_rows(value)
-
-    expect(helper.structured_data_columns(rows, columns: { 'project' => 'Project' })).to eq(
-      'group' => 'Group', 'project' => 'Project', 'id' => 'Id',
-    )
-  end
-
   it 'returns nil for a scalar cell so the caller formats it' do
     expect([helper.structured_data_cell(5), helper.structured_data_cell('x')]).to eq([nil, nil])
   end

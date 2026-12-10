@@ -39,7 +39,7 @@
               - headers.each_key do |k|
                 -# - value = item.public_send(k)
                 - value = item.download_value(k, pii_policy: pii_policy, overlap_lookup: @overlap_lookup)
-                - formatted_value = formatted_cell(value, columns: item.class.structured_value_column_labels(k))
+                - formatted_value = formatted_cell(value, spec: item.class.structured_value_spec(k))
                 %td
                   - if k.to_s == 'destination_client_id'
                     = link_to_if @report.can_see_client_details?(current_user), value, appropriate_client_path(item[k])

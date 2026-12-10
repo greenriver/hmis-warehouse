@@ -14,16 +14,4 @@ module StructuredDataHelper
 
     StructuredData::HtmlTable.render(value, spec: spec)
   end
-
-  def structured_data_rows(value)
-    StructuredDataTable.new(value).rows
-  end
-
-  def structured_data_columns(rows, columns: {})
-    StructuredDataTable.new(rows || [], columns: columns).columns
-  end
-
-  def structured_data_table(value, columns: {})
-    StructuredDataTable.new(value, columns: columns, boolean_formatter: ->(v) { yes_no(v) }).to_html
-  end
 end
