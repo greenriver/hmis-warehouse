@@ -129,6 +129,21 @@ RSpec.describe StructuredDataTable do
       expect(Capybara.string(html)).to have_css('td.align-middle[rowspan]', count: 2)
     end
 
+    it 'renders a hash as one row per key, with the label beside its value' do
+      html = table({ ga: 1, earned_amount: nil, snap: true }, columns: { 'ga' => 'General Assistance' }).to_html
+      rows = Capybara.string(html).all('tbody tr').map { |tr| [tr.find('th').text, tr.find('td').text] }
+
+      expect(rows).to eq([['General Assistance', '1'], ['Earned amount', ''], ['Snap', 'Yes']])
+      expect(Capybara.string(html)).to have_css('th.text-nowrap[scope="row"]', count: 3)
+    end
+
+    it 'keeps a one-row array of hashes as a header row over a value row' do
+      html = table([{ a: 1, b: 2 }]).to_html
+      rows = Capybara.string(html).all('tbody tr').map { |tr| [tr.all('th').map(&:text), tr.all('td').map(&:text)] }
+
+      expect(rows).to eq([[['A', 'B'], []], [[], ['1', '2']]])
+    end
+
     it 'formats booleans with the supplied formatter' do
       html = table([{ a: true, b: false }], boolean_formatter: ->(v) { v ? 'Y!' : 'N!' }).to_html
 

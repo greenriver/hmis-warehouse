@@ -82,15 +82,14 @@ RSpec.describe HudReports::ReportClientBase, type: :model do
     end
 
     context 'with hash values' do
-      it 'renders a flat hash as a one-row table when include_content_tag is true' do
+      it 'renders a flat hash as a label/value table when include_content_tag is true' do
         hash_value = { 'age' => 25, 'name' => 'John' }
         result = client.display_value('some_hash', pii_policy: pii_policy, include_content_tag: true, cell_val: hash_value, calculate_cell: false)
         page = Capybara.string(result)
 
         expect(result).to be_html_safe
         expect(page).not_to have_css('pre')
-        expect(page.all('th').map(&:text)).to eq(['Age', 'Name'])
-        expect(page.all('td').map(&:text)).to eq(['25', 'John'])
+        expect(page.all('tr').map { |tr| [tr.find('th').text, tr.find('td').text] }).to eq([['Age', '25'], ['Name', 'John']])
       end
 
       it 'returns plain hash when include_content_tag is false' do

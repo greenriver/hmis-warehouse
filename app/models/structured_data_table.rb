@@ -48,7 +48,7 @@ class StructuredDataTable
 
     html.content_tag(:table, class: 'table table-sm table-bordered mb-0') do
       html.content_tag(:tbody) do
-        html.safe_join([header_row] + body_rows)
+        html.safe_join(value.is_a?(Hash) ? field_rows : [header_row] + body_rows)
       end
     end
   end
@@ -62,6 +62,16 @@ class StructuredDataTable
   # The header sits in tbody because the report tables make every thead th sticky.
   def header_row
     html.content_tag(:tr) { html.safe_join(columns.values.map { |label| html.content_tag(:th, label, class: 'text-nowrap') }) }
+  end
+
+  # A single hash reads down the page as label/value pairs, so a wide hash fits a narrow cell.
+  def field_rows
+    row = rows.first
+    columns.map do |key, label|
+      html.content_tag(:tr) do
+        html.content_tag(:th, label, class: 'text-nowrap', scope: 'row') + html.content_tag(:td, cell_value(row[key]))
+      end
+    end
   end
 
   # Rows of a group are adjacent, so the group number is written once, spanning them.
