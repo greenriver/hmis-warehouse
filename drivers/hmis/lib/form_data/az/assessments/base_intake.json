@@ -26,9 +26,6 @@
       "fragment": "#health_insurance"
     },
     {
-      "fragment": "#w3_hopwa_insurance"
-    },
-    {
       "fragment": "#disability"
     },
     {
@@ -48,6 +45,10 @@
           "fragment": "#4_11_dv"
         }
       ]
+    },
+    {
+      "_comment": "#9981: customer asked to move W3 (renamed HOPWA Questions by the hopwa_questions_rename patch) to directly after Health and DV.",
+      "fragment": "#w3_hopwa_insurance"
     },
     {
       "type": "GROUP",
