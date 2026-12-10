@@ -82,6 +82,38 @@ The proper way to get things set up is to set up a doorkeeper application and up
     button to log in with SSO. It will take you to the warehouse to click a
     green "authorize" button and then back to superset logged in.
 
+### Impersonation
+
+When an admin who is impersonating another user logs in to Superset, Doorkeeper issues the grant to the
+impersonated user when `Oauth::ResourceOwnerResolver` allows it; otherwise to the admin.
+
+The resolver works out which roles Superset would grant the target, including who may hold the Green
+River admin roles: emails at greenriver.org or greenriver.com. Outside production, the warehouse and
+Superset each also read their own `SUPERSET_PRIVILEGED_EMAILS` allow-list. Nothing keeps the two equal,
+so outside production an admin can log in to Superset as an impersonated user who holds roles the
+admin lacks.
+
+Each grant issued to the impersonated user writes an `ActivityLog` row, with the admin as the user and
+the impersonated user as the item.
+
+When the resolver denies the impersonated user, the admin is logged in to Superset as themselves, with no
+message and no `ActivityLog` row. This is intentional. An admin may use Become for warehouse work only and
+open Superset without meaning to impersonate there, so a failure message would be confusing.
+
+Superset keeps its own session, so it has to be ended when the warehouse identity changes. Become,
+Stop impersonating, and sign-out while impersonating redirect through Superset's logout. Known gaps:
+
+- Sign-out under an Okta (`active_provider`) login does not reach Superset's logout, so stop
+  impersonating before signing out.
+- Only an explicit sign-out reaches Superset's logout. If the warehouse session ends another way (Devise
+  idle timeout or a closed browser), Superset stays logged in as the impersonated user until its own
+  session expires. We accept this because the impersonation permissions are for administrators only, and
+  impersonation should be rare in production.
+
+The jwt path (oauth2-proxy) does not support this.
+
+When load testing, the first Superset login for each impersonated user shows Doorkeeper's consent form.
+
 ## References
 BinFMT
 https://hub.docker.com/r/tonistiigi/binfmt
