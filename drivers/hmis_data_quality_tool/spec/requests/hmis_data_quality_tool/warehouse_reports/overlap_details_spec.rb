@@ -147,6 +147,15 @@ RSpec.describe 'HmisDataQualityTool::WarehouseReports::ReportsController#items o
       (1..sheet.last_row).map { |row| sheet.row(row) }
     end
 
+    def detail_records(book)
+      header, *rows = rows_of(book, detail_sheet_name)
+      rows.map { |row| header.zip(row).to_h }
+    end
+
+    def detail_column(book, title)
+      (1..book.last_column(detail_sheet_name)).detect { |column| book.cell(1, column, detail_sheet_name) == title }
+    end
+
     it 'adds one worksheet per structured column after the main sheet' do
       result = @report.result_from_key(items_key)
 
@@ -165,23 +174,22 @@ RSpec.describe 'HmisDataQualityTool::WarehouseReports::ReportsController#items o
 
       expect(header).to eq(
         [
-          'Warehouse Client ID', 'Overlap', 'HMIS Personal ID', 'HMIS Enrollment ID', 'Data Source', 'Project',
-          'Entry Date', 'Move-in Date', 'Exit Date', 'Outside Report', 'Warehouse Enrollment ID'
+          'Warehouse Client ID', 'Overlap Pair', 'Entry Date', 'Move-in Date', 'Exit Date', 'HMIS Personal ID',
+          'HMIS Enrollment ID', 'Data Source', 'Project', 'Outside Report', 'Warehouse Enrollment ID'
         ],
       )
     end
 
     it 'writes one row per overlapping enrollment, each with its own Personal ID' do
-      book = workbook
-      rows = rows_of(book, detail_sheet_name).drop(1)
-      by_personal_id = rows.index_by { |row| row[2].to_s }
+      records = detail_records(workbook)
+      by_personal_id = records.index_by { |record| record['HMIS Personal ID'].to_s }
 
-      expect(rows.size).to eq(2)
-      expect(rows.map { |row| row[0].to_s }).to all(eq(client.destination_client.id.to_s))
-      expect(rows.map { |row| row[1] }).to all(eq(1))
+      expect(records.size).to eq(2)
+      expect(records.map { |record| record['Warehouse Client ID'].to_s }).to all(eq(client.destination_client.id.to_s))
+      expect(records.map { |record| record['Overlap Pair'] }).to all(eq(1))
       expect(by_personal_id.keys).to contain_exactly(client.PersonalID.to_s, second_source_client.PersonalID.to_s)
-      expect(by_personal_id[second_source_client.PersonalID.to_s][9]).to eq('Yes')
-      expect(by_personal_id[client.PersonalID.to_s][5]).to eq(psh_project.ProjectName)
+      expect(by_personal_id[second_source_client.PersonalID.to_s]['Outside Report']).to eq('Yes')
+      expect(by_personal_id[client.PersonalID.to_s]['Project']).to eq(psh_project.ProjectName)
     end
 
     it 'writes the client ID reference cell with the same numeric type as the main sheet' do
@@ -197,7 +205,8 @@ RSpec.describe 'HmisDataQualityTool::WarehouseReports::ReportsController#items o
     it 'writes date columns as dates' do
       book = workbook
       book.default_sheet = detail_sheet_name
-      entry_dates = [2, 3].map { |row| [book.celltype(row, 7), book.cell(row, 7)] }
+      column = detail_column(book, 'Entry Date')
+      entry_dates = [2, 3].map { |row| [book.celltype(row, column), book.cell(row, column)] }
 
       expect(entry_dates).to contain_exactly([:date, '2022-11-15'.to_date], [:date, '2022-11-20'.to_date])
     end
@@ -225,11 +234,11 @@ RSpec.describe 'HmisDataQualityTool::WarehouseReports::ReportsController#items o
 
       book = workbook
       cells = book.sheets.flat_map { |name| rows_of(book, name).flatten.compact.map(&:to_s) }
-      outside_row = rows_of(book, detail_sheet_name).detect { |row| row.include?('Yes') }
+      outside_record = detail_records(book).detect { |record| record['Outside Report'] == 'Yes' }
 
       expect(cells).not_to include('OUTSIDE-PID', 'OUTSIDE-EID', outside_data_source.name, outside_psh_project.ProjectName)
-      expect(outside_row).to include('(Redacted)', '(Project Name Redacted)')
-      expect(outside_row.values_at(2, 3, 4)).to eq(['(Redacted)'] * 3)
+      expect(outside_record).to include('Project' => '(Project Name Redacted)')
+      expect(outside_record.values_at('HMIS Personal ID', 'HMIS Enrollment ID', 'Data Source')).to eq(['(Redacted)'] * 3)
     end
 
     context 'with a flagged client whose details are empty' do

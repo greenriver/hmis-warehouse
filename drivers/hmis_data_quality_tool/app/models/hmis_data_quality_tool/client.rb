@@ -32,14 +32,14 @@ module HmisDataQualityTool
       :overlapping_post_move_in_details,
     ].freeze
     OVERLAP_DETAIL_LABELS = {
-      'group' => 'Overlap',
+      'group' => 'Overlap Pair',
+      'entry_date' => 'Entry Date',
+      'move_in_date' => 'Move-in Date',
+      'exit_date' => 'Exit Date',
       'personal_id' => 'HMIS Personal ID',
       'hmis_enrollment_id' => 'HMIS Enrollment ID',
       'data_source' => 'Data Source',
       'project' => 'Project',
-      'entry_date' => 'Entry Date',
-      'move_in_date' => 'Move-in Date',
-      'exit_date' => 'Exit Date',
       'outside_report' => 'Outside Report',
       'id' => 'Warehouse Enrollment ID',
     }.freeze
