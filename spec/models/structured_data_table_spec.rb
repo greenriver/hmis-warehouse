@@ -120,6 +120,15 @@ RSpec.describe StructuredDataTable do
       expect(cells).to eq([['1', ''], ['2', 'x']])
     end
 
+    it 'writes each group number once, in a cell spanning the rows of its group' do
+      html = table([[{ id: 1 }, { id: 2 }, { id: 3 }], [{ id: 4 }]]).to_html
+      rows = Capybara.string(html).all('tbody tr:not(:first-child)')
+
+      expect(rows.map { |tr| tr.all('td').map(&:text) }).to eq([['1', '1'], ['2'], ['3'], ['2', '4']])
+      expect(rows.map { |tr| tr.all('td[rowspan]').map { |td| [td.text, td[:rowspan]] } }).to eq([[['1', '3']], [], [], [['2', '1']]])
+      expect(Capybara.string(html)).to have_css('td.align-middle[rowspan]', count: 2)
+    end
+
     it 'formats booleans with the supplied formatter' do
       html = table([{ a: true, b: false }], boolean_formatter: ->(v) { v ? 'Y!' : 'N!' }).to_html
 

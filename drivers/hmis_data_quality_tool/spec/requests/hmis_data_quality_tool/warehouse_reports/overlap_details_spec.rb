@@ -52,10 +52,22 @@ RSpec.describe 'HmisDataQualityTool::WarehouseReports::ReportsController#items o
     enrollment
   end
 
+  # The pair cell spans its rows, so rows after the first in a pair start one cell short.
   def detail_rows(page)
     page.all('td table').flat_map do |table|
       headers = table.all('th').map(&:text)
-      table.all('tr').map { |tr| headers.zip(tr.all('td').map(&:text)).to_h if tr.all('td').any? }.compact
+      pair = nil
+      table.all('tr').filter_map do |tr|
+        cells = tr.all('td').map(&:text)
+        next if cells.empty?
+
+        if cells.size == headers.size
+          pair = cells.first
+        else
+          cells.unshift(pair)
+        end
+        headers.zip(cells).to_h
+      end
     end
   end
 
@@ -80,6 +92,7 @@ RSpec.describe 'HmisDataQualityTool::WarehouseReports::ReportsController#items o
 
       expect(page).to have_css('td table th', text: 'HMIS Personal ID')
       expect(page).to have_css('td table th', text: 'Entry Date')
+      expect(page).to have_css('td table td[rowspan="2"]', text: '1', count: 1)
       expect(page).not_to have_css('td pre')
       expect(page).not_to have_css('td table a')
     end

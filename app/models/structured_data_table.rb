@@ -48,7 +48,7 @@ class StructuredDataTable
 
     html.content_tag(:table, class: 'table table-sm table-bordered mb-0') do
       html.content_tag(:tbody) do
-        html.safe_join([header_row] + rows.map { |row| body_row(row) })
+        html.safe_join([header_row] + body_rows)
       end
     end
   end
@@ -64,9 +64,24 @@ class StructuredDataTable
     html.content_tag(:tr) { html.safe_join(columns.values.map { |label| html.content_tag(:th, label, class: 'text-nowrap') }) }
   end
 
-  def body_row(row)
+  # Rows of a group are adjacent, so the group number is written once, spanning them.
+  def body_rows
+    rows.chunk_while { |a, b| a[GROUP_KEY] == b[GROUP_KEY] }.flat_map do |group_rows|
+      group_rows.each_with_index.map { |row, index| body_row(row, group_size: index.zero? ? group_rows.size : nil) }
+    end
+  end
+
+  # group_size is nil for rows whose group cell is spanned from an earlier row.
+  def body_row(row, group_size:)
     html.content_tag(:tr) do
-      html.safe_join(columns.keys.map { |key| html.content_tag(:td, cell_value(row[key])) })
+      html.safe_join(
+        columns.keys.filter_map do |key|
+          next html.content_tag(:td, cell_value(row[key])) unless key == GROUP_KEY
+          next unless group_size
+
+          html.content_tag(:td, cell_value(row[key]), rowspan: group_size, class: 'align-middle')
+        end,
+      )
     end
   end
 
