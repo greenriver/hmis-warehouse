@@ -151,7 +151,7 @@ module HmisDataQualityTool::WarehouseReports
 
       item_class = @result.item_class.constantize
       headers = item_class.detail_headers_for(@result.slug, @report, export: true)
-      headers.keys.any? { |k| item_class.structured_value_spec(k).any? }
+      headers.keys.any? { |k| item_class.structured_value_spec(k).described? }
     end
 
     private def set_report

@@ -26,7 +26,7 @@ module StructuredData
       date_columns.include?(key.to_s)
     end
 
-    def any?
+    def described?
       labels.any? || text_columns.any? || date_columns.any?
     end
   end

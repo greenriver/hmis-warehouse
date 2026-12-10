@@ -19,6 +19,23 @@ RSpec.describe StructuredData::ColumnSpec do
   it 'has an empty spec that describes nothing' do
     expect(described_class::NONE).to eq(described_class.new)
     expect(described_class::NONE.labels).to eq({})
-    expect([described_class::NONE.any?, described_class.new(date_columns: ['d']).any?]).to eq([false, true])
+  end
+
+  describe '#described?' do
+    it 'is false for NONE' do
+      expect(described_class::NONE.described?).to be(false)
+    end
+
+    it 'is true when only labels are set' do
+      expect(described_class.new(labels: { 'a' => 'A' }).described?).to be(true)
+    end
+
+    it 'is true when only text_columns are set' do
+      expect(described_class.new(text_columns: ['a']).described?).to be(true)
+    end
+
+    it 'is true when only date_columns are set' do
+      expect(described_class.new(date_columns: ['d']).described?).to be(true)
+    end
   end
 end

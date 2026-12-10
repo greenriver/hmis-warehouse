@@ -50,6 +50,24 @@ RSpec.describe PerformanceMeasurement::WarehouseReports::ReportsController, type
       it 'shows only the day count for the project being viewed' do
         expect(controller.view_context.formatted_cell(details, 'reporting_days_in_es_bed_details', project_id: open_project.id)).to eq(1500)
       end
+
+      context 'when the viewer may see confidential project names' do
+        let(:user) { create(:acl_user) }
+        let(:collection) { create(:collection) }
+
+        before do
+          Collection.maintain_system_groups
+          collection.set_viewables({ projects: [open_project.id, confidential_project.id] })
+          setup_access_control(user, create(:role, can_view_projects: true, can_view_confidential_project_names: true), collection)
+        end
+
+        it 'shows the confidential project by its real name' do
+          html = controller.view_context.formatted_cell(details, 'reporting_days_in_es_bed_details')
+          page = Capybara.string(html.to_s)
+
+          expect(page.text).to include('Open Shelter', 'Hidden Shelter')
+        end
+      end
     end
 
     it 'renders a nested true value through the yes_no helper' do

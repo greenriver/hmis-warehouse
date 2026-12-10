@@ -37,11 +37,7 @@ module StructuredData
     private
 
     def html
-      @html ||= ActionController::Base.helpers
-    end
-
-    def model_helper
-      @model_helper ||= Reports::ModelApplicationHelper.new
+      @html ||= Reports::ModelApplicationHelper.new
     end
 
     def columns
@@ -89,7 +85,7 @@ module StructuredData
     def cell_value(cell)
       case cell
       when nil then ''
-      when true, false then model_helper.yes_no(cell)
+      when true, false then html.yes_no(cell)
       else String.new(cell.to_s)
       end
     end

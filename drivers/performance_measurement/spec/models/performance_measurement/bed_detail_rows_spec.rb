@@ -26,4 +26,24 @@ RSpec.describe PerformanceMeasurement::BedDetailRows, type: :model do
     )
     expect(confidential_name).not_to eq('Hidden Shelter')
   end
+
+  context 'when the viewer may see confidential project names' do
+    let(:user) { create(:acl_user) }
+    let(:collection) { create(:collection) }
+
+    before do
+      Collection.maintain_system_groups
+      collection.set_viewables({ projects: [open_project.id, confidential_project.id] })
+      setup_access_control(user, create(:role, can_view_projects: true, can_view_confidential_project_names: true), collection)
+    end
+
+    it 'lists the confidential project by its real name' do
+      expect(described_class.new(user: user).rows(details).first(2)).to eq(
+        [
+          { 'project' => 'Open Shelter', 'days' => '1,500' },
+          { 'project' => 'Hidden Shelter', 'days' => '7' },
+        ],
+      )
+    end
+  end
 end

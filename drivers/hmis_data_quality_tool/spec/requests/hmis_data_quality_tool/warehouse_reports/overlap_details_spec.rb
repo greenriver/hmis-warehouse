@@ -218,7 +218,8 @@ RSpec.describe 'HmisDataQualityTool::WarehouseReports::ReportsController#items o
     it 'writes date columns as dates' do
       book = workbook
       book.default_sheet = detail_sheet_name
-      entry_dates = [2, 3].map { |row| [book.celltype(row, detail_column(book, 'Entry Date')), book.cell(row, detail_column(book, 'Entry Date'))] }
+      entry_column = detail_column(book, 'Entry Date')
+      entry_dates = [2, 3].map { |row| [book.celltype(row, entry_column), book.cell(row, entry_column)] }
       other_types = ['Move-in Date', 'Exit Date'].index_with do |title|
         column = detail_column(book, title)
         (2..book.last_row).reject { |row| book.cell(row, column).nil? }.map { |row| book.celltype(row, column) }

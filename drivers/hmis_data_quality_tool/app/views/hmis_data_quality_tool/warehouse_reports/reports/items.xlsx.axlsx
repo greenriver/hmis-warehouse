@@ -32,7 +32,7 @@ item_values = @items.map do |item|
   headers.keys.index_with { |k| item.download_value(k, pii_policy: pii_policy, overlap_lookup: @overlap_lookup) }
 end
 
-structured_keys = headers.keys.select { |k| item_class&.structured_value_spec(k)&.any? }
+structured_keys = headers.keys.select { |k| item_class&.structured_value_spec(k)&.described? }
 main_keys = headers.keys - structured_keys
 reference_key = headers.keys.first
 
