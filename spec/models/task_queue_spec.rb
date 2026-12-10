@@ -33,6 +33,12 @@ RSpec.describe TaskQueue, '.register_tasks' do
 
     config.queued_tasks[:files_client_id_and_enrollment_household_id_indexes].call
   end
+
+  it 'backfills who split each client' do
+    expect(GrdaWarehouse::ClientSplitHistory).to receive(:backfill_split_by_user_id!)
+
+    config.queued_tasks[:backfill_client_split_history_split_by_user].call
+  end
 end
 
 RSpec.describe TaskQueue, '#run!' do

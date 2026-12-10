@@ -90,6 +90,8 @@ RSpec.describe ClientsController, '#unmerge', type: :request do
     expect(new_destination).not_to eq(destination_client)
     expect(note.reload.client_id).to eq(new_destination.id)
     expect(client_file.reload.client_id).to eq(destination_client.id)
+    split = GrdaWarehouse::ClientSplitHistory.find_by!(split_into: new_destination.id)
+    expect(split.split_by_user_id).to eq(user.id)
   end
 end
 
@@ -196,9 +198,11 @@ RSpec.describe ClientsController, '#edit suggested matches', type: :request do
     rows.find { |tr| tr.at_css(client_link) }
   end
 
-  it 'renders blank Split and Split By cells for a split-into client with no source link' do
+  it 'renders the split date and a blank Split By cell for a split with no recorded user' do
     unlinked_split_into = create(:hud_client, FirstName: 'Unlinked', LastName: 'Zzsplit', data_source_id: destination_ds.id)
-    GrdaWarehouse::ClientSplitHistory.create!(split_from: destination_client.id, split_into: unlinked_split_into.id)
+    split = travel_to(Time.zone.local(2026, 2, 3, 9)) do
+      GrdaWarehouse::ClientSplitHistory.create!(split_from: destination_client.id, split_into: unlinked_split_into.id)
+    end
 
     get edit_client_path(destination_client)
 
@@ -206,17 +210,13 @@ RSpec.describe ClientsController, '#edit suggested matches', type: :request do
     row = split_into_row_for(unlinked_split_into)
     expect(row).to be_present
     split_cell, split_by_cell = row.css('td').to_a.last(2)
-    expect(split_cell.text.strip).to be_empty
+    expect(split_cell.text.strip).to eq(split.created_at.to_s)
     expect(split_by_cell.text.strip).to be_empty
   end
 
-  it "shows the split-into client's reviewer in the Split By cell" do
-    own_reviewer = create(:user, first_name: 'Ownreviewer')
+  it "shows the split's recorded user in the Split By cell, not the split-into client's reviewer" do
+    splitter = create(:user, first_name: 'Splitter')
     split_into_reviewer = create(:user, first_name: 'Splitreviewer')
-    GrdaWarehouse::WarehouseClient.find_by!(destination_id: destination_client.id).update!(
-      reviewed_at: 2.days.ago,
-      reviewd_by: own_reviewer.id.to_s,
-    )
 
     split_into_source = create(:hud_client, FirstName: 'Reviewed', LastName: 'Zzsplit', data_source_id: active_ds.id)
     split_into_destination = create(:hud_client, FirstName: 'Reviewed', LastName: 'Zzsplit', data_source_id: destination_ds.id)
@@ -227,7 +227,11 @@ RSpec.describe ClientsController, '#edit suggested matches', type: :request do
       reviewed_at: 1.day.ago,
       reviewd_by: split_into_reviewer.id.to_s,
     )
-    GrdaWarehouse::ClientSplitHistory.create!(split_from: destination_client.id, split_into: split_into_destination.id)
+    GrdaWarehouse::ClientSplitHistory.create!(
+      split_from: destination_client.id,
+      split_into: split_into_destination.id,
+      split_by_user_id: splitter.id,
+    )
 
     get edit_client_path(destination_client)
 
@@ -236,22 +240,18 @@ RSpec.describe ClientsController, '#edit suggested matches', type: :request do
     expect(row).to be_present
     cells = row.css('td')
     expect(cells.size).to eq(5)
-    expect(cells.last.text.strip).to eq(split_into_reviewer.name)
+    expect(cells.last.text.strip).to eq(splitter.name)
   end
 
-  it 'renders a blank Split By cell when the reviewer has been deleted' do
-    deleted_reviewer = create(:user, first_name: 'Deletedreviewer')
-    split_into_source = create(:hud_client, FirstName: 'Orphaned', LastName: 'Zzsplit', data_source_id: active_ds.id)
+  it 'renders a blank Split By cell when the splitting user has been deleted' do
+    deleted_splitter = create(:user, first_name: 'Deletedsplitter')
     split_into_destination = create(:hud_client, FirstName: 'Orphaned', LastName: 'Zzsplit', data_source_id: destination_ds.id)
-    GrdaWarehouse::WarehouseClient.create!(
-      destination_id: split_into_destination.id,
-      source_id: split_into_source.id,
-      id_in_source: split_into_source.PersonalID,
-      reviewed_at: 1.day.ago,
-      reviewd_by: deleted_reviewer.id.to_s,
+    GrdaWarehouse::ClientSplitHistory.create!(
+      split_from: destination_client.id,
+      split_into: split_into_destination.id,
+      split_by_user_id: deleted_splitter.id,
     )
-    GrdaWarehouse::ClientSplitHistory.create!(split_from: destination_client.id, split_into: split_into_destination.id)
-    deleted_reviewer.destroy
+    deleted_splitter.destroy
 
     get edit_client_path(destination_client)
 
@@ -295,6 +295,78 @@ RSpec.describe ClientsController, '#edit suggested matches', type: :request do
       split_cell, split_by_cell = cells.to_a.last(2)
       expect(split_cell.text.strip).to eq(split_at.to_s)
       expect(split_by_cell.text.strip).to eq(splitter.name)
+    end
+  end
+
+  context "when the split's own source link later leaves the split-off client" do
+    let(:splitter) { create(:user, first_name: 'Splitter') }
+    let(:merger) { create(:user, first_name: 'Merger') }
+    let(:split_at) { Time.zone.local(2026, 1, 5, 10) }
+    let(:moved_at) { split_at + 3.days }
+    let(:split_off_source) { create(:hud_client, FirstName: 'Splitoff', LastName: 'Zzsplit', data_source_id: active_ds.id) }
+    let!(:split_off_client) do
+      GrdaWarehouse::WarehouseClient.create!(
+        destination_id: destination_client.id,
+        source_id: split_off_source.id,
+        id_in_source: split_off_source.PersonalID,
+      )
+      travel_to(split_at) { destination_client.split([split_off_source.id], nil, [], splitter) }
+      split_off_source.reload.destination_client
+    end
+
+    before do
+      # A second source merged in later keeps the split-off client alive after its original source leaves
+      second_source = create(:hud_client, data_source_id: active_ds.id)
+      second_destination = create(:hud_client, data_source_id: destination_ds.id)
+      GrdaWarehouse::WarehouseClient.create!(
+        destination_id: second_destination.id,
+        source_id: second_source.id,
+        id_in_source: second_source.PersonalID,
+      )
+      travel_to(split_at + 1.day) do
+        split_off_client.merge_from(second_destination, reviewed_by: merger, reviewed_at: Time.current)
+      end
+    end
+
+    def expect_split_shown_on_both_pages
+      get edit_client_path(destination_client)
+      expect(response).to have_http_status(:ok)
+      split_into_cells = split_into_row_for(split_off_client).css('td')
+
+      get edit_client_path(split_off_client)
+      expect(response).to have_http_status(:ok)
+      split_from_cells = split_from_row_for(destination_client).css('td')
+
+      [split_into_cells, split_from_cells].each do |cells|
+        split_cell, split_by_cell = cells.to_a.last(2)
+        expect(split_cell.text.strip).to eq(split_at.to_s)
+        expect(split_by_cell.text.strip).to eq(splitter.name)
+      end
+    end
+
+    it 'still shows the split after the source is merged into another client' do
+      other_source = create(:hud_client, data_source_id: active_ds.id)
+      other_destination = create(:hud_client, data_source_id: destination_ds.id)
+      GrdaWarehouse::WarehouseClient.create!(
+        destination_id: other_destination.id,
+        source_id: other_source.id,
+        id_in_source: other_source.PersonalID,
+      )
+      travel_to(moved_at) do
+        other_destination.merge_from(split_off_source, reviewed_by: merger, reviewed_at: Time.current)
+      end
+      expect(split_off_source.reload.destination_client).to eq(other_destination)
+
+      expect_split_shown_on_both_pages
+    end
+
+    it 'still shows the split after the source is split off again' do
+      travel_to(moved_at) do
+        split_off_client.split([split_off_source.id], nil, [], merger)
+      end
+      expect(split_off_source.reload.destination_client).not_to eq(split_off_client)
+
+      expect_split_shown_on_both_pages
     end
   end
 end
