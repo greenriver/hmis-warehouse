@@ -73,7 +73,7 @@ RSpec.describe 'Fix Missing Monthly Total Income', type: :model do
       }
     else
       GrdaWarehouse::Utility.clear!
-      HmisCsvTwentyTwenty::Utility.clear!
+      HmisCsvImporter::Utility.clear!
       import_cleanups = {}
     end
     @data_source = GrdaWarehouse::DataSource.find_by(name: 'Fix missing total monthly income') || create(:fix_missing_total_monthly_income)

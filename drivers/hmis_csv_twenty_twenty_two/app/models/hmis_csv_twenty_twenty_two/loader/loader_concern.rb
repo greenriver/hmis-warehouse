@@ -11,10 +11,14 @@ module HmisCsvTwentyTwentyTwo::Loader
     extend ActiveSupport::Concern
 
     included do
-      belongs_to :loader_log, optional: true
+      belongs_to :loader_log, optional: true, foreign_key: :loader_id, class_name: 'HmisCsvImporter::Loader::LoaderLog'
+
+      def self.hud_csv_version
+        '2022'
+      end
 
       def hmis_data
-        @hmis_data ||= slice(*self.class.hmis_structure(version: '2022').keys & attributes.keys)
+        @hmis_data ||= slice(*self.class.hmis_structure.keys)
       end
     end
   end

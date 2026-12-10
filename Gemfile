@@ -75,7 +75,7 @@ gem 'rserve-simpler', require: false
 gem 'encryptor'
 
 # File processing
-gem 'image_processing', '~> 1.14.0'
+gem 'image_processing', '~> 2.2'
 
 gem 'mini_magick', '~> 5.1'
 gem 'mimemagic'

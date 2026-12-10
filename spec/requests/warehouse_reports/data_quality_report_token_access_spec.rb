@@ -26,10 +26,10 @@ RSpec.describe 'Data quality report token access', type: :request do
     @next_contact_id += 1
   end
 
-  let!(:project_report) { create(:data_quality_report_version_five, project: project, report: { 'source' => 'project report' }) }
+  let!(:project_report) { create(:data_quality_report_version_five, project: project) }
   let!(:other_project_report) { create(:data_quality_report_version_five, project: other_project) }
   let!(:sibling_project_report) { create(:data_quality_report_version_five, project: project) }
-  let!(:group_report) { create(:data_quality_report_version_five, project_group: project_group, report: { 'source' => 'group report' }) }
+  let!(:group_report) { create(:data_quality_report_version_five, project_group: project_group) }
   let!(:other_group_report) { create(:data_quality_report_version_five, project_group: project_group) }
 
   def token_for(report, contact_id: contact.id)
@@ -42,7 +42,6 @@ RSpec.describe 'Data quality report token access', type: :request do
   def project_url(action, token, report, project_id: project.id)
     helper = {
       show: :notification_project_data_quality_report_path,
-      answers: :answers_notification_project_data_quality_report_path,
       support: :support_notification_project_data_quality_report_path,
     }.fetch(action)
     public_send(helper, token.token, project_id, report.id)
@@ -51,7 +50,6 @@ RSpec.describe 'Data quality report token access', type: :request do
   def group_url(action, token, report)
     helper = {
       show: :notification_project_group_data_quality_report_path,
-      answers: :answers_notification_project_group_data_quality_report_path,
       support: :support_notification_project_group_data_quality_report_path,
     }.fetch(action)
     public_send(helper, token.token, project_group.id, report.id)
@@ -61,10 +59,6 @@ RSpec.describe 'Data quality report token access', type: :request do
     shared_examples 'requires sign-in' do
       it 'for show' do
         expect_unauthenticated_warehouse_request { get(url_for_action.call(:show)) }
-      end
-
-      it 'for answers' do
-        expect_unauthenticated_warehouse_request { get(url_for_action.call(:answers)) }
       end
     end
 
@@ -91,7 +85,7 @@ RSpec.describe 'Data quality report token access', type: :request do
   context 'when signed in as a different user than the token contact' do
     before { sign_in(other_user) }
 
-    [:show, :answers].each do |action|
+    [:show, :support].each do |action|
       it "returns 404 for #{action} of a project report token" do
         get project_url(action, project_token, project_report)
         expect(response).to have_http_status(:not_found)
@@ -175,21 +169,7 @@ RSpec.describe 'Data quality report token access', type: :request do
       expect(response).to have_http_status(:ok)
     end
 
-    it 'returns project report answers for its own token' do
-      get project_url(:answers, project_token, project_report)
-
-      expect(response).to have_http_status(:ok)
-      expect(response.parsed_body).to eq('source' => 'project report')
-    end
-
-    it 'returns project group report answers for its own token' do
-      get group_url(:answers, group_token, group_report)
-
-      expect(response).to have_http_status(:ok)
-      expect(response.parsed_body).to eq('source' => 'group report')
-    end
-
-    [:show, :answers, :support].each do |action|
+    [:show, :support].each do |action|
       it "returns 404 for #{action} of another report on the same project" do
         get project_url(action, project_token, sibling_project_report)
         expect(response).to have_http_status(:not_found)
@@ -211,7 +191,7 @@ RSpec.describe 'Data quality report token access', type: :request do
       end
     end
 
-    [:show, :answers].each do |action|
+    [:show, :support].each do |action|
       it "returns 404 for #{action} with an expired token on its own project report" do
         project_token.update_columns(expires_at: 1.day.ago)
 

@@ -15,10 +15,8 @@ module HmisCsvTwentyTwentyTwo::Loader
 
     attr_accessor :file_path
 
-    scope :with_deleted, -> do
-      current_scope
-    end
-
+    # HmisCsvImporter::Loader reads Export.csv with the class for the upload's detected
+    # version before auto-migration runs, so every migratable version needs this.
     def self.load_from_csv(file_path:, data_source_id:)
       new CSV.parse(
         File.read(File.join(file_path, hud_csv_file_name(version: '2022'))).gsub("\r\n", "\n"),
@@ -26,6 +24,10 @@ module HmisCsvTwentyTwentyTwo::Loader
         liberal_parsing: true,
       ).drop(1).first.to_h.
         merge({ file_path: file_path, data_source_id: data_source_id })
+    end
+
+    scope :with_deleted, -> do
+      current_scope
     end
   end
 end

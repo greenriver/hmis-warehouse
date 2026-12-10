@@ -83,19 +83,40 @@ module GrdaWarehouse::Tasks
       debug_log("done invalidating enrollments for #{project.ProjectName}")
     end
 
+    # Service history enrollments join to their project on data source, ProjectID and OrganizationID,
+    # so a project that moved to another organization leaves all of its rows looking orphaned.
+    # Rows whose project still exists get the new organization in place so they stay available
+    # while the rebuild runs; rows whose project is gone are deleted.
     def invalidate_service_for_moved_projects
-      scope = GrdaWarehouse::ServiceHistoryEnrollment.left_outer_joins(:project).where(p_t[:id].eq(nil))
-      invalid_count = scope.count
-      return unless invalid_count.positive?
+      orphaned_rows = GrdaWarehouse::ServiceHistoryEnrollment.left_outer_joins(:project).where(p_t[:id].eq(nil))
+      return unless orphaned_rows.exists?
 
-      debug_log("Found #{invalid_count} enrollments with missing projects, usually because the project was moved to a different organization, forcing rebuild")
+      # Invalidate first: once repaired, moved rows are no longer in the orphan scope.
       # This is hacky but we need to update the enrollment table
       GrdaWarehouse::Hud::Enrollment.joins(:service_history_enrollment).
-        where(she_t[:id].in(Arel.sql(scope.select(:id).to_sql))).
+        where(she_t[:id].in(Arel.sql(orphaned_rows.select(:id).to_sql))).
         update_all(processed_as: nil)
-      # delete all of the SHE since some of these would never get cleaned up otherwise
-      # note: this means these won't be available in the app until the rebuild occurs
-      scope.delete_all
+
+      repaired_count = repair_moved_project_rows(orphaned_rows)
+
+      # Anything still orphaned belongs to a project that no longer exists
+      deleted_count = orphaned_rows.delete_all
+
+      debug_log("Service history for moved or missing projects: updated organization on #{repaired_count} service history rows, deleted #{deleted_count} service history rows with no project; affected enrollments will be rebuilt")
+    end
+
+    private def repair_moved_project_rows(orphaned_rows)
+      project_keys = orphaned_rows.distinct.pluck(:data_source_id, :project_id)
+      project_keys.sum do |data_source_id, project_id|
+        project = project_source.find_by(data_source_id: data_source_id, ProjectID: project_id)
+        next 0 unless project
+
+        orphaned_rows_for_project = orphaned_rows.where(
+          data_source_id: data_source_id,
+          project_id: project_id,
+        )
+        orphaned_rows_for_project.update_all(organization_id: project.OrganizationID)
+      end
     end
 
     def sh_project_types project

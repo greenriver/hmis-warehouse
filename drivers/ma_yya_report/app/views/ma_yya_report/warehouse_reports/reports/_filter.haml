@@ -1,4 +1,7 @@
 = simple_form_for @filter, as: :filter, url: ma_yya_report_warehouse_reports_reports_path do |f|
+  - content_for :filters_message do
+    .alert.alert-info
+      Projects and Project Groups add together. Every other choice narrows the report: it includes only projects that match all of them. Choosing a CoC Code limits the report to projects in that CoC, so a project outside it is excluded. To run for a single project or organization, leave CoC Codes blank.
   - content_for :filters_col_full do
     .row
       .col-sm-3
@@ -6,21 +9,25 @@
       .col-sm-3
         = f.input :end, as: :date_picker
       .col-sm-6
-        = f.input :coc_codes, collection: @filter.coc_code_options_for_select(user: current_user), as: :select_two, input_html: { multiple: true, placeholder: 'Choose CoCs' }, label: 'CoC Codes', hint: 'If any  CoC Codes are selected, Project CoC, Enrollment, and Inventory records will be limited to those with the chosen CoC Codes.'
+        = f.input :coc_codes, collection: @filter.coc_code_options_for_select(user: current_user), as: :select_two, input_html: { multiple: true, placeholder: 'Choose CoCs' }, label: 'CoC Codes', hint: 'Limits the report to projects in the chosen CoCs, and to enrollments whose Enrollment CoC is one of them, blank, or not a valid CoC code.'
     .row
+      - if report_filter_visible?(:project_ids, current_user)
+        .col-sm-6
+          = f.input :project_ids, label: 'Projects', collection: [], as: :select_two, input_html: { multiple: true, placeholder: 'Any Project', data: {'collection-path' => report_filter_projects_api_path_helper(selected_project_ids: @filter.project_ids)}}, include_blank: false, hint: 'Limits the report to the chosen projects and the projects in any chosen Project Groups.'
       .col-sm-6
-        = f.input :project_ids, label: 'Projects', collection: [], as: :select_two, input_html: { multiple: true, placeholder: 'Any Project', data: {'collection-path' => report_filter_projects_api_path_helper(selected_project_ids: @filter.project_ids)}}, include_blank: false
-      .col-sm-6
-        = f.input :project_group_ids, collection: @filter.project_groups_options_for_select(user: current_user), placeholder: 'Any Project Group', input_html: {multiple: true}, label: 'Project Groups', as: :select_two
-      .col-sm-6
-        = f.input :organization_ids, collection: @filter.organization_options_for_select(user: current_user), as: :grouped_select_two, group_method: :last, placeholder: 'Any Organization', input_html: { multiple: true }, label: 'Organizations'
-      .col-sm-6
-        = f.input :data_source_ids, collection: @filter.data_source_options_for_select(user: current_user), placeholder: 'Any Data Source', input_html: { multiple: true }, label: 'Data Sources', as: :select_two
+        = f.input :project_group_ids, collection: @filter.project_groups_options_for_select(user: current_user), placeholder: 'Any Project Group', input_html: {multiple: true}, label: 'Project Groups', as: :select_two, hint: 'Limits the report to projects in the chosen groups and any chosen Projects.'
+      - if report_filter_visible?(:organization_ids, current_user)
+        .col-sm-6
+          = f.input :organization_ids, collection: @filter.organization_options_for_select(user: current_user), as: :grouped_select_two, group_method: :last, placeholder: 'Any Organization', input_html: { multiple: true }, label: 'Organizations', hint: 'Limits the report to projects in the chosen organizations.'
+      - if report_filter_visible?(:data_source_ids, current_user)
+        .col-sm-6
+          = f.input :data_source_ids, collection: @filter.data_source_options_for_select(user: current_user), placeholder: 'Any Data Source', input_html: { multiple: true }, label: 'Data Sources', as: :select_two, hint: 'Limits the report to projects in the chosen data sources.'
     .row
       .col-sm-2
-        = f.input :age_ranges, collection: MaYyaReport::Report.available_age_ranges.invert, as: :select_two, input_html: { multiple: true }, required: true
+        = f.input :age_ranges, collection: MaYyaReport::Report.available_age_ranges.invert, as: :select_two, input_html: { multiple: true }, required: true, hint: 'Age on the later of the report start date and the enrollment entry date. Clients without a date of birth are excluded.'
       .col-sm-4.pt-no-label
-        = f.input :hoh_only, as: :pretty_boolean, label: 'Limit to Heads of Household'
+        .ms-4
+          = f.input :hoh_only, as: :pretty_boolean, label: 'Limit to Heads of Household', hint: 'Only include enrollments where the client is the head of household.'
   - content_for :filter_actions do
     = f.submit 'Queue Report', class: ['btn', 'btn-primary']
 

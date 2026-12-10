@@ -26732,7 +26732,8 @@ CREATE TABLE public.client_split_histories (
     created_at timestamp without time zone NOT NULL,
     updated_at timestamp without time zone NOT NULL,
     receive_hmis boolean,
-    receive_health boolean
+    receive_health boolean,
+    split_by_user_id bigint
 );
 
 
@@ -45146,9 +45147,7 @@ CREATE TABLE public.hud_report_instances (
     generator_class_name character varying,
     snapshot_status character varying,
     household_context_count integer,
-    archival_metadata jsonb,
-    parent_report_type character varying,
-    parent_report_id bigint
+    archival_metadata jsonb
 );
 
 
@@ -360222,7 +360221,7 @@ ALTER TABLE ONLY public.continuum_semi_annual_performance_approvals
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
-('20261204120000'),
+('20261210120000'),
 ('20261124140000'),
 ('20261123120000'),
 ('20261117160000'),

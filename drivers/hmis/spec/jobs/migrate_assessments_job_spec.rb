@@ -27,6 +27,13 @@ RSpec.describe Hmis::MigrateAssessmentsJob, type: :model do
     ].map { |rec| assessment.send(rec) }.uniq.compact
   end
 
+  # Assessments the job's cached HUD users hold in memory via the `assessments` inverse (not a DB query).
+  def assessments_held_by_cached_users(job)
+    users = job.instance_variable_get(:@hud_users_by_id)&.values.to_a + [job.instance_variable_get(:@system_user)].compact
+    expect(users).not_to be_empty # guards against a renamed cache making the leak specs pass vacuously
+    users.flat_map { |u| u.association(:assessments).target }
+  end
+
   # A non-WIP enrollment with no intake in a second HMIS data source. Assessments built from related
   # records are validated against the job's data source, but synthetic intakes are imported without
   # validation, so `generate_empty_intakes: true` would create one for this enrollment if the job's
@@ -173,6 +180,23 @@ RSpec.describe Hmis::MigrateAssessmentsJob, type: :model do
         expect(e1.intake_assessment.form_processor).to eq(old_form_processor)
       end
 
+      it 'does not keep built assessments in memory on the cached HUD users' do
+        job = described_class.new
+        job.perform(data_source_id: ds1.id)
+
+        expect(e1.custom_assessments.count).to eq(3)
+        expect(assessments_held_by_cached_users(job)).to be_empty
+      end
+
+      it 'falls back to the system user when the related records have an unknown UserID' do
+        records_by_data_collaction_stage[1].each { |r| r.update_columns(UserID: 'a-non-existent-user-id') }
+
+        Hmis::MigrateAssessmentsJob.perform_now(data_source_id: ds1.id)
+
+        system_user_id = Hmis::Hud::User.system_user(data_source_id: ds1.id).user_id
+        expect(e1.custom_assessments.intakes.sole.user_id).to eq(system_user_id)
+      end
+
       it 'ignores records tied to wip enrollments' do
         e1.save_in_progress
         expect do
@@ -306,6 +330,13 @@ RSpec.describe Hmis::MigrateAssessmentsJob, type: :model do
           # The newly-available related records for the existing key are attached to the existing FormProcessor
           expect(annual_assessment.form_processor.income_benefit).to eq(annual_income_benefit)
           expect(annual_assessment.form_processor.health_and_dv).to eq(annual_health_and_dv)
+        end
+
+        it 'does not keep reconciled assessments in memory on the cached HUD users' do
+          job = described_class.new
+          job.perform(data_source_id: ds1.id, upsert: true)
+
+          expect(assessments_held_by_cached_users(job).map(&:id)).not_to include(intake_assessment.id)
         end
 
         it 'leaves the existing assessment unchanged when the FormProcessor upsert fails' do
