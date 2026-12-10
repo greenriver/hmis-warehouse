@@ -5254,6 +5254,11 @@ type FormItem {
   briefText: String
 
   """
+  Column header labels, for group components that render as a table
+  """
+  columnLabels: [String!]
+
+  """
   Component to use for display/input of this item
   """
   component: Component
