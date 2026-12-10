@@ -104,6 +104,11 @@ RSpec.describe StructuredDataTable do
       expect(Capybara.string(html)).to have_css('table.table.table-sm.table-bordered.mb-0 tbody tr:first-child th', text: 'A')
     end
 
+    it 'wraps the table in a scroll container so a wide table stays inside its cell' do
+      expect(Capybara.string(table([{ a: 1 }]).to_html)).to have_css('div.overflow-auto > table', count: 1)
+      expect(Capybara.string(table({ a: 1 }).to_html)).to have_css('div.overflow-auto > table', count: 1)
+    end
+
     it 'keeps every header title on one line' do
       html = table([{ a: 1, b: 2 }], columns: { 'a' => 'A long column title' }).to_html
       page = Capybara.string(html)
@@ -134,7 +139,9 @@ RSpec.describe StructuredDataTable do
       rows = Capybara.string(html).all('tbody tr').map { |tr| [tr.find('th').text, tr.find('td').text] }
 
       expect(rows).to eq([['General Assistance', '1'], ['Earned amount', ''], ['Snap', 'Yes']])
-      expect(Capybara.string(html)).to have_css('th.text-nowrap[scope="row"]', count: 3)
+      page = Capybara.string(html)
+      expect(page).to have_css('th.c-table__field-label[scope="row"]:not(.text-nowrap)', count: 3)
+      expect(page).to have_css('td.text-nowrap', count: 3)
     end
 
     it 'keeps a one-row array of hashes as a header row over a value row' do

@@ -46,9 +46,12 @@ class StructuredDataTable
     return pre_html unless tabular?
     return ''.html_safe if rows.empty? || columns.empty?
 
-    html.content_tag(:table, class: 'table table-sm table-bordered mb-0') do
-      html.content_tag(:tbody) do
-        html.safe_join(value.is_a?(Hash) ? field_rows : [header_row] + body_rows)
+    # The scroll container keeps a table wider than its cell from spilling over neighboring cells.
+    html.content_tag(:div, class: 'overflow-auto') do
+      html.content_tag(:table, class: 'table table-sm table-bordered mb-0') do
+        html.content_tag(:tbody) do
+          html.safe_join(value.is_a?(Hash) ? field_rows : [header_row] + body_rows)
+        end
       end
     end
   end
@@ -69,7 +72,8 @@ class StructuredDataTable
     row = rows.first
     columns.map do |key, label|
       html.content_tag(:tr) do
-        html.content_tag(:th, label, class: 'text-nowrap', scope: 'row') + html.content_tag(:td, cell_value(row[key]))
+        html.content_tag(:th, label, class: 'c-table__field-label', scope: 'row') +
+          html.content_tag(:td, cell_value(row[key]), class: 'text-nowrap')
       end
     end
   end
