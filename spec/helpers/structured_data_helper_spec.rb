@@ -22,9 +22,9 @@ RSpec.describe StructuredDataHelper, type: :helper do
 
   it 'renders a hash cell as label and value pairs using spec labels' do
     spec = StructuredData::ColumnSpec.new(labels: { 'a' => 'A!' })
-    page = Capybara.string(helper.structured_data_cell({ a: 7 }, spec: spec))
+    page = Capybara.string(helper.structured_data_cell({ a: 7, b: 8 }, spec: spec))
 
-    expect([page.all('th').map(&:text), page.all('td').map(&:text)]).to eq([['A!'], ['7']])
+    expect(page.all('tr').map { |tr| tr.all('th, td').map(&:text) }).to eq([['A!', '7'], ['B', '8']])
   end
 
   it 'renders booleans through yes_no' do
