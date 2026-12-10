@@ -8,8 +8,8 @@
 
 require 'rails_helper'
 
-RSpec.describe GrdaWarehouse::ClientSplitHistory, type: :model do
-  describe '.backfill_split_by_user_id!' do
+RSpec.describe GrdaWarehouse::Tasks::BackfillClientSplitHistorySplitByUser do
+  describe '#run!' do
     let(:split) { create(:grda_warehouse_client_split_history, split_from: 1, split_into: 1001) }
 
     def create_version(**attrs)
@@ -22,7 +22,7 @@ RSpec.describe GrdaWarehouse::ClientSplitHistory, type: :model do
     end
 
     def backfilled_user_id
-      described_class.backfill_split_by_user_id!
+      described_class.new.run!
       split.reload.split_by_user_id
     end
 
@@ -111,10 +111,10 @@ RSpec.describe GrdaWarehouse::ClientSplitHistory, type: :model do
             destination_client.split([source_a.id], nil, [], user)
           end
         end
-        real_split = described_class.find_by!(split_from: destination_client.id)
+        real_split = GrdaWarehouse::ClientSplitHistory.find_by!(split_from: destination_client.id)
         real_split.update_columns(split_by_user_id: nil)
 
-        described_class.backfill_split_by_user_id!
+        described_class.new.run!
 
         expect(real_split.reload.split_by_user_id).to eq(user.id)
       end

@@ -31,43 +31,5 @@ module GrdaWarehouse
     # Cross-database (users live in the primary DB): preload only, never joins.
     # Nil when the user has been soft-deleted.
     belongs_to :split_by_user, class_name: '::User', foreign_key: :split_by_user_id, optional: true
-
-    # Fill in split_by_user_id for splits recorded before the column existed, using the
-    # paper_trail create version of the split-off client. Rows with no usable version stay nil.
-    # Idempotent: only touches rows where split_by_user_id is nil.
-    # Run by the :backfill_client_split_history_split_by_user TaskQueue task.
-    def self.backfill_split_by_user_id!
-      where(split_by_user_id: nil).find_each do |split|
-        version = split_into_create_version(split)
-        next unless version
-
-        user_id = split_by_user_id_from(version)
-        next unless user_id
-
-        split.update_columns(split_by_user_id: user_id)
-      end
-    end
-
-    private_class_method def self.split_into_create_version(split)
-      GrdaWarehouse::Version.
-        where(
-          item_type: GrdaWarehouse::Hud::Client.polymorphic_name,
-          item_id: split.split_into,
-          event: 'create',
-        ).
-        order(:id).
-        first
-    end
-
-    # Prefer the current (impersonated) user recorded in whodunnit; version.user_id is the true user.
-    private_class_method def self.split_by_user_id_from(version)
-      whodunnit = version.whodunnit.to_s
-      return whodunnit.to_i if whodunnit.match?(/\A\d+\z/)
-
-      impersonation = whodunnit.match(version.whodunnit_impersonator_pattern)
-      return impersonation[2].to_i if impersonation
-
-      version.user_id
-    end
   end
 end
