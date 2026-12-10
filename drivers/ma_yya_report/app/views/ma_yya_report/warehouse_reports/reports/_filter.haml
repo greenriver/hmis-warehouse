@@ -1,7 +1,7 @@
 = simple_form_for @filter, as: :filter, url: ma_yya_report_warehouse_reports_reports_path do |f|
   - content_for :filters_message do
     .alert.alert-info
-      Each choice narrows the report: it includes only projects that match every filter you set. Choosing a CoC Code limits the report to projects in that CoC, so a project outside it is excluded. To run for a single project or organization, leave CoC Codes blank.
+      Projects and Project Groups add together. Every other choice narrows the report: it includes only projects that match all of them. Choosing a CoC Code limits the report to projects in that CoC, so a project outside it is excluded. To run for a single project or organization, leave CoC Codes blank.
   - content_for :filters_col_full do
     .row
       .col-sm-3
