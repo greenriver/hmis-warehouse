@@ -106,7 +106,8 @@ module PerformanceMetrics::WarehouseReports
     end
 
     def formatted_cell(cell)
-      return view_context.structured_data_table(cell) if cell.is_a?(Array) || cell.is_a?(Hash)
+      table = view_context.structured_data_cell(cell)
+      return table if table
 
       cell
     end

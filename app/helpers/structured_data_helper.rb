@@ -6,8 +6,15 @@
 
 # frozen_string_literal: true
 
-# View wrappers around StructuredDataTable. Cell values are never marked html_safe.
+# View wrapper around StructuredData::HtmlTable. Cell values are never marked html_safe.
 module StructuredDataHelper
+  # Returns nil for scalars so the caller can format them.
+  def structured_data_cell(value, spec: StructuredData::ColumnSpec::NONE)
+    return unless value.is_a?(Array) || value.is_a?(Hash)
+
+    StructuredData::HtmlTable.render(value, spec: spec)
+  end
+
   def structured_data_rows(value)
     StructuredDataTable.new(value).rows
   end

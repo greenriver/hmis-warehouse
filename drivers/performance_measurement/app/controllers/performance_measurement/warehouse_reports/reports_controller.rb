@@ -191,8 +191,10 @@ module PerformanceMeasurement::WarehouseReports
         value = cell.detect { |m| m.key?(project_id.to_s) }.try(:[], project_id.to_s)
         return value if value.present?
       end
-      return view_context.structured_data_table(bed_detail_rows(cell)) if key.to_s.include?('bed_details') && cell.is_a?(Array)
-      return view_context.structured_data_table(cell) if cell.is_a?(Array) || cell.is_a?(Hash)
+      return view_context.structured_data_cell(bed_detail_rows.rows(cell)) if key.to_s.include?('bed_details') && cell.is_a?(Array)
+
+      table = view_context.structured_data_cell(cell)
+      return table if table
       return view_context.yes_no(cell) if cell.in?([true, false])
 
       case key.to_s
@@ -208,18 +210,8 @@ module PerformanceMeasurement::WarehouseReports
     end
     helper_method :formatted_cell
 
-    # Bed details are stored as [{ warehouse project id => days }]
-    private def bed_detail_rows(details)
-      details.flat_map(&:to_a).map do |project_id, days|
-        { 'project' => bed_detail_project_name(project_id), 'days' => view_context.number_with_delimiter(days) }
-      end
-    end
-
-    # A project the viewer can't see the name of, or one that no longer exists, shows the confidential name
-    private def bed_detail_project_name(project_id)
-      @bed_detail_project_names ||= {}
-      @bed_detail_project_names[project_id.to_s] ||= GrdaWarehouse::Hud::Project.find_by(id: project_id)&.name(current_user) ||
-        GrdaWarehouse::Hud::Project.confidential_project_name
+    private def bed_detail_rows
+      @bed_detail_rows ||= PerformanceMeasurement::BedDetailRows.new(user: current_user)
     end
 
     def path_to_report
