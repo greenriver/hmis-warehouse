@@ -31,7 +31,7 @@ RSpec.describe HmisDataQualityTool::Report, type: :model do
 
     context 'with an ES enrollment overlapping one in a project outside the report' do
       before do
-        create_enrollment(client: client, project: report_project, entry_date: '2022-11-01'.to_date, exit_date: '2022-12-15'.to_date)
+        @inside_enrollment = create_enrollment(client: client, project: report_project, entry_date: '2022-11-01'.to_date, exit_date: '2022-12-15'.to_date)
         @outside_enrollment = create_enrollment(client: client, project: outside_project, entry_date: '2022-12-01'.to_date, exit_date: '2023-01-15'.to_date)
       end
 
@@ -72,18 +72,30 @@ RSpec.describe HmisDataQualityTool::Report, type: :model do
           let(:item) { client_item(@report) }
           let(:pii_policy) { user_with_client_access.reporting_policy_for_project(project_id: report_project.id, client_id: item.destination_client_id_for_pii) }
 
+          def lookup_for(user)
+            @report.overlap_details_lookup(items: [item], user: user)
+          end
+
           def displayed_pair(user)
-            project_names = @report.overlap_project_names(items: [item], user: user)
-            details = item.download_value(:overlapping_entry_exit_details, pii_policy: pii_policy, project_names: project_names)
+            details = item.download_value(:overlapping_entry_exit_details, pii_policy: pii_policy, overlap_lookup: lookup_for(user))
             details.first
           end
 
           def displayed_outside_entry(user)
-            displayed_pair(user).detect { |en| en['outside_report'] }
+            displayed_pair(user).detect { |en| en['outside_report'] == 'Yes' }
           end
 
           def displayed_inside_entry(user)
-            displayed_pair(user).detect { |en| ! en['outside_report'] }
+            displayed_pair(user).detect { |en| en['outside_report'] == 'No' }
+          end
+
+          def limited_user
+            create(:acl_user).tap do |limited|
+              limited_role = create(:role, name: 'DQ Tool Test Role - One Project', can_view_assigned_reports: true, can_view_projects: true, can_view_project_related_filters: true)
+              one_project_collection = create(:collection)
+              one_project_collection.set_viewables({ projects: [report_project.id] })
+              setup_access_control(limited, limited_role, one_project_collection)
+            end
           end
 
           it 'shows the real project name to a user who can report on that project' do
@@ -112,9 +124,9 @@ RSpec.describe HmisDataQualityTool::Report, type: :model do
             legacy_details = [[{ 'id' => 1, 'project' => 'Stored Name' }, { 'id' => 2, 'project' => 'Other Stored Name' }]]
             item.overlapping_entry_exit_details = legacy_details
 
-            details = item.download_value(:overlapping_entry_exit_details, pii_policy: pii_policy, project_names: {})
+            details = item.download_value(:overlapping_entry_exit_details, pii_policy: pii_policy, overlap_lookup: lookup_for(user_with_client_access))
 
-            expect(details).to eq(legacy_details)
+            expect(details.first.map { |en| en['project'] }).to eq(['Stored Name', 'Other Stored Name'])
           end
 
           it 'shows the real project name to a legacy (non-ACL) user whose access group includes that project' do
@@ -128,16 +140,98 @@ RSpec.describe HmisDataQualityTool::Report, type: :model do
           end
 
           it 'redacts the project name for a user whose access is limited to the report project' do
-            limited_user = create(:acl_user)
-            limited_role = create(:role, name: 'DQ Tool Test Role - One Project', can_view_assigned_reports: true, can_view_projects: true, can_view_project_related_filters: true)
-            one_project_collection = create(:collection)
-            one_project_collection.set_viewables({ projects: [report_project.id] })
-            setup_access_control(limited_user, limited_role, one_project_collection)
-
             outside = displayed_outside_entry(limited_user)
 
             expect(outside['project']).to eq('(Project Name Redacted)')
             expect(outside).not_to have_key('project_id')
+          end
+
+          it 'normalizes outside_report to Yes for the outside entry and No for the inside entry' do
+            expect(displayed_pair(user_with_client_access).map { |en| en['outside_report'] }).to contain_exactly('Yes', 'No')
+            expect(displayed_outside_entry(user_with_client_access)['id']).to eq(@outside_enrollment.id)
+            expect(displayed_inside_entry(user_with_client_access)['id']).to eq(@inside_enrollment.id)
+          end
+
+          it 'redacts the outside and in-report entries when no lookup is supplied' do
+            details = item.download_value(:overlapping_entry_exit_details, pii_policy: pii_policy, overlap_lookup: nil)
+            outside = details.first.detect { |en| en['outside_report'] == 'Yes' }
+            inside = details.first.detect { |en| en['outside_report'] == 'No' }
+
+            expect(outside).to include('project' => '(Project Name Redacted)', 'personal_id' => '(Redacted)')
+            expect(inside).to include('project' => '(Project Name Redacted)', 'personal_id' => '(Redacted)')
+          end
+
+          describe 'identifiers' do
+            def identifiers(entry)
+              entry.slice('personal_id', 'hmis_enrollment_id', 'data_source')
+            end
+
+            def identifiers_of(enrollment)
+              { 'personal_id' => enrollment.PersonalID, 'hmis_enrollment_id' => enrollment.EnrollmentID, 'data_source' => data_source.name }
+            end
+
+            it 'shows each enrollment its own identifiers to a user who can report on the outside project' do
+              expect(identifiers(displayed_outside_entry(user_with_client_access))).to eq(identifiers_of(@outside_enrollment))
+              expect(identifiers(displayed_inside_entry(user_with_client_access))).to eq(identifiers_of(@inside_enrollment))
+              expect(@outside_enrollment.EnrollmentID).not_to eq(@inside_enrollment.EnrollmentID)
+            end
+
+            it 'redacts the outside entry identifiers, and only those, for a user limited to the report project' do
+              redacted = { 'personal_id' => '(Redacted)', 'hmis_enrollment_id' => '(Redacted)', 'data_source' => '(Redacted)' }
+
+              expect(identifiers(displayed_outside_entry(limited_user))).to eq(redacted)
+              expect(identifiers(displayed_inside_entry(limited_user))).to eq(identifiers_of(@inside_enrollment))
+            end
+
+            it 'still resolves identifiers when the outside enrollment was deleted after the report ran' do
+              @outside_enrollment.destroy
+
+              expect(identifiers(displayed_outside_entry(user_with_client_access))).to eq(identifiers_of(@outside_enrollment))
+            end
+
+            it 'redacts identifiers when the outside project was deleted after the report ran' do
+              outside_project.destroy
+
+              outside = displayed_outside_entry(user_with_client_access)
+
+              expect(identifiers(outside).values).to eq(['(Redacted)'] * 3)
+              expect(outside['project']).to eq('(Project Name Redacted)')
+            end
+
+            it 'redacts identifiers when the in-report project was deleted after the report ran' do
+              report_project.destroy
+
+              inside = displayed_inside_entry(user_with_client_access)
+
+              expect(identifiers(inside).values).to eq(['(Redacted)'] * 3)
+              expect(inside['project']).to eq('(Project Name Redacted)')
+            end
+
+            it 'redacts identifiers of an outside entry stored without a project id' do
+              item.overlapping_entry_exit_details = [
+                [
+                  { 'id' => @outside_enrollment.id, 'project_id' => nil, 'outside_report' => true },
+                  { 'id' => @inside_enrollment.id, 'project_id' => report_project.id },
+                ],
+              ]
+
+              expect(identifiers(displayed_outside_entry(user_with_client_access)).values).to eq(['(Redacted)'] * 3)
+              expect(identifiers(displayed_inside_entry(user_with_client_access))).to eq(identifiers_of(@inside_enrollment))
+            end
+
+            it 'shows identifiers for an entry stored before project ids existed' do
+              item.overlapping_entry_exit_details = [[{ 'id' => @inside_enrollment.id, 'project' => 'Stored Name' }]]
+
+              expect(identifiers(displayed_inside_entry(user_with_client_access))).to eq(identifiers_of(@inside_enrollment))
+            end
+
+            it 'leaves identifiers blank for an enrollment that no longer exists' do
+              item.overlapping_entry_exit_details = [[{ 'id' => 0, 'project_id' => report_project.id }]]
+
+              expect(identifiers(displayed_inside_entry(user_with_client_access))).to eq(
+                'personal_id' => nil, 'hmis_enrollment_id' => nil, 'data_source' => nil,
+              )
+            end
           end
         end
       end
@@ -225,13 +319,29 @@ RSpec.describe HmisDataQualityTool::Report, type: :model do
           enrollment_coc: 'MA-500',
         )
         create(:hud_exit, enrollment: other_enrollment, exit_date: '2023-01-15'.to_date, data_source: other_data_source, personal_id: other_source_client.PersonalID)
-        create_enrollment(client: client, project: report_project, entry_date: '2022-11-01'.to_date, exit_date: '2022-12-15'.to_date)
+        other_data_source.update!(name: 'Other Source')
+        @other_enrollment = other_enrollment
+        @other_source_client = other_source_client
+        @inside_enrollment = create_enrollment(client: client, project: report_project, entry_date: '2022-11-01'.to_date, exit_date: '2022-12-15'.to_date)
         enable_global_overlap_checks
         @report = setup_report([report_project.id])
       end
 
       it 'flags the overlap' do
         expect_result(key: :overlapping_entry_exit_issues, invalid_count: 1)
+      end
+
+      it 'shows each entry its own Personal ID and data source rather than the row\'s' do
+        item = client_item(@report)
+        pii_policy = user_with_client_access.reporting_policy_for_project(project_id: report_project.id, client_id: item.destination_client_id_for_pii)
+        lookup = @report.overlap_details_lookup(items: [item], user: user_with_client_access)
+        pair = item.download_value(:overlapping_entry_exit_details, pii_policy: pii_policy, overlap_lookup: lookup).first
+        outside = pair.detect { |en| en['outside_report'] == 'Yes' }
+        inside = pair.detect { |en| en['outside_report'] == 'No' }
+
+        expect(@other_source_client.PersonalID).not_to eq(client.PersonalID)
+        expect(outside).to include('personal_id' => @other_source_client.PersonalID, 'hmis_enrollment_id' => @other_enrollment.EnrollmentID, 'data_source' => 'Other Source')
+        expect(inside).to include('personal_id' => client.PersonalID, 'hmis_enrollment_id' => @inside_enrollment.EnrollmentID, 'data_source' => data_source.name)
       end
     end
   end

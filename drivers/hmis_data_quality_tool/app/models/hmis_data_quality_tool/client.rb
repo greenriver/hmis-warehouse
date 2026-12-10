@@ -23,12 +23,32 @@ module HmisDataQualityTool
     attr_accessor :enrollments, :client_created_at
 
     REDACTED_PROJECT_NAME = '(Project Name Redacted)'
+    REDACTED_IDENTIFIER = '(Redacted)'
+    EMPTY_OVERLAP_LOOKUP = { project_names: {}, real_name_project_ids: Set.new, identifiers: {} }.freeze
     OVERLAP_DETAIL_COLUMNS = [
       :overlapping_entry_exit_details,
       :overlapping_nbn_details,
       :overlapping_pre_move_in_details,
       :overlapping_post_move_in_details,
     ].freeze
+    OVERLAP_DETAIL_LABELS = {
+      'group' => 'Overlap Pair',
+      'entry_date' => 'Entry Date',
+      'move_in_date' => 'Move-in Date',
+      'exit_date' => 'Exit Date',
+      'personal_id' => 'HMIS Personal ID',
+      'hmis_enrollment_id' => 'HMIS Enrollment ID',
+      'data_source' => 'Data Source',
+      'project' => 'Project',
+      'outside_report' => 'Outside Report',
+      'id' => 'Warehouse Enrollment ID',
+    }.freeze
+    # Identifier columns are written as Excel text so leading zeros survive.
+    OVERLAP_DETAIL_SPEC = StructuredData::ColumnSpec.new(
+      labels: OVERLAP_DETAIL_LABELS,
+      text_columns: ['id', 'personal_id', 'hmis_enrollment_id'],
+      date_columns: ['entry_date', 'move_in_date', 'exit_date'],
+    )
 
     has_many :hud_reports_universe_members, inverse_of: :universe_membership, class_name: 'HudReports::UniverseMember', foreign_key: :universe_membership_id
     belongs_to :client, class_name: 'GrdaWarehouse::Hud::Client', optional: true
@@ -56,36 +76,46 @@ module HmisDataQualityTool
       end
     end
 
-    def resolve_project_names(key, value, project_names)
+    def resolve_overlap_details(key, value, lookup)
       return value unless key.to_sym.in?(OVERLAP_DETAIL_COLUMNS)
 
-      self.class.resolve_overlap_project_names(value, project_names)
+      self.class.resolve_overlap_details(value, lookup || EMPTY_OVERLAP_LOOKUP)
     end
 
-    # Project ids referenced by the overlap details, split by whether the enrollment was in the report's projects
-    def overlap_project_ids
-      entries = OVERLAP_DETAIL_COLUMNS.flat_map do |column|
+    def self.structured_value_spec(key)
+      key.to_sym.in?(OVERLAP_DETAIL_COLUMNS) ? OVERLAP_DETAIL_SPEC : StructuredData::ColumnSpec::NONE
+    end
+
+    # Overlap detail entries across all overlap columns, with string keys
+    def overlap_entries
+      OVERLAP_DETAIL_COLUMNS.flat_map do |column|
         Array.wrap(public_send(column)).flatten.map { |en| en.transform_keys(&:to_s) }
       end
-      outside, inside = entries.partition { |en| en['outside_report'] }
-      {
-        in_report: inside.map { |en| en['project_id'] }.compact.uniq,
-        outside_report: outside.map { |en| en['project_id'] }.compact.uniq,
-      }
     end
 
-    # Swaps each project_id for the name the viewing user may see.
-    # Entries without a project_id were stored with a name and pass through unchanged.
-    def self.resolve_overlap_project_names(details, project_names)
+    # Swaps each project_id for the name the viewing user may see and adds the enrollment's identifiers.
+    # Identifiers follow the project name's redaction, decided by the stored project_id, and fail closed:
+    # an entry outside the report with no project_id is redacted. Entries without a project_id that are
+    # in the report were stored with a name and keep their identifiers.
+    def self.resolve_overlap_details(details, lookup)
       Array.wrap(details).map do |pair|
-        pair.map do |en|
-          en = en.transform_keys(&:to_s)
-          project_id = en.delete('project_id')
-          next en unless project_id
-
-          en.merge('project' => project_names.fetch(project_id, REDACTED_PROJECT_NAME))
-        end
+        pair.map { |en| resolve_overlap_entry(en.transform_keys(&:to_s), lookup) }
       end
+    end
+
+    def self.resolve_overlap_entry(entry, lookup)
+      project_id = entry.delete('project_id')
+      outside = entry['outside_report'].present?
+      entry['project'] = lookup[:project_names].fetch(project_id, REDACTED_PROJECT_NAME) if project_id
+      entry['outside_report'] = outside ? 'Yes' : 'No'
+
+      identifiers_visible = project_id ? lookup[:real_name_project_ids].include?(project_id) : !outside
+      identifiers = lookup[:identifiers].fetch(entry['id'], {})
+      entry.merge(
+        'personal_id' => identifiers_visible ? identifiers[:personal_id] : REDACTED_IDENTIFIER,
+        'hmis_enrollment_id' => identifiers_visible ? identifiers[:hmis_enrollment_id] : REDACTED_IDENTIFIER,
+        'data_source' => identifiers_visible ? identifiers[:data_source] : REDACTED_IDENTIFIER,
+      )
     end
 
     def self.detail_headers
@@ -111,13 +141,13 @@ module HmisDataQualityTool
         ssn_data_quality: { title: 'SSN Data Quality', translator: ->(v) { "#{HudHelper.util.ssn_data_quality(v)} (#{v})" } },
         ssn_issue_reason: { title: 'Invalid SSN Reason' },
         overlapping_entry_exit: { title: 'Overlapping Entry/Exit enrollments in ES, SH, and TH' },
-        overlapping_entry_exit_details: { title: 'Overlapping Entry/Exit enrollments in ES, SH, and TH Details' },
+        overlapping_entry_exit_details: { title: 'Overlapping Entry/Exit enrollments in ES, SH, and TH Details', sheet_title: 'Overlap Entry-Exit Details' },
         overlapping_nbn: { title: 'Overlapping Night-by-Night ES enrollments with other ES, SH, and TH' },
-        overlapping_nbn_details: { title: 'Overlapping Night-by-Night ES enrollments with other ES, SH, and TH details' },
+        overlapping_nbn_details: { title: 'Overlapping Night-by-Night ES enrollments with other ES, SH, and TH details', sheet_title: 'Overlap NbN Details' },
         overlapping_pre_move_in: { title: 'Overlapping Homeless Service After Move-in in PH' },
-        overlapping_pre_move_in_details: { title: 'Overlapping Homeless Service After Move-in in PH details' },
+        overlapping_pre_move_in_details: { title: 'Overlapping Homeless Service After Move-in in PH details', sheet_title: 'Overlap Homeless After Move-in' },
         overlapping_post_move_in: { title: 'Overlapping Moved-in PH' },
-        overlapping_post_move_in_details: { title: 'Overlapping Moved-in PH details' },
+        overlapping_post_move_in_details: { title: 'Overlapping Moved-in PH details', sheet_title: 'Overlap Moved-in PH Details' },
         ch_at_most_recent_entry: { title: 'Chronically Homeless at Most-Recent Entry' },
         ch_at_any_entry: { title: 'Chronically Homeless at Any Entry' },
       }.freeze

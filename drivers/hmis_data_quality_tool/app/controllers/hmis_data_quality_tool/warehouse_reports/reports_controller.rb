@@ -13,6 +13,7 @@ module HmisDataQualityTool::WarehouseReports
     include ArelHelper
     include BaseFilters
     include HistoryFilter
+    helper StructuredDataHelper
 
     before_action :require_can_access_some_version_of_clients!, only: [:details, :items]
     before_action :set_report, only: [:show, :by_client, :by_chart, :destroy, :details, :items]
@@ -114,13 +115,14 @@ module HmisDataQualityTool::WarehouseReports
       end
 
       @result = @report.result_from_key(@key)
-      @items = @report.items_for(@key)
+      # items_for creates a cell for any key, so an unknown key skips it
+      @items = @key.nil? ? [] : @report.items_for(@key)
 
       # Preload project dependencies for PII policy checks
       all_project_ids = all_project_ids_from_items(@items)
       current_user.policy_context.preload_project_dependencies(all_project_ids)
       current_user.policy_context.preload_client_dependencies(@items.map(&:destination_client_id_for_pii))
-      @project_names = @report.overlap_project_names(items: @items, user: current_user)
+      @overlap_lookup = @report.overlap_details_lookup(items: @items, user: current_user) if overlap_detail_columns?
 
       respond_to do |format|
         format.html {}
@@ -142,6 +144,15 @@ module HmisDataQualityTool::WarehouseReports
       params.permit(:key)
     end
     helper_method :details_params
+
+    # Only drilldowns with a column of overlap details need the lookup
+    private def overlap_detail_columns?
+      return false unless @result&.slug.present?
+
+      item_class = @result.item_class.constantize
+      headers = item_class.detail_headers_for(@result.slug, @report, export: true)
+      headers.keys.any? { |k| item_class.structured_value_spec(k).described? }
+    end
 
     private def set_report
       @report = report_scope.find(params[:id].to_i)
@@ -204,8 +215,9 @@ module HmisDataQualityTool::WarehouseReports
       { resource_name: @report.title }
     end
 
-    def formatted_cell(cell)
-      return view_context.content_tag(:pre, JSON.pretty_generate(cell)) if cell.is_a?(Array) || cell.is_a?(Hash)
+    def formatted_cell(cell, spec: StructuredData::ColumnSpec::NONE)
+      table = view_context.structured_data_cell(cell, spec: spec)
+      return table if table
       return view_context.yes_no(cell) if cell.in?([true, false])
 
       cell

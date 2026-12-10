@@ -257,36 +257,68 @@ module HmisDataQualityTool
       end
     end
 
-    # Names, as the viewing user may see them, for projects referenced by overlap details.
+    # Everything needed to display overlap details for the viewing user:
+    # - project_names: {project_id => name}, redacted where the user may not see the project
+    # - real_name_project_ids: projects whose name (and so enrollment identifiers) the user may see
+    # - identifiers: {enrollment id => {personal_id:, hmis_enrollment_id:, data_source:}}
     # Projects outside the report are redacted unless the user can report on them.
-    def overlap_project_names(items:, user:)
-      in_report_ids = Set.new
-      outside_ids = Set.new
-      items.each do |item|
-        ids = item.try(:overlap_project_ids)
-        next unless ids
+    def overlap_details_lookup(items:, user:)
+      entries = items.flat_map { |item| item.try(:overlap_entries) || [] }
+      in_report_ids, outside_ids = overlap_project_ids_by_location(entries)
+      projects = overlap_projects(in_report_ids | outside_ids, user)
+      real_name_ids = real_name_project_ids(projects, in_report_ids: in_report_ids, outside_ids: outside_ids, user: user)
 
-        in_report_ids.merge(ids[:in_report])
-        outside_ids.merge(ids[:outside_report])
+      {
+        project_names: projects.to_h do |project|
+          [project.id, real_name_ids.include?(project.id) ? project.name(user) : HmisDataQualityTool::Client::REDACTED_PROJECT_NAME]
+        end,
+        real_name_project_ids: real_name_ids,
+        identifiers: overlap_enrollment_identifiers(entries.map { |en| en['id'] }.compact.uniq),
+      }
+    end
+
+    private def overlap_project_ids_by_location(entries)
+      outside, inside = entries.partition { |en| en['outside_report'] }
+      [inside.map { |en| en['project_id'] }.compact.to_set, outside.map { |en| en['project_id'] }.compact.to_set]
+    end
+
+    private def overlap_projects(project_ids, user)
+      return [] if project_ids.empty?
+
+      user.policy_context.preload_project_dependencies(project_ids.to_a)
+      GrdaWarehouse::Hud::Project.where(id: project_ids.to_a).to_a
+    end
+
+    # The one place that decides which projects the user sees real names for: existing projects in the
+    # report, plus projects outside it that the user can report on. Project names and enrollment
+    # identifiers both follow this set.
+    private def real_name_project_ids(projects, in_report_ids:, outside_ids:, user:)
+      existing_ids = projects.map(&:id).to_set
+      reportable_ids = if outside_ids.empty?
+        Set.new
+      else
+        # Project.viewable_by resolves access for both ACL and legacy users; confidential projects are
+        # kept in scope so Project#name can apply the user's confidential-name access.
+        GrdaWarehouse::Hud::Project.
+          viewable_by(user, confidential_scope_limiter: :all, permission: :can_view_assigned_reports).
+          where(id: outside_ids.to_a).
+          pluck(:id).to_set
       end
-      project_ids = (in_report_ids | outside_ids).to_a
-      return {} if project_ids.empty?
+      existing_ids & (in_report_ids | reportable_ids)
+    end
 
-      user.policy_context.preload_project_dependencies(project_ids)
+    # Deleted enrollments are included so reports run before a deletion still show their identifiers.
+    private def overlap_enrollment_identifiers(enrollment_ids)
+      return {} if enrollment_ids.empty?
 
-      # Project.viewable_by resolves access for both ACL and legacy users; confidential projects are
-      # kept in scope so Project#name can apply the user's confidential-name access.
-      reportable_ids = GrdaWarehouse::Hud::Project.
-        viewable_by(user, confidential_scope_limiter: :all, permission: :can_view_assigned_reports).
-        where(id: outside_ids.to_a).
-        pluck(:id).to_set
-      GrdaWarehouse::Hud::Project.where(id: project_ids).to_h do |project|
-        name = if in_report_ids.include?(project.id) || reportable_ids.include?(project.id)
-          project.name(user)
-        else
-          HmisDataQualityTool::Client::REDACTED_PROJECT_NAME
-        end
-        [project.id, name]
+      rows = GrdaWarehouse::Hud::Enrollment.with_deleted.
+        where(id: enrollment_ids).
+        pluck(:id, :PersonalID, :EnrollmentID, :data_source_id)
+      data_source_names = GrdaWarehouse::DataSource.with_deleted.
+        where(id: rows.map(&:last).uniq).
+        pluck(:id, :name).to_h
+      rows.to_h do |id, personal_id, enrollment_id, data_source_id|
+        [id, { personal_id: personal_id, hmis_enrollment_id: enrollment_id, data_source: data_source_names[data_source_id] }]
       end
     end
 

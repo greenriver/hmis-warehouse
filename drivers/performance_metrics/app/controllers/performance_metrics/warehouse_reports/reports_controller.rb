@@ -12,6 +12,7 @@ module PerformanceMetrics::WarehouseReports
     include AjaxModalRails::Controller
     include ArelHelper
     include BaseFilters
+    helper StructuredDataHelper
 
     before_action :require_can_access_some_version_of_clients!, only: [:details]
     before_action :set_report, only: [:show, :destroy, :details, :reload_from_csv]
@@ -105,7 +106,8 @@ module PerformanceMetrics::WarehouseReports
     end
 
     def formatted_cell(cell)
-      return view_context.content_tag(:pre, JSON.pretty_generate(cell)) if cell.is_a?(Array) || cell.is_a?(Hash)
+      table = view_context.structured_data_cell(cell)
+      return table if table
 
       cell
     end
