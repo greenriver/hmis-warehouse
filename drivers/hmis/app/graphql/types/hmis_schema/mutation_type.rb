@@ -18,6 +18,7 @@ module Types
     field :delete_organization, mutation: Mutations::DeleteOrganization
     field :delete_project, mutation: Mutations::DeleteProject
     field :delete_project_coc, mutation: Mutations::DeleteProjectCoc
+    field :exit_closed_project_enrollments, mutation: Mutations::ExitClosedProjectEnrollments
     field :delete_funder, mutation: Mutations::DeleteFunder
     field :delete_inventory, mutation: Mutations::DeleteInventory
     field :delete_client, mutation: Mutations::DeleteClient

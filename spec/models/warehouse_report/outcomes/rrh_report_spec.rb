@@ -54,4 +54,64 @@ RSpec.describe WarehouseReport::Outcomes::RrhReport, type: :model do
   it 'reports all reportable projects when nothing is selected' do
     expect(report_for([]).all_projects).to be true
   end
+
+  describe '#returns_to_shelter' do
+    let(:exit_date) { Date.new(2024, 3, 15) }
+    let(:report) { report_for([reportable_project.id]) }
+
+    def housed(client_id)
+      Reporting::Housed.create!(client_id: client_id, housing_exit: exit_date, destination: 1)
+    end
+
+    def return_entry(client_id, date)
+      Reporting::Return.create!(
+        client_id: client_id,
+        first_date_in_program: date,
+        service_history_enrollment_id: client_id * 100 + date.yday,
+        record_type: 'entry',
+        race: 'White',
+        gender: 1,
+      )
+    end
+
+    let!(:returner) { housed(101) }
+    let!(:early_returner) { housed(102) }
+
+    before do
+      return_entry(101, exit_date + 90.days)
+      return_entry(101, exit_date + 20.days)
+      return_entry(101, exit_date)
+      return_entry(101, exit_date - 10.days)
+      return_entry(102, exit_date - 5.days)
+      return_entry(103, exit_date + 1.day)
+    end
+
+    it 'uses the first entry strictly after the exit and ignores clients outside the leaver scope' do
+      result = report.returns_to_shelter(Reporting::Housed.where(id: [returner.id, early_returner.id]))
+
+      expect(result.keys).to contain_exactly(101)
+      expect(result[101]).to include(
+        entry_date: exit_date + 20.days,
+        exit_date: exit_date,
+        days_to_return: 20,
+      )
+    end
+
+    it 'computes the percent of leavers who returned' do
+      allow(report).to receive(:ph_leavers).and_return(Reporting::Housed.where(id: [returner.id, early_returner.id]))
+
+      expect(report.percent_returns_to_shelter_after_ph_exit).to eq(50.0)
+    end
+
+    it 'reads warehouse_returns only for the leavers' do
+      sql = []
+      callback = ->(*, payload) { sql << payload[:sql] if payload[:sql].include?('warehouse_returns') }
+      ActiveSupport::Notifications.subscribed(callback, 'sql.active_record') do
+        report.returns_to_shelter(Reporting::Housed.where(id: [returner.id, early_returner.id]))
+      end
+
+      expect(sql).not_to be_empty
+      expect(sql).to all(match(/"warehouse_returns"\."client_id" (IN|=)/))
+    end
+  end
 end

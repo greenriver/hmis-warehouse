@@ -63,7 +63,9 @@ class Users::SessionsController < Devise::SessionsController
   end
 
   def destroy
-    request.env['last_user'] = current_user
+    request.env['last_user'] = true_user
+    # Devise resets the session before after_sign_out_path_for runs.
+    request.env['superset_session_started'] = session[:superset_session_started]
 
     super
   end

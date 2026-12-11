@@ -1,4 +1,5 @@
 - version = @report.options['report_version'].presence || @filter.report_version
+= render 'hud_reports/parent_report_crumb', report: @report
 = content_for :crumbs do
   = link_to path_for_history(filter: { report_version: version}) do
     = "« #{generator.generic_title}"

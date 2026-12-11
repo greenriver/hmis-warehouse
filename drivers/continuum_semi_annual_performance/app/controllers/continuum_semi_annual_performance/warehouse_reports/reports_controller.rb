@@ -26,7 +26,7 @@ module ContinuumSemiAnnualPerformance::WarehouseReports
     before_action :set_report, only: [:show, :destroy, :approval, :reload_from_csv]
 
     def index
-      @pagy, @reports = pagy(apply_view_filters(report_scope).ordered)
+      @pagy, @reports = pagy(apply_view_filters(report_scope).ordered.preload(:approvals))
       @report = report_class.new(user_id: current_user.id)
       offer_project_types
       assign_form_defaults
@@ -47,7 +47,7 @@ module ContinuumSemiAnnualPerformance::WarehouseReports
         )
         redirect_to(@report.index_path, notice: "#{@report.title} queued.")
       else
-        @pagy, @reports = pagy(apply_view_filters(report_scope).ordered)
+        @pagy, @reports = pagy(apply_view_filters(report_scope).ordered.preload(:approvals))
         set_view_filter
         offer_project_types
         filters

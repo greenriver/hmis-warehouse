@@ -10,14 +10,8 @@ require 'rails_helper'
 require_relative '../../../support/shared_examples/versioning_and_paranoia'
 
 RSpec.describe Hmis::Ce::Opportunity, type: :model do
-  include_context 'hmis base setup'
-
   let(:build_record) do
-    lambda do
-      template = create(:hmis_workflow_definition_template, data_source: ds1)
-      project = create(:hmis_hud_project, data_source: ds1)
-      create(:hmis_ce_opportunity, workflow_template: template, project: project, data_source: ds1)
-    end
+    -> { create(:hmis_ce_opportunity) }
   end
 
   let(:update_attributes_for_versioning) do

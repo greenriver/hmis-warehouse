@@ -14,6 +14,9 @@
             %tr
               %td
                 = link_to_if(report.completed?, report.status, report.show_path)
+                - note = report.history_status_note if report.respond_to?(:history_status_note)
+                - if note
+                  .text-sm.text-muted= note
               %td.report-parameters
                 = report.describe_filter_as_html(report.known_params)
                 - opts = report.filter.to_h

@@ -1,4 +1,5 @@
 - links = local_assigns.fetch(:links, false)
+- anchors = Set.new
 .table-responsive
   %table.table.table-striped
     %thead
@@ -16,11 +17,12 @@
             %tr
               %th.pl-4.fst-italic{ colspan: 3 }= row.label
         - else
-          %tr
+          - parts = row.parts || []
+          - anchor = drilldown_anchor(parts.first) if parts.one?
+          %tr{ id: (anchor if anchor && anchors.add?(anchor)) }
             %td= row.label
             %td= row.source
             %td.text-right
-              - parts = row.parts || []
               - if links && parts.one? && drilldown_visible?(@report, parts.first)
                 = link_to row.display_value, drilldown_path(parts.first)
               - else
