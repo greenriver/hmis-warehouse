@@ -1,0 +1,26 @@
+[
+  {
+    "link_id": "disability_info",
+    "text": "The following questions help determine if there are additional housing services or benefits available for the client.<br /><br/>Select YES to 'Indefinite and Impairs' IF (1) Expected to be of long, continued and indefinite duration, (2) Substantially impedes an individual's ability to live independently, and (3) Of such a nature that such ability could be improved by more suitable housing conditions."
+  },
+  {
+    "link_id": "disability_table",
+    "column_labels": ["Disabling Condition", "Indefinite and Impairs"]
+  },
+  {
+    "link_id": "q_4_05_A",
+    "text": "Indefinite and Impairs"
+  },
+  {
+    "link_id": "q_4_07_A",
+    "text": "Indefinite and Impairs"
+  },
+  {
+    "link_id": "q_4_09_A",
+    "text": "Indefinite and Impairs"
+  },
+  {
+    "link_id": "q_4_10_A",
+    "text": "Indefinite and Impairs"
+  }
+]

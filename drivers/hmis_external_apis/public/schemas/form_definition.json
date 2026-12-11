@@ -897,6 +897,13 @@
             "helper_text": {
               "type": "string"
             },
+            "column_labels": {
+              "$comment": "Overrides the column headers of a DISABILITY_TABLE group",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
             "prefill": {
               "$comment": "Enables the 'fill' button (select a previous assessment to populate from). It's only used on HUD assessments and only on top-level nodes",
               "type": "boolean"
