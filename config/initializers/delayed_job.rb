@@ -17,6 +17,7 @@ Delayed::Worker.queue_attributes = {
   short_running: { priority: -5 },
   default_priority: { priority: 0 },
   long_running: { priority: 5 },
+  import_export: { priority: 5 },
 }
 
 module Delayed

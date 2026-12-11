@@ -9,7 +9,7 @@
 module Importing::HudZip
   # @see docs/features/warehouse/hmis-csv-importer.md
   class HmisAutoMigrateJob < BaseJob
-    queue_as ENV.fetch('DJ_LONG_QUEUE_NAME', :long_running)
+    queue_as ENV.fetch('DJ_IMPORT_EXPORT_QUEUE_NAME', :import_export)
     WAIT_MINUTES = 15
 
     def supports_idempotent_retry?

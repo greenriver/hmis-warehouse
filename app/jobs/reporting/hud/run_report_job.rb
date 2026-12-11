@@ -16,6 +16,11 @@ module Reporting::Hud
       true
     end
 
+    # Manual reports of one type allowed to run at once; protects other users' reports and the DB.
+    def self.max_concurrent_per_type
+      ENV.fetch('HUD_REPORT_MAX_CONCURRENT_PER_TYPE', 2).to_i.clamp(1..)
+    end
+
     class NonIdempotentRetryError < StandardError; end
 
     def perform(class_name, report_id, email: true)
@@ -53,14 +58,16 @@ module Reporting::Hud
       HudReports::ReportInstance.with_advisory_lock(generator_class_name, timeout_seconds: 20) do
         # We can't only count the running delayed jobs because we start a DJ every time we check
         # So, we'll check the report class for running reports instead.
+        # Excludes this report, so a retried (already Started) report doesn't count itself.
         running_reports_count = HudReports::ReportInstance.
           created_recently.
           incomplete.
           started.
           for_report(report.report_name).
+          where.not(id: report.id).
           count
 
-        if running_reports_count > 1
+        if running_reports_count >= self.class.max_concurrent_per_type
           requeue_at(
             Time.current + WAIT_MINUTES.minutes,
             "Found #{running_reports_count} running reports for #{generator_class_name} (#{report.report_name}), postponing run of #{report.id} for #{WAIT_MINUTES} minutes",
