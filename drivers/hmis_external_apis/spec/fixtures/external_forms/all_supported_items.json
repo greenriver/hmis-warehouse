@@ -171,9 +171,15 @@
               "component": "CHECKBOX",
               "link_id": "document_ssn",
               "text": "Social Security card",
+              "required": true,
               "mapping": { "custom_field_key": "ext_spec_document_ssn" }
             }
           ]
+        },
+        {
+          "type": "DISPLAY",
+          "link_id": "display_plain",
+          "text": "Plain display text"
         },
         {
           "type": "DISPLAY",

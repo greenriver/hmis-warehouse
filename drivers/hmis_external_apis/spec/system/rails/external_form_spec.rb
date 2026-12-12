@@ -210,7 +210,8 @@ RSpec.feature 'External form in the browser', type: :rails_system, js: true do
     end
 
     # `required` on an INPUT_GROUP can't be published today (the definition schema rejects it; see
-    # form_rendering_spec.rb), so this pins the optional group.
+    # form_rendering_spec.rb). A required checkbox inside a group isn't validated either: it has no
+    # needs-validation wrapper, so the unchecked "Social Security card" box doesn't block submit.
     it 'does not validate INPUT_GROUP checkboxes' do
       fill_in_required_fields
       submit_external_form

@@ -288,6 +288,14 @@ RSpec.describe 'External form rendering', type: :model do
       )
     end
 
+    it 'renders DISPLAY without a component as a plain div in a .form-group' do
+      display = form.at_xpath('.//div[normalize-space(text())="Plain display text"]')
+
+      expect(display).to be_present
+      expect(display.key?('class')).to be false
+      expect(classes_of(display.parent)).to eq(['form-group'])
+    end
+
     it 'renders DISPLAY text unescaped (known oddity)' do
       info = form.at_css('.alert-info')
       expect(info.at_css('strong').text).to eq('bold')
@@ -429,16 +437,20 @@ RSpec.describe 'External form rendering', type: :model do
       expect(legend['class']).to eq('false')
     end
 
-    it 'gives INPUT_GROUP checkboxes no required attribute and no needs-validation wrapper' do
-      fieldset = input_named('ext_spec_document_id').ancestors('fieldset').first
+    it 'gives a required INPUT_GROUP checkbox the required attribute but no needs-validation wrapper (known oddity)' do
+      required_checkbox = input_named('ext_spec_document_ssn')
+      optional_checkbox = input_named('ext_spec_document_id')
+      fieldset = required_checkbox.ancestors('fieldset').first
 
-      expect(fieldset.css('[required]')).to be_empty
+      expect(required_checkbox.key?('required')).to be true
+      expect(optional_checkbox.key?('required')).to be false
+      expect(required_checkbox.ancestors('.needs-validation')).to be_empty
       expect(classes_of(fieldset.parent)).not_to include('needs-validation')
     end
 
-    # The plan for #10202 assumed an INPUT_GROUP could be marked required and published. It can't today: the
-    # form definition JSON schema has no `required` on GROUP items, so DefinitionValidator rejects it before the
-    # generator runs. The generator would only add needs-validation to the group's wrapper (render_form_group).
+    # An INPUT_GROUP itself can't be marked required: the form definition JSON schema has no `required` on GROUP
+    # items, so DefinitionValidator rejects it before the generator runs. The generator would only add
+    # needs-validation to the group's wrapper (render_form_group).
     context 'with required: true on an INPUT_GROUP' do
       let(:definition_json) do
         definition = all_supported_items_definition

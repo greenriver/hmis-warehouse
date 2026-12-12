@@ -11,7 +11,7 @@
 RSpec.shared_context 'external form publishing' do
   let(:external_form_data_source) { create(:hmis_data_source) }
 
-  # Definition JSON that uses every item type and option the generator supports
+  # Definition JSON that uses every item type the generator supports
   def all_supported_items_definition
     path = Rails.root.join('drivers/hmis_external_apis/spec/fixtures/external_forms/all_supported_items.json')
     JSON.parse(File.read(path))
@@ -61,7 +61,8 @@ RSpec.shared_context 'external form publishing' do
 
   def set_external_form_config(**config)
     config.each do |key, value|
-      AppConfigProperty.create!(key: "external_forms/#{key}", value: value)
+      property = AppConfigProperty.find_or_initialize_by(key: "external_forms/#{key}")
+      property.update!(value: value)
     end
   end
 
