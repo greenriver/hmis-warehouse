@@ -1,0 +1,274 @@
+{
+  "name": "All supported items",
+  "item": [
+    {
+      "type": "GROUP",
+      "link_id": "main_section",
+      "text": "Main section",
+      "item": [
+        {
+          "type": "STRING",
+          "link_id": "string_plain_required",
+          "text": "First name",
+          "helper_text": "Your legal first name",
+          "required": true,
+          "mapping": { "record_type": "CLIENT", "field_name": "firstName" }
+        },
+        {
+          "type": "STRING",
+          "link_id": "string_plain_optional",
+          "text": "Nickname",
+          "mapping": { "custom_field_key": "ext_spec_string_optional" }
+        },
+        {
+          "type": "STRING",
+          "component": "PHONE",
+          "link_id": "phone_required",
+          "text": "Phone (required)",
+          "required": true,
+          "mapping": { "custom_field_key": "ext_spec_phone_required" }
+        },
+        {
+          "type": "STRING",
+          "component": "PHONE",
+          "link_id": "phone_optional",
+          "text": "Phone (optional)",
+          "mapping": { "custom_field_key": "ext_spec_phone_optional" }
+        },
+        {
+          "type": "STRING",
+          "component": "EMAIL",
+          "link_id": "email_required",
+          "text": "Email (required)",
+          "required": true,
+          "mapping": { "custom_field_key": "ext_spec_email_required" }
+        },
+        {
+          "type": "STRING",
+          "component": "EMAIL",
+          "link_id": "email_optional",
+          "text": "Email (optional)",
+          "mapping": { "custom_field_key": "ext_spec_email_optional" }
+        },
+        {
+          "type": "TEXT",
+          "link_id": "text_required",
+          "text": "Describe your situation",
+          "required": true,
+          "mapping": { "custom_field_key": "ext_spec_text_required" }
+        },
+        {
+          "type": "TEXT",
+          "link_id": "text_optional",
+          "text": "Anything else?",
+          "helper_text": "Optional notes",
+          "mapping": { "custom_field_key": "ext_spec_text_optional" }
+        },
+        {
+          "type": "INTEGER",
+          "link_id": "integer_required",
+          "text": "How many nights (required)",
+          "required": true,
+          "mapping": { "custom_field_key": "ext_spec_integer_required" }
+        },
+        {
+          "type": "INTEGER",
+          "link_id": "integer_optional",
+          "text": "How many people (optional)",
+          "mapping": { "custom_field_key": "ext_spec_integer_optional" }
+        },
+        {
+          "type": "DATE",
+          "link_id": "date_required",
+          "text": "Date of contact (required)",
+          "required": true,
+          "mapping": { "custom_field_key": "ext_spec_date_required" }
+        },
+        {
+          "type": "DATE",
+          "link_id": "date_optional",
+          "text": "Move-in date (optional)",
+          "mapping": { "custom_field_key": "ext_spec_date_optional" }
+        },
+        {
+          "type": "BOOLEAN",
+          "component": "CHECKBOX",
+          "link_id": "boolean_required",
+          "text": "I agree to the terms",
+          "required": true,
+          "mapping": { "custom_field_key": "ext_spec_boolean_required" }
+        },
+        {
+          "type": "CHOICE",
+          "component": "DROPDOWN",
+          "link_id": "dropdown_choice",
+          "text": "Where did you sleep last night?",
+          "helper_text": "Pick the closest match",
+          "mapping": { "custom_field_key": "ext_spec_dropdown" },
+          "pick_list_options": [
+            { "code": "street", "label": "Street" },
+            { "code": "car", "label": "Car", "initial_selected": true },
+            { "code": "shelter", "label": "Shelter" }
+          ]
+        },
+        {
+          "type": "CHOICE",
+          "component": "RADIO_BUTTONS",
+          "link_id": "radio_choice",
+          "text": "Do you have a pet?",
+          "required": true,
+          "mapping": { "custom_field_key": "ext_spec_radio" },
+          "pick_list_options": [
+            { "code": "yes", "label": "Yes" },
+            { "code": "no", "label": "No" }
+          ]
+        },
+        {
+          "type": "CHOICE",
+          "link_id": "hud_choice",
+          "text": "Are you a veteran?",
+          "required": true,
+          "pick_list_reference": "NoYesReasonsForMissingData",
+          "mapping": { "record_type": "CLIENT", "field_name": "veteranStatus" }
+        },
+        {
+          "type": "GROUP",
+          "component": "INPUT_GROUP",
+          "link_id": "checkbox_group_optional",
+          "text": "Which services do you want?",
+          "item": [
+            {
+              "type": "BOOLEAN",
+              "component": "CHECKBOX",
+              "link_id": "service_food",
+              "text": "Food",
+              "mapping": { "custom_field_key": "ext_spec_service_food" }
+            },
+            {
+              "type": "BOOLEAN",
+              "component": "CHECKBOX",
+              "link_id": "service_shelter",
+              "text": "Shelter",
+              "mapping": { "custom_field_key": "ext_spec_service_shelter" }
+            }
+          ]
+        },
+        {
+          "type": "GROUP",
+          "component": "INPUT_GROUP",
+          "link_id": "checkbox_group_documents",
+          "text": "Which documents do you have?",
+          "item": [
+            {
+              "type": "BOOLEAN",
+              "component": "CHECKBOX",
+              "link_id": "document_id",
+              "text": "Photo ID",
+              "mapping": { "custom_field_key": "ext_spec_document_id" }
+            },
+            {
+              "type": "BOOLEAN",
+              "component": "CHECKBOX",
+              "link_id": "document_ssn",
+              "text": "Social Security card",
+              "mapping": { "custom_field_key": "ext_spec_document_ssn" }
+            }
+          ]
+        },
+        {
+          "type": "DISPLAY",
+          "component": "ALERT_INFO",
+          "link_id": "display_info",
+          "text": "Info alert with <strong>bold</strong> text"
+        },
+        {
+          "type": "DISPLAY",
+          "component": "ALERT_WARNING",
+          "link_id": "display_warning",
+          "text": "Warning alert"
+        },
+        {
+          "type": "DISPLAY",
+          "component": "ALERT_ERROR",
+          "link_id": "display_error",
+          "text": "Error alert"
+        },
+        {
+          "type": "DISPLAY",
+          "component": "ALERT_SUCCESS",
+          "link_id": "display_success",
+          "text": "Success alert"
+        },
+        {
+          "type": "GEOLOCATION",
+          "link_id": "geolocation",
+          "text": "Your location",
+          "required": true,
+          "mapping": { "record_type": "GEOLOCATION", "field_name": "coordinates" }
+        },
+        {
+          "type": "STRING",
+          "link_id": "shown_when_radio_yes",
+          "text": "What is your pet's name?",
+          "mapping": { "custom_field_key": "ext_spec_pet_name" },
+          "enable_behavior": "ANY",
+          "enable_when": [
+            { "question": "radio_choice", "operator": "EQUAL", "answer_code": "yes" }
+          ]
+        },
+        {
+          "type": "STRING",
+          "link_id": "shown_when_dropdown_shelter",
+          "text": "Which shelter?",
+          "mapping": { "custom_field_key": "ext_spec_shelter_name" },
+          "enable_behavior": "ANY",
+          "enable_when": [
+            { "question": "dropdown_choice", "operator": "EQUAL", "answer_code": "shelter" }
+          ]
+        },
+        {
+          "type": "STRING",
+          "link_id": "hidden_required_text",
+          "text": "Why no pet?",
+          "required": true,
+          "mapping": { "custom_field_key": "ext_spec_why_no_pet" },
+          "enable_behavior": "ANY",
+          "enable_when": [
+            { "question": "radio_choice", "operator": "EQUAL", "answer_code": "no" }
+          ]
+        },
+        {
+          "type": "DATE",
+          "link_id": "hidden_required_date",
+          "text": "When did you last have a pet?",
+          "required": true,
+          "mapping": { "custom_field_key": "ext_spec_last_pet_date" },
+          "enable_behavior": "ANY",
+          "enable_when": [
+            { "question": "radio_choice", "operator": "EQUAL", "answer_code": "no" }
+          ]
+        },
+        {
+          "type": "STRING",
+          "link_id": "all_behavior_item",
+          "text": "Does your pet stay with you in the shelter?",
+          "mapping": { "custom_field_key": "ext_spec_pet_in_shelter" },
+          "enable_behavior": "ALL",
+          "enable_when": [
+            { "question": "radio_choice", "operator": "EQUAL", "answer_code": "yes" },
+            { "question": "dropdown_choice", "operator": "EQUAL", "answer_code": "shelter" }
+          ]
+        },
+        {
+          "type": "STRING",
+          "link_id": "no_behavior_item",
+          "text": "What kind of pet?",
+          "mapping": { "custom_field_key": "ext_spec_pet_kind" },
+          "enable_when": [
+            { "question": "radio_choice", "operator": "EQUAL", "answer_code": "yes" }
+          ]
+        }
+      ]
+    }
+  ]
+}
