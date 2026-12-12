@@ -83,7 +83,7 @@ RSpec.shared_context 'external form browser' do
 
     stub_external_form_network
 
-    url = "/system/external_form_specs/#{external_form_page_path.basename}"
+    url = external_form_page_url_path
     url += "?#{query.to_query}" if query.present?
     visit url
 
@@ -92,20 +92,46 @@ RSpec.shared_context 'external form browser' do
     publication
   end
 
+  # Path the published page is served at, without a query string
+  def external_form_page_url_path
+    "/system/external_form_specs/#{external_form_page_path.basename}"
+  end
+
   # Answer the presign GET and upload PUT. Ferrum's intercept takes one pattern, and replaces any earlier one,
   # so keep it narrow: CDN script loads must not be paused.
+  #
+  # The fakes answer whatever arrives, so each request is recorded for specs to check the shape the real Lambda
+  # and S3 presigned URL require (see external_form_requests).
   def stub_external_form_network
     browser = page.driver.browser
     browser.network.intercept(pattern: "*#{external_form_stub_path}*")
     browser.on(:request) do |request|
       if request.url.include?("#{external_form_stub_path}/presign")
+        record_external_form_request(:presign, request)
         respond_to_presign(request)
       elsif request.url.include?("#{external_form_stub_path}/upload")
+        record_external_form_request(:upload, request)
         respond_to_upload(request)
       else
         request.abort
       end
     end
+  end
+
+  # Presign and upload requests the page sent, in order. Each is a Hash with :kind (:presign or :upload),
+  # :method, :url and :headers (header names downcased).
+  def external_form_requests
+    @external_form_requests ||= []
+  end
+
+  def record_external_form_request(kind, request)
+    headers = request.headers.to_h.transform_keys(&:downcase)
+    external_form_requests << {
+      kind: kind,
+      method: request.method,
+      url: request.url,
+      headers: headers,
+    }
   end
 
   def respond_to_presign(request)

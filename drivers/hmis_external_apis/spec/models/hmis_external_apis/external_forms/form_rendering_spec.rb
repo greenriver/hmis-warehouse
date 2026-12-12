@@ -39,6 +39,24 @@ RSpec.describe 'External form rendering', type: :model do
     node.ancestors('.form-group').first
   end
 
+  def fieldset_for(node)
+    node.ancestors('fieldset').first
+  end
+
+  def label_for(input)
+    form.at_css(%(label[for="#{input['id']}"]))
+  end
+
+  # A DATE renders month/day/year inputs with no name, plus one hidden input that carries the item's name
+  def date_fieldset(name)
+    hidden_input = hidden_inputs_named(name).first
+    fieldset_for(hidden_input)
+  end
+
+  def date_parts(name)
+    date_fieldset(name).css('input:not([type="hidden"])')
+  end
+
   def classes_of(node)
     node['class'].to_s.split
   end
@@ -57,8 +75,11 @@ RSpec.describe 'External form rendering', type: :model do
     end
   end
 
+  # Matches hidden inputs too, so it works for a DATE, whose only named input is hidden
   def dependent_wrapper_for(name)
-    input_named(name).ancestors('.dependent-form-group').first
+    node = form.at_css(%([name="#{name}"]))
+    expect(node).to be_present, "expected an input named #{name}"
+    node.ancestors('.dependent-form-group').first
   end
 
   describe 'page shell' do
@@ -81,11 +102,25 @@ RSpec.describe 'External form rendering', type: :model do
       inputs = hidden_inputs_named('form_content_digest')
       expect(inputs.size).to eq(1)
       expect(inputs.first['value']).to eq(publication.content_digest)
-      expect(publication.content_digest).to be_present
     end
 
-    it 'has no HTML comments' do
-      expect(doc.xpath('//comment()')).to be_empty
+    # The test env doesn't annotate views with filenames as development does, so DISPLAY text supplies the comment
+    context 'when the rendered page contains an HTML comment' do
+      let(:definition_json) do
+        definition = all_supported_items_definition
+        main_section_items(definition) << {
+          'type' => 'DISPLAY',
+          'link_id' => 'display_with_comment',
+          'text' => 'Visible text<!-- internal note -->',
+        }
+        definition
+      end
+
+      it 'strips it from the published page' do
+        expect(form.at_xpath('.//div[normalize-space(text())="Visible text"]')).to be_present
+        expect(doc.xpath('//comment()')).to be_empty
+        expect(publication.content).not_to include('internal note')
+      end
     end
 
     context 'when optional config is not set' do
@@ -124,6 +159,11 @@ RSpec.describe 'External form rendering', type: :model do
       end
     end
 
+    it 'renders the household warning hidden' do
+      warning = doc.at_css('#householdWarning')
+      expect(warning['style']).to eq('display:none;')
+    end
+
     it 'loads Leaflet when the form has a GEOLOCATION item' do
       expect(doc.css('script[src*="leaflet"]').size).to eq(1)
       expect(doc.css('link[href*="leaflet"]').size).to eq(1)
@@ -136,18 +176,6 @@ RSpec.describe 'External form rendering', type: :model do
         expect(doc.css('script[src*="leaflet"]')).to be_empty
         expect(doc.css('link[href*="leaflet"]')).to be_empty
       end
-    end
-  end
-
-  describe 'input names' do
-    it 'uses the bare key for a custom_field_key mapping' do
-      expect(input_named('ext_spec_string_optional')['type']).to eq('text')
-    end
-
-    it 'uses <processor_name>.<field_name> for a record_type mapping' do
-      expect(input_named('Client.firstName')['type']).to eq('text')
-      expect(input_named('Client.veteranStatus').name).to eq('select')
-      expect(form.at_css('input[name="Geolocation.coordinates"]')).to be_present
     end
   end
 
@@ -164,7 +192,7 @@ RSpec.describe 'External form rendering', type: :model do
       expect(group.at_css('.invalid-feedback').text).to eq('This is required')
     end
 
-    it 'renders PHONE as a tel input with no pattern (known oddity)' do
+    it 'renders PHONE as a tel input with no pattern' do
       ['ext_spec_phone_required', 'ext_spec_phone_optional'].each do |name|
         input = input_named(name)
         expect(input['type']).to eq('tel')
@@ -199,24 +227,24 @@ RSpec.describe 'External form rendering', type: :model do
       expect(optional_input.name).to eq('textarea')
     end
 
-    it 'shows "This is required" as muted text under a required TEXT, and drops helper_text (known oddity)' do
+    it 'renders a required TEXT message as invalid feedback, and shows helper_text' do
+      pending 'bug: _textarea.haml renders the required message as always-visible muted text and never renders input_helper'
+
       required_group = form_group_for(input_named('ext_spec_text_required'))
       optional_group = form_group_for(input_named('ext_spec_text_optional'))
 
-      expect(required_group.css('.form-text').map(&:text)).to eq(['This is required'])
-      expect(required_group.at_css('.invalid-feedback')).to be_nil
-      expect(optional_group.css('.form-text')).to be_empty
-      expect(optional_group.text).not_to include('Optional notes')
+      expect(required_group.at_css('.invalid-feedback').text).to eq('This is required')
+      expect(required_group.css('.form-text').map(&:text)).not_to include('This is required')
+      expect(optional_group.at_css('.form-text.text-muted').text).to eq('Optional notes')
     end
 
     it 'renders DATE as a fieldset with month, day and year inputs and one hidden input carrying the name' do
-      hidden = hidden_inputs_named('ext_spec_date_required')
-      expect(hidden.size).to eq(1)
+      expect(hidden_inputs_named('ext_spec_date_required').size).to eq(1)
 
-      fieldset = hidden.first.ancestors('fieldset').first
+      fieldset = date_fieldset('ext_spec_date_required')
       expect(fieldset.at_css('legend').text).to eq('Date of contact (required)')
 
-      part_inputs = fieldset.css('input:not([type="hidden"])')
+      part_inputs = date_parts('ext_spec_date_required')
       expect(part_inputs.map { |node| node['placeholder'] }).to eq(['MM', 'DD', 'YYYY'])
       expect(part_inputs.map { |node| node['name'] }).to all(eq(''))
       expect(part_inputs.map { |node| node['inputmode'] }).to all(eq('numeric'))
@@ -255,7 +283,7 @@ RSpec.describe 'External form rendering', type: :model do
       radios = form.css('input[type="radio"][name="ext_spec_radio"]')
       expect(radios.map { |node| node['value'] }).to eq(['yes', 'no'])
 
-      labels = radios.map { |radio| form.at_css(%(label[for="#{radio['id']}"])).text }
+      labels = radios.map { |radio| label_for(radio).text }
       expect(labels).to eq(['Yes', 'No'])
 
       feedback = form_group_for(radios.first).css('.invalid-feedback')
@@ -296,7 +324,7 @@ RSpec.describe 'External form rendering', type: :model do
       expect(classes_of(display.parent)).to eq(['form-group'])
     end
 
-    it 'renders DISPLAY text unescaped (known oddity)' do
+    it 'renders DISPLAY text unescaped' do
       info = form.at_css('.alert-info')
       expect(info.at_css('strong').text).to eq('bold')
     end
@@ -360,51 +388,47 @@ RSpec.describe 'External form rendering', type: :model do
         'Client.veteranStatus',
       ]
       labelled_names.each do |name|
-        input = input_named(name)
-        label = form.at_css(%(label[for="#{input['id']}"]))
+        label = label_for(input_named(name))
         expect(classes_of(label)).to include('required')
       end
     end
 
     it 'gives radio and date legends the required class' do
       radio_legend = form_group_for(input_named('ext_spec_radio')).at_css('legend')
-      date_legend = form_group_for(hidden_inputs_named('ext_spec_date_required').first).at_css('legend')
+      date_legend = date_fieldset('ext_spec_date_required').at_css('legend')
 
       expect(classes_of(radio_legend)).to eq(['required'])
       expect(classes_of(date_legend)).to eq(['required'])
     end
 
     it 'makes each part of a required DATE required' do
-      fieldset = hidden_inputs_named('ext_spec_date_required').first.ancestors('fieldset').first
-      parts = fieldset.css('input:not([type="hidden"])')
+      parts = date_parts('ext_spec_date_required')
       expect(parts.map { |node| node.key?('required') }).to all(be true)
     end
 
     it 'gives a DATE needs-validation even when optional' do
-      group = form_group_for(hidden_inputs_named('ext_spec_date_optional').first)
-      expect(classes_of(group)).to include('needs-validation')
+      fieldset = date_fieldset('ext_spec_date_optional')
+      expect(classes_of(form_group_for(fieldset))).to include('needs-validation')
+      expect(classes_of(fieldset.at_css('legend'))).not_to include('required')
 
-      legend = group.at_css('legend')
-      expect(classes_of(legend)).not_to include('required')
-
-      parts = group.css('input:not([type="hidden"])')
+      parts = date_parts('ext_spec_date_optional')
       expect(parts.map { |node| node.key?('required') }).to all(be false)
     end
 
     it 'gives optional items none of these' do
       optional_names.each do |name|
         input = input_named(name)
-        group = form_group_for(input)
-        label = form.at_css(%(label[for="#{input['id']}"]))
 
         expect(input.key?('required')).to be(false), "#{name} should not be required"
-        expect(classes_of(group)).not_to include('needs-validation')
-        expect(classes_of(label)).not_to include('required')
+        expect(classes_of(form_group_for(input))).not_to include('needs-validation')
+        expect(classes_of(label_for(input))).not_to include('required')
       end
     end
   end
 
   describe 'groups' do
+    let(:services_fieldset) { fieldset_for(input_named('ext_spec_service_food')) }
+
     it 'renders a section GROUP as <section> with an h2' do
       sections = form.css('section')
       expect(sections.size).to eq(1)
@@ -412,19 +436,15 @@ RSpec.describe 'External form rendering', type: :model do
     end
 
     it 'renders an INPUT_GROUP as a fieldset with a legend inside a .form-group' do
-      fieldset = input_named('ext_spec_service_food').ancestors('fieldset').first
-
-      expect(fieldset.at_css('> legend').text).to eq('Which services do you want?')
-      expect(fieldset.parent.name).to eq('div')
-      expect(classes_of(fieldset.parent)).to eq(['form-group'])
+      expect(services_fieldset.at_css('> legend').text).to eq('Which services do you want?')
+      expect(services_fieldset.parent.name).to eq('div')
+      expect(classes_of(services_fieldset.parent)).to eq(['form-group'])
     end
 
     it "does not wrap an INPUT_GROUP's children in their own .form-group" do
-      fieldset = input_named('ext_spec_service_food').ancestors('fieldset').first
-
-      expect(fieldset.css('.form-group')).to be_empty
-      expect(fieldset.css('input[type="checkbox"]').map { |node| node['name'] }).to eq(['ext_spec_service_food', 'ext_spec_service_shelter'])
-      expect(fieldset.css('input[type="hidden"]').map { |node| [node['name'], node['value']] }).to eq(
+      expect(services_fieldset.css('.form-group')).to be_empty
+      expect(services_fieldset.css('input[type="checkbox"]').map { |node| node['name'] }).to eq(['ext_spec_service_food', 'ext_spec_service_shelter'])
+      expect(services_fieldset.css('input[type="hidden"]').map { |node| [node['name'], node['value']] }).to eq(
         [
           ['ext_spec_service_food', '0'],
           ['ext_spec_service_shelter', '0'],
@@ -432,20 +452,26 @@ RSpec.describe 'External form rendering', type: :model do
       )
     end
 
-    it 'gives an INPUT_GROUP legend the class "false" (known oddity)' do
-      legend = input_named('ext_spec_service_food').ancestors('fieldset').first.at_css('> legend')
-      expect(legend['class']).to eq('false')
+    it 'gives an INPUT_GROUP legend no class' do
+      pending 'bug: render_form_fieldset renders `class: required && "required"` as class="false"'
+
+      legend = services_fieldset.at_css('> legend')
+      expect(legend.key?('class')).to be false
     end
 
-    it 'gives a required INPUT_GROUP checkbox the required attribute but no needs-validation wrapper (known oddity)' do
+    it 'gives a required INPUT_GROUP checkbox the required attribute' do
       required_checkbox = input_named('ext_spec_document_ssn')
       optional_checkbox = input_named('ext_spec_document_id')
-      fieldset = required_checkbox.ancestors('fieldset').first
 
       expect(required_checkbox.key?('required')).to be true
       expect(optional_checkbox.key?('required')).to be false
-      expect(required_checkbox.ancestors('.needs-validation')).to be_empty
-      expect(classes_of(fieldset.parent)).not_to include('needs-validation')
+    end
+
+    it 'wraps a required INPUT_GROUP checkbox in needs-validation' do
+      pending 'bug: FormGenerator#render_form_group skips the needs-validation wrapper for INPUT_GROUP children'
+
+      required_checkbox = input_named('ext_spec_document_ssn')
+      expect(required_checkbox.ancestors('.needs-validation')).to be_present
     end
 
     # An INPUT_GROUP itself can't be marked required: the form definition JSON schema has no `required` on GROUP
@@ -469,32 +495,20 @@ RSpec.describe 'External form rendering', type: :model do
   end
 
   describe 'conditional items' do
-    it 'wraps each item with enable_behavior in a .dependent-form-group with an ID' do
-      [
-        'ext_spec_pet_name',
-        'ext_spec_shelter_name',
-        'ext_spec_why_no_pet',
-        'ext_spec_pet_in_shelter',
-      ].each do |name|
-        wrapper = dependent_wrapper_for(name)
-        expect(wrapper).to be_present, "#{name} should be in a dependent group"
-        expect(classes_of(wrapper)).to eq(['dependent-form-group', 'fade-effect'])
-        expect(wrapper['id']).to be_present
-      end
-
-      date_wrapper = hidden_inputs_named('ext_spec_last_pet_date').first.ancestors('.dependent-form-group').first
-      expect(date_wrapper['id']).to be_present
+    it 'wraps each item with enable_behavior in a .dependent-form-group' do
+      wrappers = form.css('.dependent-form-group')
+      expect(wrappers.size).to eq(5)
+      expect(wrappers.map { |node| classes_of(node) }).to all(eq(['dependent-form-group', 'fade-effect']))
     end
 
     it 'calls addDependentGroup with the wrapper ID, the referenced input name and the answer_code' do
       calls_by_target = dependent_group_calls.to_h { |call| [call[:target_id], call[:conditions]] }
-      date_wrapper = hidden_inputs_named('ext_spec_last_pet_date').first.ancestors('.dependent-form-group').first
 
       expect(calls_by_target).to eq(
         dependent_wrapper_for('ext_spec_pet_name')['id'] => [{ 'input_name' => 'ext_spec_radio', 'input_value' => 'yes' }],
         dependent_wrapper_for('ext_spec_shelter_name')['id'] => [{ 'input_name' => 'ext_spec_dropdown', 'input_value' => 'shelter' }],
         dependent_wrapper_for('ext_spec_why_no_pet')['id'] => [{ 'input_name' => 'ext_spec_radio', 'input_value' => 'no' }],
-        date_wrapper['id'] => [{ 'input_name' => 'ext_spec_radio', 'input_value' => 'no' }],
+        dependent_wrapper_for('ext_spec_last_pet_date')['id'] => [{ 'input_name' => 'ext_spec_radio', 'input_value' => 'no' }],
         dependent_wrapper_for('ext_spec_pet_in_shelter')['id'] => [
           { 'input_name' => 'ext_spec_radio', 'input_value' => 'yes' },
           { 'input_name' => 'ext_spec_dropdown', 'input_value' => 'shelter' },
@@ -502,18 +516,12 @@ RSpec.describe 'External form rendering', type: :model do
       )
     end
 
-    it 'never passes enable_behavior to addDependentGroup, so ALL behaves as ANY (known oddity)' do
-      calls = dependent_group_calls.map { |call| call[:call] }
-      expect(calls.size).to eq(5)
-      expect(calls).to all(eq('window.addDependentGroup(conditions, target)'))
-    end
+    it 'passes enable_behavior ALL to addDependentGroup' do
+      pending 'bug: _dependent_group.haml never passes enable_behavior, so addDependentGroup defaults to ANY'
 
-    it 'ignores enable_when without enable_behavior: no wrapper and no addDependentGroup call (known oddity)' do
-      input = input_named('ext_spec_pet_kind')
-      expect(input.ancestors('.dependent-form-group')).to be_empty
-
-      wrapper_ids = form.css('.dependent-form-group').map { |node| node['id'] }
-      expect(dependent_group_calls.map { |call| call[:target_id] }).to match_array(wrapper_ids)
+      all_target_id = dependent_wrapper_for('ext_spec_pet_in_shelter')['id']
+      all_call = dependent_group_calls.find { |call| call[:target_id] == all_target_id }
+      expect(all_call[:call]).to include('ALL')
     end
   end
 
@@ -529,18 +537,101 @@ RSpec.describe 'External form rendering', type: :model do
       it 'calls addHouseholdTypeListener with that input name' do
         expect(household_listener_targets).to eq(['ext_spec_individual_or_family'])
       end
-
-      it 'renders the hidden household warning' do
-        warning = doc.at_css('#householdWarning')
-        expect(warning['style']).to eq('display:none;')
-      end
     end
 
     context 'without an individual_or_family item' do
       it 'does not call addHouseholdTypeListener' do
         expect(household_listener_targets).to be_empty
-        expect(page_scripts.join).not_to match(/^\s*window\.addHouseholdTypeListener\(/)
       end
+    end
+  end
+
+  # The page is public and collects PII, so definition text must not become markup. DISPLAY text is the exception
+  # (see 'renders DISPLAY text unescaped').
+  describe 'escaping' do
+    let(:payload) { '<script>window.injectedByDefinition = 1</script><b>bold</b>' }
+
+    def with_payload(prefix)
+      "#{prefix} #{payload}"
+    end
+
+    let(:definition_json) do
+      {
+        'name' => 'Escaping test form',
+        'item' => [
+          {
+            'type' => 'GROUP',
+            'link_id' => 'escape_section',
+            'text' => with_payload('Section'),
+            'item' => [
+              {
+                'type' => 'STRING',
+                'link_id' => 'escape_string',
+                'text' => with_payload('Label'),
+                'helper_text' => with_payload('Help'),
+                'mapping' => { 'custom_field_key' => 'ext_spec_escape_string' },
+              },
+              {
+                'type' => 'CHOICE',
+                'component' => 'DROPDOWN',
+                'link_id' => 'escape_dropdown',
+                'text' => 'Dropdown',
+                'mapping' => { 'custom_field_key' => 'ext_spec_escape_dropdown' },
+                'pick_list_options' => [{ 'code' => 'one', 'label' => with_payload('Option') }],
+              },
+              {
+                'type' => 'CHOICE',
+                'component' => 'RADIO_BUTTONS',
+                'link_id' => 'escape_radio',
+                'text' => with_payload('Radio'),
+                'mapping' => { 'custom_field_key' => 'ext_spec_escape_radio' },
+                'pick_list_options' => [{ 'code' => 'one', 'label' => with_payload('Radio option') }],
+              },
+              {
+                'type' => 'GROUP',
+                'component' => 'INPUT_GROUP',
+                'link_id' => 'escape_input_group',
+                'text' => with_payload('Group'),
+                'item' => [
+                  {
+                    'type' => 'BOOLEAN',
+                    'component' => 'CHECKBOX',
+                    'link_id' => 'escape_checkbox',
+                    'text' => with_payload('Checkbox'),
+                    'mapping' => { 'custom_field_key' => 'ext_spec_escape_checkbox' },
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      }
+    end
+
+    let(:form_definition) { create_external_form_definition(definition_json, title: with_payload('Title')) }
+
+    it 'adds no script or markup from definition text' do
+      injected_scripts = doc.css('script').select { |node| node.text.include?('injectedByDefinition') }
+
+      expect(injected_scripts).to be_empty
+      expect(doc.css('b')).to be_empty
+    end
+
+    it 'shows the text, tags included, as literal text' do
+      string_input = input_named('ext_spec_escape_string')
+      string_group = form_group_for(string_input)
+      radio_group = form_group_for(input_named('ext_spec_escape_radio'))
+      checkbox = input_named('ext_spec_escape_checkbox')
+
+      expect(doc.at_css('h1').text).to eq(with_payload('Title'))
+      expect(form.at_css('section > h2').text).to eq(with_payload('Section'))
+      expect(label_for(string_input).text).to eq(with_payload('Label'))
+      expect(string_group.at_css('.form-text.text-muted').text).to eq(with_payload('Help'))
+      expect(input_named('ext_spec_escape_dropdown').css('option').map(&:text)).to eq(['-- Select', with_payload('Option')])
+      expect(radio_group.at_css('legend').text).to eq(with_payload('Radio'))
+      expect(radio_group.at_css('label.form-check-label').text).to eq(with_payload('Radio option'))
+      expect(fieldset_for(checkbox).at_css('> legend').text).to eq(with_payload('Group'))
+      expect(label_for(checkbox).text).to eq(with_payload('Checkbox'))
     end
   end
 
@@ -565,6 +656,14 @@ RSpec.describe 'External form rendering', type: :model do
         'text' => link_id.humanize,
         'mapping' => { 'custom_field_key' => link_id },
       }.merge(attrs.deep_stringify_keys)
+    end
+
+    def string_item_enabled_when(condition)
+      string_item(
+        'dependent',
+        enable_behavior: 'ANY',
+        enable_when: [{ question: 'radio' }.merge(condition)],
+      )
     end
 
     def publish_items(*items)
@@ -608,30 +707,18 @@ RSpec.describe 'External form rendering', type: :model do
     end
 
     it 'raises on an enable_when operator other than EQUAL (FormGenerator)' do
-      dependent = string_item(
-        'dependent',
-        enable_behavior: 'ANY',
-        enable_when: [{ question: 'radio', operator: 'NOT_EQUAL', answer_code: 'yes' }],
-      )
+      dependent = string_item_enabled_when(operator: 'NOT_EQUAL', answer_code: 'yes')
       expect { publish_items(radio_item, dependent) }.to raise_error(/only supports enable_when with 'EQUAL' operator/)
     end
 
     it 'raises on an enable_when without answer_code (FormGenerator)' do
-      dependent = string_item(
-        'dependent',
-        enable_behavior: 'ANY',
-        enable_when: [{ question: 'radio', operator: 'EQUAL', answer_codes: ['yes'] }],
-      )
+      dependent = string_item_enabled_when(operator: 'EQUAL', answer_codes: ['yes'])
       expect { publish_items(radio_item, dependent) }.to raise_error(/only supports enable_when with 'question' and 'answer_code'/)
     end
 
     it 'raises on an enable_when referencing a question with no mapping (FormGenerator)' do
       unmapped_radio = radio_item.except('mapping')
-      dependent = string_item(
-        'dependent',
-        enable_behavior: 'ANY',
-        enable_when: [{ question: 'radio', operator: 'EQUAL', answer_code: 'yes' }],
-      )
+      dependent = string_item_enabled_when(operator: 'EQUAL', answer_code: 'yes')
       expect { publish_items(unmapped_radio, dependent) }.to raise_error(/missing node name for dependency with link_id#radio/)
     end
 

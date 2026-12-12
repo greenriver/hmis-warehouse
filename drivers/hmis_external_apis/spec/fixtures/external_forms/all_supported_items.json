@@ -264,15 +264,6 @@
             { "question": "radio_choice", "operator": "EQUAL", "answer_code": "yes" },
             { "question": "dropdown_choice", "operator": "EQUAL", "answer_code": "shelter" }
           ]
-        },
-        {
-          "type": "STRING",
-          "link_id": "no_behavior_item",
-          "text": "What kind of pet?",
-          "mapping": { "custom_field_key": "ext_spec_pet_kind" },
-          "enable_when": [
-            { "question": "radio_choice", "operator": "EQUAL", "answer_code": "yes" }
-          ]
         }
       ]
     }

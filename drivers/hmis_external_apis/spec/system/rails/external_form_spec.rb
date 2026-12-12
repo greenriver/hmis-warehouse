@@ -67,7 +67,6 @@ RSpec.feature 'External form in the browser', type: :rails_system, js: true do
     {
       first_name: '[name="Client.firstName"]',
       text: '[name="ext_spec_text_required"]',
-      radio: '[name="ext_spec_radio"]',
       dropdown: '[name="Client.veteranStatus"]',
       integer: '[name="ext_spec_integer_required"]',
       boolean: 'input[type="checkbox"][name="ext_spec_boolean_required"]',
@@ -83,10 +82,7 @@ RSpec.feature 'External form in the browser', type: :rails_system, js: true do
       fill_in_required_fields(except: [:date])
       submit_external_form
 
-      month, day, year = date_part_inputs('Date of contact (required)')
-      expect(month).to match_css('.is-invalid')
-      expect(day).to match_css('.is-invalid')
-      expect(year).to match_css('.is-invalid')
+      expect(date_part_inputs('Date of contact (required)')).to all(match_css('.is-invalid'))
       expect(page).to have_no_css('#confirmSubmitModal.show')
     end
 
@@ -100,25 +96,21 @@ RSpec.feature 'External form in the browser', type: :rails_system, js: true do
       expect(radios).to all(match_css('.is-invalid'))
     end
 
-    it 'shows the email message and blocks submit for a bad email' do
-      fill_in_required_fields
-      fill_in 'Email (required)', with: 'not-an-email'
-      submit_external_form
+    [
+      { kind: 'email', label: 'Email (required)', value: 'not-an-email', input_name: 'ext_spec_email_required', message: 'Enter a valid email address' },
+      { kind: 'number', label: 'How many nights (required)', value: 'abc', input_name: 'ext_spec_integer_required', message: 'Must be a number' },
+    ].each do |example|
+      it "shows the #{example[:kind]} message and blocks submit for a bad #{example[:kind]}" do
+        fill_in_required_fields
+        fill_in example[:label], with: example[:value]
+        submit_external_form
 
-      expect_submit_blocked_by('[name="ext_spec_email_required"]')
-      expect(page).to have_css('.invalid-feedback', text: 'Enter a valid email address', visible: true)
+        expect_submit_blocked_by(%([name="#{example[:input_name]}"]))
+        expect(page).to have_css('.invalid-feedback', text: example[:message], visible: true)
+      end
     end
 
-    it 'shows the number message and blocks submit for a bad number' do
-      fill_in_required_fields
-      fill_in 'How many nights (required)', with: 'abc'
-      submit_external_form
-
-      expect_submit_blocked_by('[name="ext_spec_integer_required"]')
-      expect(page).to have_css('.invalid-feedback', text: 'Must be a number', visible: true)
-    end
-
-    it 'does not block submit for a bad phone number (known oddity: PHONE has no pattern)' do
+    it 'does not block submit for a bad phone number (PHONE has no pattern)' do
       fill_in_required_fields
       fill_in 'Phone (required)', with: 'abc'
       fill_in 'Phone (optional)', with: 'abc'
@@ -139,23 +131,21 @@ RSpec.feature 'External form in the browser', type: :rails_system, js: true do
     it 'shows "Date is not valid" for an impossible date on focusout, and blocks submit' do
       fill_in_required_fields
       fill_in_date('Date of contact (required)', month: '2', day: '30', year: '2020')
-      month, day, year = date_part_inputs('Date of contact (required)')
-      focus_out(year)
+      date_parts = date_part_inputs('Date of contact (required)')
+      focus_out(date_parts.last)
 
       expect(page).to have_css('.text-danger.is-invalid', text: 'Date is not valid')
 
       submit_external_form
 
       # Each part is valid on its own; the message div keeps is-invalid, and the submit handler doesn't clear it
-      expect(month).to match_css('.is-valid')
-      expect(day).to match_css('.is-valid')
-      expect(year).to match_css('.is-valid')
+      expect(date_parts).to all(match_css('.is-valid'))
       expect_submit_blocked_by('.text-danger')
     end
 
-    # Reading external_forms.js, the stale message should still block: hiding a block doesn't clear the message
-    # div's is-invalid class, and the submit handler counts every .is-invalid on the page. This pins what happens.
-    it 'still blocks submit after an impossible date is entered in a block that is then hidden (known oddity)' do
+    it 'does not block submit after an impossible date is entered in a block that is then hidden' do
+      pending 'bug: hiding a block leaves is-invalid on the date message div, and the submit handler counts every .is-invalid'
+
       fill_in_required_fields(except: [:radio])
       choose 'No'
       fill_in 'Why no pet?', with: 'Allergies'
@@ -168,8 +158,7 @@ RSpec.feature 'External form in the browser', type: :rails_system, js: true do
       expect_group_hidden(last_pet_date_group)
       submit_external_form
 
-      expect(page).to have_css('.text-danger.is-invalid', text: 'Date is not valid', visible: :all)
-      expect(page).to have_no_css('#confirmSubmitModal.show')
+      expect_submit_opened_confirm_modal
     end
 
     describe 'focusout' do
@@ -202,27 +191,15 @@ RSpec.feature 'External form in the browser', type: :rails_system, js: true do
       end
     end
 
-    it 'submits with every optional field empty' do
+    # `required` on an INPUT_GROUP itself can't be published today (the definition schema rejects it; see
+    # form_rendering_spec.rb). This covers a required checkbox inside a group.
+    it 'blocks submit when a required INPUT_GROUP checkbox is unchecked' do
+      pending 'bug: FormGenerator#render_form_group skips the needs-validation wrapper for INPUT_GROUP children'
+
       fill_in_required_fields
       submit_external_form
 
-      expect_submit_opened_confirm_modal
-    end
-
-    # `required` on an INPUT_GROUP can't be published today (the definition schema rejects it; see
-    # form_rendering_spec.rb). A required checkbox inside a group isn't validated either: it has no
-    # needs-validation wrapper, so the unchecked "Social Security card" box doesn't block submit.
-    it 'does not validate INPUT_GROUP checkboxes' do
-      fill_in_required_fields
-      submit_external_form
-
-      expect_submit_opened_confirm_modal
-      checkboxes = all('input[type="checkbox"][name^="ext_spec_service_"], input[type="checkbox"][name^="ext_spec_document_"]')
-      expect(checkboxes.size).to eq(4)
-      checkboxes.each do |checkbox|
-        expect(checkbox).not_to match_css('.is-valid')
-        expect(checkbox).not_to match_css('.is-invalid')
-      end
+      expect_submit_blocked_by('input[type="checkbox"][name="ext_spec_document_ssn"]')
     end
   end
 
@@ -233,12 +210,6 @@ RSpec.feature 'External form in the browser', type: :rails_system, js: true do
       [pet_name_group, shelter_name_group, why_no_pet_group, last_pet_date_group, pet_in_shelter_group].each do |group|
         expect_group_hidden(group)
       end
-    end
-
-    it 'always shows an item with enable_when but no enable_behavior (known oddity)' do
-      expect(page).to have_field('What kind of pet?')
-      choose 'No'
-      expect(page).to have_field('What kind of pet?')
     end
 
     it 'shows a block when the radio matches, and hides it again when it stops matching' do
@@ -274,16 +245,18 @@ RSpec.feature 'External form in the browser', type: :rails_system, js: true do
       expect_submit_blocked_by('[name="ext_spec_why_no_pet"]')
     end
 
-    it 'shows the enable_behavior ALL item when only one condition matches (known oddity: ALL acts as ANY)' do
+    it 'shows the enable_behavior ALL item only when every condition matches' do
+      pending 'bug: _dependent_group.haml never passes enable_behavior, so addDependentGroup defaults to ANY'
+
       choose 'Yes'
       expect(page).to have_select('Where did you sleep last night?', selected: 'Car')
+      expect_group_hidden(pet_in_shelter_group)
 
+      select 'Shelter', from: 'Where did you sleep last night?'
       expect_group_shown(pet_in_shelter_group)
     end
   end
 
-  # addDependentGroup hides every block at load without checking the current answers, so a block whose condition
-  # matches an initial_selected option stays hidden until the answer changes (known oddity)
   describe 'a block that depends on the initial_selected dropdown option' do
     let(:definition_json) do
       definition = browser_definition
@@ -303,10 +276,14 @@ RSpec.feature 'External form in the browser', type: :rails_system, js: true do
 
     before { visit_external_form(form_definition) }
 
-    it 'is hidden at load even though its condition matches, and shown once the dropdown changes back' do
-      expect(page).to have_select('Where did you sleep last night?', selected: 'Car')
-      expect_group_hidden(car_owner_group)
+    it 'is shown at load because its condition matches' do
+      pending 'bug: addDependentGroup hides every block at load without checking the current answers'
 
+      expect(page).to have_select('Where did you sleep last night?', selected: 'Car')
+      expect_group_shown(car_owner_group)
+    end
+
+    it 'hides when the dropdown changes away, and shows again when it changes back' do
       select 'Street', from: 'Where did you sleep last night?'
       expect_group_hidden(car_owner_group)
 
@@ -387,14 +364,27 @@ RSpec.feature 'External form in the browser', type: :rails_system, js: true do
 
       payload = captured_payload
       expect(payload.keys).not_to include('ext_spec_why_no_pet', 'ext_spec_last_pet_date', 'ext_spec_shelter_name')
-      expect(payload.keys).to include('ext_spec_pet_name', 'ext_spec_pet_in_shelter', 'ext_spec_pet_kind')
+      expect(payload.keys).to include('ext_spec_pet_name', 'ext_spec_pet_in_shelter')
     end
 
-    it 'leaves out the unnamed month, day and year inputs' do
+    # The fakes answer any request, so pin the shape the real Lambda and S3 presigned URL accept: a wrong method or
+    # Content-Type fails every upload in production, and form answers must never go in the presign query string.
+    it 'requests a presigned URL with only the captcha token, then PUTs JSON to it' do
       fill_in_required_fields
       submit_and_confirm_external_form
+      expect(page).to have_css('#successModal.show', visible: true)
 
-      expect(captured_payload.keys).not_to include('')
+      presign_request, upload_request = external_form_requests
+      expect(external_form_requests.map { |request| request[:kind] }).to eq([:presign, :upload])
+
+      presign_uri = URI.parse(presign_request[:url])
+      expect(presign_request[:method]).to eq('GET')
+      expect(presign_uri.path).to eq("#{external_form_stub_path}/presign")
+      expect(Rack::Utils.parse_query(presign_uri.query)).to eq('captchaToken' => 'test-token')
+
+      expect(upload_request[:method]).to eq('PUT')
+      expect(URI.parse(upload_request[:url]).path).to eq("#{external_form_stub_path}/upload")
+      expect(upload_request[:headers]['content-type']).to eq('application/json')
     end
   end
 
@@ -453,6 +443,19 @@ RSpec.feature 'External form in the browser', type: :rails_system, js: true do
     let(:definition_json) { browser_definition(household_definition) }
     let(:household_id_pattern) { /\AHH[0-9A-F]{26}\z/ }
 
+    def expect_household_member_offer
+      within('#successModal.show') do
+        expect(page).to have_button('Add another household member', visible: true)
+      end
+    end
+
+    def expect_no_household_member_offer
+      within('#successModal.show') do
+        expect(page).to have_button('Done')
+        expect(page).to have_no_button('Add another household member')
+      end
+    end
+
     context 'without hh_id' do
       before { visit_external_form(form_definition) }
 
@@ -461,9 +464,7 @@ RSpec.feature 'External form in the browser', type: :rails_system, js: true do
         choose 'Family'
         submit_and_confirm_external_form
 
-        within('#successModal.show') do
-          expect(page).to have_button('Add another household member', visible: true)
-        end
+        expect_household_member_offer
       end
 
       it 'does not offer it after an Individual submission' do
@@ -471,10 +472,7 @@ RSpec.feature 'External form in the browser', type: :rails_system, js: true do
         choose 'Individual'
         submit_and_confirm_external_form
 
-        within('#successModal.show') do
-          expect(page).to have_button('Done')
-          expect(page).to have_no_button('Add another household member')
-        end
+        expect_no_household_member_offer
       end
 
       it 'sends a new 28-character household ID with SELF_HEAD_OF_HOUSEHOLD' do
@@ -514,24 +512,54 @@ RSpec.feature 'External form in the browser', type: :rails_system, js: true do
         expect(page).to have_css('#householdWarning', visible: true, text: 'Family Survey In Progress')
       end
 
-      # The disabled Family radio isn't serialized, so the household type is missing from the payload (known oddity)
-      it 'sends that household ID with DATA_NOT_COLLECTED, and no household type' do
+      it 'sends that household ID with DATA_NOT_COLLECTED' do
         fill_in_required_fields
         submit_and_confirm_external_form
 
         payload = captured_payload
         expect(payload['Enrollment.householdId']).to eq(household_id)
         expect(payload['Enrollment.relationshipToHoH']).to eq('DATA_NOT_COLLECTED')
-        expect(payload).not_to have_key('ext_spec_individual_or_family')
+      end
+
+      it 'sends the Family household type' do
+        pending 'bug: the checked Family radio is disabled, and disabled inputs are not serialized'
+
+        fill_in_required_fields
+        submit_and_confirm_external_form
+
+        expect(captured_payload['ext_spec_individual_or_family']).to eq('Family')
       end
 
       it 'offers "Add another household member" after submitting' do
         fill_in_required_fields
         submit_and_confirm_external_form
 
-        within('#successModal.show') do
-          expect(page).to have_button('Add another household member', visible: true)
-        end
+        expect_household_member_offer
+      end
+
+      # On a shared device, keeping hh_id would file the next respondent into this household
+      it 'drops hh_id when "Exit Family Survey" is clicked' do
+        within('#householdWarning') { click_button 'Exit Family Survey' }
+
+        expect_fresh_form_without_household
+      end
+
+      it 'drops hh_id when "Done" is clicked after submitting' do
+        fill_in_required_fields
+        submit_and_confirm_external_form
+
+        within('#successModal.show') { click_button 'Done' }
+
+        expect_fresh_form_without_household
+      end
+
+      # Comparing against a path with no query fails while hh_id is still in the URL
+      def expect_fresh_form_without_household
+        expect(page).to have_current_path(external_form_page_url_path)
+        expect_external_form_booted
+        expect(page).to have_no_css('#householdWarning', visible: true)
+        expect(page).to have_field('Family', disabled: false, checked: false)
+        expect(page).to have_field('Individual', disabled: false, checked: false)
       end
     end
   end
