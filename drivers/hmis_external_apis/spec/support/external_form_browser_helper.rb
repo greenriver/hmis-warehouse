@@ -27,6 +27,10 @@
 RSpec.shared_context 'external form browser' do
   include_context 'external form publishing'
 
+  # rails_system specs get Capybara::DSL but not Capybara's RSpec matchers. have_css and friends work there only
+  # through RSpec's have_* predicate fallback, which doesn't cover match_css.
+  include Capybara::RSpecMatchers
+
   let(:external_form_stub_path) { '/external_form_spec_stub' }
   let(:external_form_captcha_score) { 0.9 }
 
