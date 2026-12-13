@@ -32,11 +32,10 @@ if ENV['COVERAGE'] == 'true'
   require 'simplecov'
   SimpleCov.start do
     add_filter '/spec/'
-    # in CI we run tests in batches with a command similar to:
-    # bundle exec rspec --fail-fast=$MAX_FAILURES --color --pattern "spec/**/*_spec.rb,drivers/*/spec/**/*_spec.rb" --tag ci_bucket:bucket-2 --tag ~type:system
-    # this attempts to tell simplecov that we should treat those as different commands and should merge rather
-    # than clobber the coverage
-    bucket = ARGV&.join('_')
+    # In CI each bucket job runs its own file list (CI_BUCKET_ID names the job; see
+    # bin/ci_bucket_plan.rb). Naming the command per bucket tells simplecov to merge rather than
+    # clobber the coverage. ARGV is a fallback for local runs; in CI it is the whole file list.
+    bucket = ENV['CI_BUCKET_ID'] || ARGV&.join('_')
     command_name(bucket) if bucket
   end
 end

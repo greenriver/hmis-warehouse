@@ -34,11 +34,6 @@ on:
         required: false
         type: boolean
         default: false
-      with_profiling:
-        description: "Enable RSpec profiling"
-        required: false
-        type: boolean
-        default: false
 
 concurrency:
   group: ${{ github.ref }}-tests
@@ -114,7 +109,7 @@ jobs:
       okta: ${{ steps.set-matrix.outputs.okta }}
       testkit_check_all_table_results: ${{ steps.set-matrix.outputs.testkit_check_all_table_results }}
       logging: ${{ steps.set-matrix.outputs.logging }}
-      profiling: ${{ steps.set-matrix.outputs.profiling }}
+      bucket_count: ${{ steps.set-matrix.outputs.bucket_count }}
 
     steps:
       - name: Install git
@@ -132,7 +127,6 @@ jobs:
           INPUT_WITH_OKTA: ${{ github.event.inputs.with_okta }}
           INPUT_TESTKIT_CHECK_ALL_TABLE_RESULTS: ${{ github.event.inputs.testkit_check_all_table_results }}
           INPUT_WITH_LOGGING: ${{ github.event.inputs.with_logging }}
-          INPUT_WITH_PROFILING: ${{ github.event.inputs.with_profiling }}
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           ruby bin/ci_matrix_router.rb
@@ -148,19 +142,32 @@ jobs:
           restore-keys: |
             rspec-timings-v1-
 
-      # Log-only for now: the matrix still comes from the tag-based buckets. Compare this plan's
-      # estimates with the current buckets before switching. Falls back to the committed seed when no
-      # cache was restored. Bucket count matches the planned UNIT_BUCKET_COUNT (10).
-      - name: Build bucket plan (log only)
+      # Packs every unit spec file into one of bucket_count buckets and fails if any file is unassigned
+      # or any bucket is empty; unit_tests then don't run. Falls back to the committed seed when no
+      # cache was restored.
+      - name: Build bucket plan
         if: steps.set-matrix.outputs.run_unit == 'true' && steps.set-matrix.outputs.focused_path == ''
-        continue-on-error: true
+        env:
+          BUCKET_COUNT: ${{ steps.set-matrix.outputs.bucket_count }}
         run: |
           timings=tmp/ci_timings_store/rspec_timings.json
           if [ ! -f "$timings" ]; then
             echo "No cached timings restored; using the seed."
             timings=.github/rspec_timings.json
           fi
-          ruby bin/ci_bucket_plan.rb build --timings "$timings" --buckets 10 --out tmp/ci_bucket_plan
+          ruby bin/ci_bucket_plan.rb build --timings "$timings" --buckets "$BUCKET_COUNT" --out tmp/ci_bucket_plan
+
+      # One ci_bucket_N.txt per bucket, plus plan.json. To reproduce a bucket locally, download this
+      # artifact from the run and `rspec $(cat ci_bucket_N.txt)` with the Run tests env (AUTH_METHOD=jwt
+      # etc.); see docs/features/warehouse/ci-test-bucketing.md.
+      - name: Upload bucket plan
+        if: steps.set-matrix.outputs.run_unit == 'true' && steps.set-matrix.outputs.focused_path == ''
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          if-no-files-found: error
+          overwrite: true
+          name: ci-bucket-plan
+          path: tmp/ci_bucket_plan/
 
   unit_tests:
     needs: determine_matrix
@@ -305,13 +312,20 @@ jobs:
           destination: ./drivers/datalab_testkit/spec/fixtures/results/
           encryption_key: ${{ secrets.ACTION_ASSET_ENCRYPTION_KEY }}
 
+      - name: Download bucket plan
+        if: matrix.test_group.bucket
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ci-bucket-plan
+          path: tmp/ci_bucket_plan
+
       # Default arm: the AUTH_METHOD=jwt env below is the only arm selector. Don't add a
       # ~devise_only flag here for symmetry with the Devise step — rails_helper.rb already
       # excludes :devise_only under a jwt run (filter_run_excluding).
-      # ci_auth carries neither a tag nor a focus path; it runs only the arm steps below. Without this
-      # guard an empty --tag would widen the run to the entire suite.
+      # ci_auth is neither a bucket nor a focused run; it runs only the arm steps below.
       - name: Run tests
-        if: matrix.test_group.tag || matrix.test_group.test_path
+        if: matrix.test_group.bucket || matrix.test_group.test_path
+        shell: bash
         env:
           EAGER_LOAD: true
           MAX_FAILURES: 60
@@ -330,27 +344,29 @@ jobs:
             echo "Running focused tests: $FOCUS_PATH"
             bundle exec rspec -fd --fail-fast=$MAX_FAILURES --color "$FOCUS_PATH"
           else
-            bundle exec rails ci:update_spec_tags[.github/rspec_buckets.json]
-
-            if [ "${{ needs.determine_matrix.outputs.profiling }}" = "true" ]; then
-              # see lib/tasks/ci.rake for more details
-              echo "Running tests with profiling..."
-              mkdir -p tmp/rspec_profiles
-              bundle exec rspec --format json --out "tmp/rspec_profiles/rspec_results.json" --profile 100000 --fail-fast=$MAX_FAILURES --color --pattern "spec/**/*_spec.rb,drivers/*/spec/**/*_spec.rb" --tag ${{ matrix.test_group.tag }} --tag ~type:system --tag ~type:rails_system
-            else
-              # CiRspec::FileTimingFormatter records per-file wall time for update_timings.
-              bundle exec rspec -fd \
-                --require ./lib/ci_rspec/file_timing_formatter \
-                --format CiRspec::FileTimingFormatter --out "tmp/ci_timings/$CI_BUCKET_ID.json" \
-                --fail-fast=$MAX_FAILURES --color --pattern "spec/**/*_spec.rb,drivers/*/spec/**/*_spec.rb" --tag ${{ matrix.test_group.tag }} --tag ~type:system --tag ~type:rails_system
+            # rspec with no file arguments runs the whole default pattern, so a missing or empty list
+            # must fail rather than silently run the entire suite.
+            list="tmp/ci_bucket_plan/$CI_BUCKET_ID.txt"
+            if [ ! -s "$list" ]; then
+              echo "::error::Bucket file list $list is missing or empty."
+              exit 1
             fi
+            mapfile -t spec_files < "$list"
+            echo "Running ${#spec_files[@]} spec files from $list"
+
+            # The plan's glob already leaves out spec/system/ dirs, so no ~type:system filters.
+            # CiRspec::FileTimingFormatter records per-file wall time for update_timings.
+            bundle exec rspec -fd \
+              --require ./lib/ci_rspec/file_timing_formatter \
+              --format CiRspec::FileTimingFormatter --out "tmp/ci_timings/$CI_BUCKET_ID.json" \
+              --fail-fast=$MAX_FAILURES --color "${spec_files[@]}"
           fi
 
-      # Tagged buckets only (not focused or ci_auth). The file is missing after a profiling run. RSpec
-      # creates it at startup, so it is empty if rspec was killed before finishing (OOM, second SIGINT);
-      # merge skips empty or unreadable files.
+      # Buckets only (not focused or ci_auth). The file is missing if rspec never started. RSpec creates
+      # it at startup, so it is empty if rspec was killed before finishing (OOM, second SIGINT); merge
+      # skips empty or unreadable files.
       - name: Upload spec timings
-        if: always() && matrix.test_group.tag
+        if: always() && matrix.test_group.bucket
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           if-no-files-found: ignore
@@ -415,7 +431,6 @@ jobs:
           if-no-files-found: ignore
           name: artifacts-unit-${{ matrix.test_group.id }}
           path: |
-            tmp/rspec_profiles/
             tmp/capybara/screenshots/
             var/deprecations/*.yml
 

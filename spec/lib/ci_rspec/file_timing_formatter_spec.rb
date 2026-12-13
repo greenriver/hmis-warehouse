@@ -32,10 +32,24 @@ RSpec.describe CiRspec::FileTimingFormatter do
   let(:spec_dir) { Dir.mktmpdir('file_timing_formatter_spec') }
 
   before { stub_const('FileTimingFormatterSpecClock', clock) }
-  after { FileUtils.remove_entry(spec_dir) }
+  after do
+    FileUtils.remove_entry(spec_dir)
+    FileUtils.rm_rf(relative_spec_dir)
+  end
 
   def write_spec(name, body)
     path = File.join(spec_dir, name)
+    File.write(path, body)
+    path
+  end
+
+  # CI passes the bucket list as ./-relative paths under the working directory, so specs that check
+  # path normalization write here instead of the absolute tmpdir.
+  let(:relative_spec_dir) { "./tmp/file_timing_formatter_spec_#{Process.pid}_#{object_id}" }
+
+  def write_relative_spec(name, body)
+    FileUtils.mkdir_p(relative_spec_dir)
+    path = File.join(relative_spec_dir, name)
     File.write(path, body)
     path
   end
@@ -94,7 +108,9 @@ RSpec.describe CiRspec::FileTimingFormatter do
     )
   end
 
-  it 'still writes the file on abort and omits the file that was cut short' do
+  # never_started was loaded but never ran: an aborted run must not zero-fill it, or the packer would
+  # treat an unknown file as free.
+  it 'still writes the file on abort, omits the file that was cut short, and does not zero-fill' do
     finished = write_spec('a_finished_spec.rb', <<~RUBY)
       RSpec.describe 'finished' do
         it('a') { FileTimingFormatterSpecClock.advance(3) }
@@ -123,15 +139,22 @@ RSpec.describe CiRspec::FileTimingFormatter do
     expect(result).to eq('files' => { finished => 3.0 })
   end
 
-  it 'writes an empty file list when no group runs' do
-    filtered = write_spec('filtered_spec.rb', <<~RUBY)
+  # Relative paths, as in CI: the zero-filled key must match the `./...` rerun_file_path the timed
+  # file gets, or merge prunes it and the packer keeps treating the file as unknown.
+  it 'zero-fills a loaded file whose groups were all filtered out, keyed like rerun_file_path' do
+    filtered = write_relative_spec('filtered_spec.rb', <<~RUBY)
       RSpec.describe 'filtered', :skip_me do
         it('a') { FileTimingFormatterSpecClock.advance(3) }
       end
     RUBY
+    timed = write_relative_spec('timed_spec.rb', <<~RUBY)
+      RSpec.describe 'timed' do
+        it('b') { FileTimingFormatterSpecClock.advance(2) }
+      end
+    RUBY
 
-    result = run_specs([filtered], extra_args: ['--tag', '~skip_me'])
+    result = run_specs([filtered, timed], extra_args: ['--tag', '~skip_me'])
 
-    expect(result).to eq('files' => {})
+    expect(result).to eq('files' => { filtered => 0.0, timed => 2.0 })
   end
 end

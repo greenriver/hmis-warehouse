@@ -22,6 +22,10 @@ module CiRspec
   # group that finishes while RSpec wants to quit (--fail-fast, SIGINT, load errors) was cut short,
   # so its whole file is dropped, including time summed from the file's earlier describes.
   #
+  # If the run didn't abort, every file RSpec loaded with no recorded time is written as 0.0. Files whose
+  # top-level groups are all filtered out (e.g. :devise_only under the jwt arm) never start a group,
+  # and would otherwise stay unknown to the packer forever.
+  #
   # Plain Ruby: no Rails dependency.
   class FileTimingFormatter
     RSpec::Core::Formatters.register self, :example_group_started, :example_group_finished, :close
@@ -63,10 +67,26 @@ module CiRspec
 
     def close(_notification)
       completed = @seconds_by_file.reject { |path, _| @aborted_files.key?(path) }
+      completed = zero_filled(completed) unless aborted?
       rounded = completed.sort.to_h { |path, seconds| [path, seconds.round(3)] }
 
       output.write(JSON.generate({ files: rounded }))
       output.write("\n")
+    end
+
+    private
+
+    def aborted?
+      RSpec.world.wants_to_quit || @aborted_files.any?
+    end
+
+    # Normalized the way RSpec builds rerun_file_path, so loaded files match the timed keys.
+    def zero_filled(seconds_by_file)
+      loaded_files = RSpec.configuration.files_to_run.map do |file|
+        RSpec::Core::Metadata.relative_path(File.expand_path(file))
+      end
+      zeros = loaded_files.to_h { |path| [path, 0.0] }
+      zeros.merge(seconds_by_file)
     end
   end
 end
