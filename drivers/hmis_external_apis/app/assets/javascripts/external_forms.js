@@ -108,11 +108,55 @@ $(function () {
 
   $('#confirmSubmitModalButton').on('click', submitWithCaptcha);
 
+  // Required checkbox groups (data-required-checkbox-group): at least one checkbox must be checked.
+  // The group validator owns the classes of the group's checkboxes and their hidden "0" twins. Other inputs in the
+  // group, such as an "Other" text box, keep the generic validation.
+  var REQUIRED_GROUP = '[data-required-checkbox-group]';
+  var REQUIRED_GROUP_CHECKBOXES = REQUIRED_GROUP + ' input[type="checkbox"], ' +
+    REQUIRED_GROUP + ' input[type="hidden"].form-check-input';
+
+  var isInHiddenBlock = function (el) {
+    return $(el).closest('.dependent-form-group:not(.visible)').length > 0;
+  };
+
+  var validateRequiredCheckboxGroup = function ($fieldset) {
+    var $boxes = $fieldset.find('input[type="checkbox"]');
+    var $feedback = $fieldset.children('.required-checkbox-group-feedback').children('.invalid-feedback');
+
+    // Hidden by enable_when on the group or on a GROUP that contains it
+    if (isInHiddenBlock($fieldset)) {
+      $boxes.removeClass('is-valid is-invalid');
+      $feedback.removeClass('d-block');
+      return;
+    }
+
+    // A box hidden by its own enable_when is disabled, and doesn't count even if checked. If every box is hidden,
+    // there is nothing to choose, so the group passes.
+    var $enabledBoxes = $boxes.filter(':not(:disabled)');
+    var groupValid = $enabledBoxes.length === 0 || $enabledBoxes.filter(':checked').length > 0;
+
+    $boxes.each(function () {
+      $(this).removeClass('is-valid is-invalid');
+      if (isInHiddenBlock(this)) return;
+      // checkValidity keeps a required child checkbox enforced
+      $(this).addClass(groupValid && this.checkValidity() ? 'is-valid' : 'is-invalid');
+    });
+    $feedback.toggleClass('d-block', !groupValid);
+  };
+
+  $(REQUIRED_GROUP).find('input[type="checkbox"]').on('change', function () {
+    validateRequiredCheckboxGroup($(this).closest(REQUIRED_GROUP));
+  });
+
   form.addEventListener('submit', function (event) {
     event.preventDefault(); // Prevent the default form submission
     event.stopPropagation();
 
-    $('.needs-validation').find('input,select,textarea').each(function () {
+    $(REQUIRED_GROUP).each(function () {
+      validateRequiredCheckboxGroup($(this));
+    });
+
+    $('.needs-validation').find('input,select,textarea').not(REQUIRED_GROUP_CHECKBOXES).each(function () {
       var isHidden = $(this).closest('.dependent-form-group:not(.visible)').length > 0
       if (isHidden) {
         // This element is hidden because it has conditional visibility, so we don't need to validate it and we can clear the validity status
@@ -122,7 +166,10 @@ $(function () {
       }
     });
 
-    var invalid = $('.is-invalid');
+    // Ignore stale errors inside hidden conditional blocks, such as a date message set on focusout
+    var invalid = $('.is-invalid').filter(function () {
+      return $(this).closest('.dependent-form-group:not(.visible)').length === 0;
+    });
     if (invalid.length) {
       // maybe we should show an alert here "please provide missing required values"
       // IE compat scroll
@@ -133,7 +180,7 @@ $(function () {
     }
   });
 
-  $('.needs-validation').find('input,select,textarea').on('focusout', function () {
+  $('.needs-validation').find('input,select,textarea').not(REQUIRED_GROUP_CHECKBOXES).on('focusout', function () {
     // check element validity and change class
     var isValid = this.checkValidity();
     $(this).removeClass('is-valid is-invalid').addClass(isValid ? 'is-valid' : 'is-invalid');
@@ -190,6 +237,13 @@ window.addHouseholdTypeListener = function (individualOrFamilySelector) {
     // Form is for an existing household (hh_id present), so set to 'Family' and disable.
     $(individualOrFamilySelector + '[value="Family"]').prop('checked', true); // default to Family
     $hhTypeEl.prop('disabled', true);
+    // Disabled radios aren't serialized, so send the locked choice in a hidden input with the same name
+    $('<input type="hidden">')
+      .attr('name', $hhTypeEl.attr('name'))
+      .val('Family')
+      .insertAfter($hhTypeEl.last());
+    // Checking a radio from JS doesn't fire change, so blocks that depend on the household type wouldn't update
+    $(individualOrFamilySelector + '[value="Family"]').trigger('change');
   } else {
     // Store Household type on the window so we have it after successful submission, to
     // decide whether to show the "Add another HHM" button.
@@ -204,7 +258,8 @@ window.addHouseholdTypeListener = function (individualOrFamilySelector) {
 // conditions: [{input_name: 'name', input_value: 'value'}, ...]
 // targetSelector: selector for the item that is conditionally shown
 // enableBehavior: 'ANY' or 'ALL' conditions must be met to show the target selector
-window.addDependentGroup = function (conditions, targetSelector, enableBehavior = 'ANY') {
+window.addDependentGroup = function (conditions, targetSelector, enableBehavior) {
+  enableBehavior = enableBehavior || 'ANY';
   var target = $(targetSelector); // the item with enable_when on it
 
   // note: special methods instead of using show() and hide() because
@@ -212,7 +267,12 @@ window.addDependentGroup = function (conditions, targetSelector, enableBehavior 
   var show = function () {
     target.addClass('visible');
     target.attr('aria-hidden', "false");
-    target.find('input, select, textarea').prop('disabled', false);
+    // Leave inputs disabled in a conditional block nested in this one that is still hidden. Its own
+    // addDependentGroup shows it, and keeps its .visible class while this block is hidden.
+    var $inputsToEnable = target.find('input, select, textarea').filter(function () {
+      return $(this).parentsUntil(target, '.dependent-form-group:not(.visible)').length === 0;
+    });
+    $inputsToEnable.prop('disabled', false);
   }
   var hide = function () {
     target.removeClass('visible');
@@ -244,6 +304,6 @@ window.addDependentGroup = function (conditions, targetSelector, enableBehavior 
     $('[name="' + condition.input_name+ '"]').on('change', onDependentItemChanged);
   });
 
-  // hide conditional item initially
-  hide();
+  // show or hide the conditional item based on the current answers
+  onDependentItemChanged();
 }

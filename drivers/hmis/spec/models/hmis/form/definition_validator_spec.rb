@@ -68,6 +68,39 @@ RSpec.describe Hmis::Form::DefinitionValidator, type: :model do
     end
   end
 
+  context 'required on a GROUP' do
+    def group_definition(**group_attrs)
+      boolean_child = {
+        'link_id' => 'group_checkbox',
+        'type' => 'BOOLEAN',
+        'text' => 'Checkbox',
+      }
+      group = {
+        'link_id' => 'checkbox_group',
+        'type' => 'GROUP',
+        'text' => 'Checkbox group',
+        'required' => true,
+        'item' => [boolean_child],
+      }.merge(group_attrs.stringify_keys)
+
+      { 'item' => [group] }
+    end
+
+    it 'is allowed on an INPUT_GROUP' do
+      definition = group_definition(component: 'INPUT_GROUP')
+      expect_validation_errors(definition: definition, expected_errors: [])
+    end
+
+    it 'is rejected on a GROUP with no component' do
+      expect_validation_errors(definition: group_definition, expected_errors: [/'\/item\/0\/required' is invalid/])
+    end
+
+    it 'is rejected on a HORIZONTAL_GROUP' do
+      definition = group_definition(component: 'HORIZONTAL_GROUP')
+      expect_validation_errors(definition: definition, expected_errors: [/'\/item\/0\/required' is invalid/])
+    end
+  end
+
   context 'with duplicated link ID' do
     let(:definition) do
       { "item": [valid_display_item, valid_display_item] }.deep_stringify_keys

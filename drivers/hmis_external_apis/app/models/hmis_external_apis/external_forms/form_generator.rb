@@ -157,9 +157,14 @@ module HmisExternalApis::ExternalForms
       end
       case node['component']
       when 'INPUT_GROUP'
+        # A required INPUT_GROUP needs at least one checkbox checked. external_forms.js finds it by the data attribute.
+        required = node['required'] == true
+        fieldset_data = required ? { required_checkbox_group: true } : nil
         render_form_group(node: node) do
-          render_form_fieldset(legend: node['text']) do
-            context.safe_join(contents, "\n")
+          render_form_fieldset(legend: node['text'], required: required, data: fieldset_data) do
+            parts = contents.to_a
+            parts << required_checkbox_group_feedback if required
+            context.safe_join(parts, "\n")
           end
         end
       else
@@ -169,12 +174,26 @@ module HmisExternalApis::ExternalForms
       end
     end
 
+    # Wrapped so Bootstrap's `.is-invalid ~ .invalid-feedback` rule can't show it. Each checkbox sits in its own
+    # .form-check, but other children of the group (such as a TEXT "Other" box) render directly in the fieldset.
+    def required_checkbox_group_feedback
+      context.tag.div(class: 'required-checkbox-group-feedback') do
+        context.tag.div('Please select at least one', class: 'invalid-feedback')
+      end
+    end
+
     def render_form_group(node:, &block)
       return context.capture(&block) if parent_node && parent_node['component'] == 'INPUT_GROUP'
 
-      # Node needs validation if it is required or if it is a date
-      needs_validation = node['required'] || node['type'] == 'DATE'
-      context.render_form_group(needs_validation: needs_validation, &block)
+      context.render_form_group(needs_validation: needs_validation?(node), &block)
+    end
+
+    # Required items and DATEs are validated. An INPUT_GROUP's children have no wrapper of their own, so the group's
+    # wrapper is validated when any child needs it.
+    def needs_validation?(node)
+      return true if node['required'] || node['type'] == 'DATE'
+
+      node['component'] == 'INPUT_GROUP' && node['item'].to_a.any? { |child| needs_validation?(child) }
     end
 
     def render_dependent_item_wrapper(node, &block)
@@ -192,7 +211,7 @@ module HmisExternalApis::ExternalForms
           { input_name: input_name, input_value: input_value }
         end
 
-        return context.render_dependent_block(conditions: conditions, &block)
+        return context.render_dependent_block(conditions: conditions, enable_behavior: node['enable_behavior'], &block)
       end
 
       return context.capture(&block)
