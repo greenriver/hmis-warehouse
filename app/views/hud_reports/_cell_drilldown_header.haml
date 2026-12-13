@@ -1,3 +1,4 @@
+= render 'hud_reports/parent_report_crumb', report: @drilldown.report, table: @drilldown.table, cell: @drilldown.cell
 = content_for :crumbs do
   = link_to path_for_question_result(@drilldown.measure, report: @drilldown.report) do
     = @drilldown.breadcrumb_label

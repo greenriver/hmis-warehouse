@@ -56,10 +56,11 @@ module DeviseCurrentUser
           identity = OauthIdentity.for_user(user).where(provider: provider).first
           identity&.idp_signout_url(post_logout_redirect_uri: root_url) || root_url
         else
-          # If no provider exists, attempt to log the user out of superset (if they have access)
-          # this will redirect back to the warehouse
-          superset_logout = "#{Superset.superset_base_url}/logout/?next=#{CGI.escape(root_url)}" if Superset.available_to_user?(user)
-          superset_logout || root_url
+          # If no provider exists, log the user out of Superset, which redirects back to the
+          # warehouse. A Superset session can come from a grant in this warehouse session (any user,
+          # including one being impersonated) or from an earlier warehouse session of a user with access.
+          superset_session = request.env['superset_session_started'] || Superset.available_to_user?(user)
+          superset_session ? Superset.logout_url(root_url) : root_url
         end
       else
         root_url

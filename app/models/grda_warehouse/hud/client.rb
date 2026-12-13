@@ -2329,6 +2329,7 @@ module GrdaWarehouse::Hud
             split_from: id,
             split_into: destination_client.id,
             receive_hmis: receives_items,
+            split_by_user_id: current_user.id,
           )
           Rails.logger.info "Created split history record: #{split_history.inspect}"
 

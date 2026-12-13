@@ -132,6 +132,16 @@ export default class extends Controller {
     // Override the parseInput function to handle multiple date formats using DateTime.fromString
     this.datepicker.dates.parseInput = (value) => this.parseFlexibleDateInput(value);
 
+    // Tempus Dominus only writes the input with a formatted date or an empty string, so whatever it
+    // writes is valid. This covers re-picking the selected day after a typo, which rewrites the
+    // input without firing change.td, and Clear.
+    const dates = this.datepicker.dates;
+    const updateInput = dates.updateInput.bind(dates);
+    dates.updateInput = (target) => {
+      updateInput(target);
+      this.markInputValidity(this.input, true);
+    };
+
     this.labelToggleButton();
 
     // Tempus Dominus doesn't call parseInput for an empty value (Dates.setFromInput returns early),
@@ -156,11 +166,7 @@ export default class extends Controller {
     });
 
     // Listen for date changes and dispatch a standard change event for submit-on-change functionality
-    this.element.addEventListener('change.td', (event) => {
-      // The Clear button fires this with no date before it empties the input, so the empty-value
-      // listener above would still see the old text
-      if (!event.detail?.date) this.markInputValidity(this.input, true);
-
+    this.element.addEventListener('change.td', (_event) => {
       // Dispatch a standard change event on the input field for submit-on-change functionality
       const changeEvent = new Event('change', { bubbles: true, cancelable: true });
       this.input?.dispatchEvent(changeEvent);

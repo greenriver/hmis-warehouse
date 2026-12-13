@@ -12,14 +12,14 @@ class PerformanceDashboards::BaseController < ApplicationController
   include BaseFilters
 
   def section
-    @section = @report.class.available_chart_types.detect do |m|
-      m == params.require(:partial).underscore
-    end
+    partial = params.require(:partial).underscore
+    hero = @report.class.available_hero_sections.detect { |m| m == partial }
+    @section = @report.class.available_chart_types.detect { |m| m == partial }
     @section = 'overall' if @section.blank? && params.require(:partial) == 'overall'
 
-    raise 'Rollup not in allowlist' unless @section.present?
+    raise 'Rollup not in allowlist' unless @section.present? || hero.present?
 
-    @section = @report.section_subpath + @section
+    @section = hero.present? ? "performance_dashboards/overview/#{hero}" : @report.section_subpath + @section
     render partial: @section, layout: false if request.xhr?
   end
 
