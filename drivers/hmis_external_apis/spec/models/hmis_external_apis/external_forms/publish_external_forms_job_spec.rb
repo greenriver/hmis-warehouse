@@ -107,7 +107,8 @@ RSpec.describe 'HmisExternalApis::PublishExternalFormsJob', type: :model do
     end
   end
 
-  it 'publishing populates the content and key' do
+  # Rendered content is pinned in form_rendering_spec.rb
+  it 'saves a publication of valid HTML under the definition object key' do
     publication_scope = form_definition.external_form_publications
     expect do
       HmisExternalApis::PublishExternalFormsJob.new.perform(form_definition.id)
@@ -115,12 +116,61 @@ RSpec.describe 'HmisExternalApis::PublishExternalFormsJob', type: :model do
 
     publication = publication_scope.order(:id).last
 
-    expect(publication.content).not_to be_nil
-    # expect content to be valid HTML doc
-    doc = Nokogiri::HTML5(publication.content)
-    expect(doc.errors).to be_empty
+    expect(Nokogiri::HTML5(publication.content).errors).to be_empty
+    expect(publication.object_key).to eq(form_definition.external_form_object_key)
+    expect(publication.content_definition).to eq(form_definition.definition)
+  end
 
-    expect(publication.content_digest).not_to be_nil
-    # expect(publication.object_key).not_to be_nil
+  # The job uploads to a public-read bucket, so each guard must stop the publish before anything is rendered or saved
+  describe 'publish guards' do
+    def publish(definition)
+      HmisExternalApis::PublishExternalFormsJob.new.perform(definition.id)
+    end
+
+    def external_form_definition(**attrs)
+      create(:hmis_external_form_definition, definition: JSON.parse(json_definition), data_source: data_source, **attrs)
+    end
+
+    [Hmis::Form::Definition::DRAFT, Hmis::Form::Definition::RETIRED].each do |status|
+      it "does not publish a #{status} definition" do
+        definition = external_form_definition(status: status)
+
+        expect { publish(definition) }.to raise_error(ActiveRecord::RecordNotFound)
+        expect(definition.external_form_publications).to be_empty
+      end
+    end
+
+    # A definition with another role can't hold an external_form_object_key, so without the role filter this
+    # would fail later, on the object key check, with a RuntimeError instead
+    it 'does not publish a definition whose role is not EXTERNAL_FORM' do
+      definition = create(:hmis_form_definition, definition: JSON.parse(json_definition), data_source: data_source)
+
+      expect { publish(definition) }.to raise_error(ActiveRecord::RecordNotFound)
+      expect(definition.external_form_publications).to be_empty
+    end
+
+    it 'does not publish a definition without an external_form_object_key' do
+      definition = external_form_definition(external_form_object_key: nil)
+
+      expect { publish(definition) }.to raise_error(RuntimeError, 'form must have external_form_object_key')
+      expect(definition.external_form_publications).to be_empty
+    end
+
+    context 'in production with the external forms setup incomplete' do
+      before do
+        # No public_bucket, submissions bucket or shared key credential exists in this spec
+        allow(Rails.env).to receive(:production?).and_return(true)
+      end
+
+      it 'raises MissingConfigError naming what is missing, and saves nothing' do
+        definition = external_form_definition
+
+        expect { publish(definition) }.to raise_error(
+          HmisExternalApis::PublishExternalFormsJob::MissingConfigError,
+          /external forms feature is not properly configured: .*slug=public_bucket/,
+        )
+        expect(definition.external_form_publications).to be_empty
+      end
+    end
   end
 end
