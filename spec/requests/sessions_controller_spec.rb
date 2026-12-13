@@ -14,6 +14,8 @@ require 'support/shared_contexts/login_activity_context'
 # Devise-only: Users::SessionsController is reachable only via the `devise_for :users` routes,
 # which config/routes.rb mounts under AuthMethod.devise?.
 RSpec.describe 'Users::SessionsController', :devise_only, type: :request do
+  include SessionStoreHelpers
+
   let(:user) { create :user }
   let(:user_2fa) { create :user_2fa }
   let(:email) { ActionMailer::Base.deliveries.last }
@@ -375,6 +377,82 @@ RSpec.describe 'Users::SessionsController', :devise_only, type: :request do
       expect_any_instance_of(Users::SessionsController).to receive(:end_time_log)
 
       post user_session_path(user: { email: user_2fa.email, password: user_2fa.password })
+    end
+  end
+
+  describe 'Sign-out' do
+    def sign_in_through_form(account)
+      post user_session_path(user: { email: account.email, password: account.password })
+    end
+
+    # The keepalive answers 401 without a signed-in user; root_path answers 200 either way.
+    def signed_in?
+      post session_keepalive_path, xhr: true
+      response.status == 200
+    end
+
+    context 'when a request that read the session before sign-out writes it back afterwards' do
+      let!(:sid) do
+        sign_in_through_form(user)
+        current_session_id
+      end
+      let!(:session_before_sign_out) { read_stored_session(sid) }
+
+      it 'signs out when nothing is written back (control)' do
+        expect(signed_in?).to be(true)
+        delete destroy_user_session_path
+
+        expect(signed_in?).to be(false)
+      end
+
+      it 'is signed out on the next request' do
+        delete destroy_user_session_path
+        write_stored_session(sid, session_before_sign_out)
+
+        expect(signed_in?).to be(false)
+      end
+    end
+
+    context 'when the session was displaced by a newer sign-in of the same user' do
+      it 'leaves the newer session signed in' do
+        sign_in_through_form(user)
+        displaced_sid = current_session_id
+        reset!
+        sign_in_through_form(user)
+        newer_sid = current_session_id
+        expect(newer_sid).not_to eq(displaced_sid)
+
+        cookies[session_cookie_key] = displaced_sid
+        delete destroy_user_session_path
+        cookies[session_cookie_key] = newer_sid
+
+        expect(signed_in?).to be(true)
+      end
+    end
+
+    context 'when an impersonating admin signs out' do
+      let(:impersonator_role) { create(:admin_role, can_impersonate_users: true) }
+      let(:admin) { create(:user).tap { |u| u.legacy_roles << impersonator_role } }
+      let(:target) { create(:user) }
+
+      it 'keeps the impersonated user\'s own session signed in and ends the admin session for good' do
+        sign_in_through_form(target)
+        target_sid = current_session_id
+        reset!
+
+        sign_in_through_form(admin)
+        admin_sid = current_session_id
+        post impersonate_admin_user_path(admin, become_id: target.id)
+        session_before_sign_out = read_stored_session(admin_sid)
+        delete destroy_user_session_path
+
+        write_stored_session(admin_sid, session_before_sign_out)
+        admin_signed_in = signed_in?
+        cookies[session_cookie_key] = target_sid
+        target_signed_in = signed_in?
+
+        expect([admin_signed_in, target_signed_in]).to eq([false, true])
+      end
     end
   end
 

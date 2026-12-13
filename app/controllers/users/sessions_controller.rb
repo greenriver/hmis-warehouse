@@ -66,8 +66,22 @@ class Users::SessionsController < Devise::SessionsController
     request.env['last_user'] = true_user
     # Devise resets the session before after_sign_out_path_for runs.
     request.env['superset_session_started'] = session[:superset_session_started]
+    # Devise's sign-out of all scopes ends the HMIS scope in this session too.
+    rotate_session_token(:user)
+    rotate_session_token(:hmis_user)
 
     super
+  end
+
+  # A session still holding the old token is signed out by session_limitable on its next request, even
+  # if a write that began before sign-out restores it. Only the current session rotates, so signing out a
+  # session that a newer sign-in displaced leaves the newer one intact. The warden user is the signed-in
+  # user, not the one being impersonated.
+  private def rotate_session_token(scope)
+    user = warden.user(scope: scope, run_callbacks: false)
+    return unless user && warden.session(scope)['unique_session_id'] == user.unique_session_id
+
+    user.update_unique_session_id!(Devise.friendly_token)
   end
 
   # Reading the current user is what extends the session: Devise's timeoutable hook bumps

@@ -16,6 +16,8 @@ require 'support/shared_contexts/timing_attack_mitigation_context'
 # Devise-only: drivers/hmis/config/routes.rb mounts Hmis::SessionsController under
 # AuthMethod.devise?; the jwt arm serves hmis/logout from Hmis::Idp::SessionsController instead.
 RSpec.describe 'Hmis::SessionsController', :devise_only, type: :request do
+  include SessionStoreHelpers
+
   let(:user) { create :user }
   let(:hmis_user) { user.as_hmis_user.tap(&:reload) }
   let(:user_2fa) { create :user_2fa }
@@ -72,6 +74,86 @@ RSpec.describe 'Hmis::SessionsController', :devise_only, type: :request do
 
       let(:post_auth_user) { hmis_user }
       include_context 'with post-authentication hooks'
+    end
+  end
+
+  describe 'Sign-out' do
+    let(:headers) { { 'HOST' => GraphqlHelpers::HMIS_HOSTNAME } }
+
+    # The payload has no id when nobody is signed in.
+    def signed_in_user_id
+      get hmis_user_path(format: :json), headers: headers
+      JSON.parse(response.body)['id']
+    end
+
+    context 'when a request that read the session before sign-out writes it back afterwards' do
+      let!(:sid) do
+        hmis_login(user)
+        current_session_id
+      end
+      let!(:session_before_sign_out) { read_stored_session(sid) }
+
+      it 'signs out when nothing is written back (control)' do
+        expect(signed_in_user_id).to eq(user.id.to_s)
+        hmis_logout
+        expect(signed_in_user_id).to be_nil
+      end
+
+      it 'is signed out on the next request' do
+        hmis_logout
+        write_stored_session(sid, session_before_sign_out)
+
+        expect(signed_in_user_id).to be_nil
+      end
+
+      it 'is rejected by the API on the next request' do
+        hmis_logout
+        write_stored_session(sid, session_before_sign_out)
+
+        expect(api_query_response.status).to eq 401
+      end
+    end
+
+    context 'when the session was displaced by a newer sign-in of the same user' do
+      it 'leaves the newer session signed in' do
+        hmis_login(user)
+        displaced_sid = current_session_id
+        reset!
+        hmis_login(user)
+        newer_sid = current_session_id
+        expect(newer_sid).not_to eq(displaced_sid)
+
+        cookies[session_cookie_key] = displaced_sid
+        hmis_logout
+        cookies[session_cookie_key] = newer_sid
+
+        expect(signed_in_user_id).to eq(user.id.to_s)
+      end
+    end
+
+    context 'when an impersonating admin signs out' do
+      let(:user_group) { create(:hmis_user_group) }
+      let(:admin) do
+        create(:hmis_user, data_source: ds1).tap do |u|
+          create_access_control(u, ds1, with_permission: [:can_impersonate_users], user_group: user_group)
+        end
+      end
+      let(:target) { create(:hmis_user, data_source: ds1).tap { |u| user_group.add(u) } }
+      let(:next_user) { create(:hmis_user, data_source: ds1) }
+
+      it 'does not leave the next user on the same browser impersonating' do
+        hmis_login(admin)
+        post hmis_impersonations_path, params: { user_id: target.id }, headers: headers
+        expect(signed_in_user_id).to eq(target.id.to_s)
+        hmis_logout
+
+        hmis_login(next_user)
+
+        aggregate_failures do
+          expect(signed_in_user_id).to eq(next_user.id.to_s)
+          expect(JSON.parse(response.body)['impersonating']).to be(false)
+        end
+      end
     end
   end
 
