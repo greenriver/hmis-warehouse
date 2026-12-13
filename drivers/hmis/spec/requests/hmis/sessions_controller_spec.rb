@@ -100,6 +100,7 @@ RSpec.describe 'Hmis::SessionsController', :devise_only, type: :request do
       end
 
       it 'is signed out on the next request' do
+        expect(session_before_sign_out).to have_key('warden.user.hmis_user.key')
         hmis_logout
         write_stored_session(sid, session_before_sign_out)
 
@@ -107,6 +108,7 @@ RSpec.describe 'Hmis::SessionsController', :devise_only, type: :request do
       end
 
       it 'is rejected by the API on the next request' do
+        expect(session_before_sign_out).to have_key('warden.user.hmis_user.key')
         hmis_logout
         write_stored_session(sid, session_before_sign_out)
 
@@ -128,6 +130,73 @@ RSpec.describe 'Hmis::SessionsController', :devise_only, type: :request do
         cookies[session_cookie_key] = newer_sid
 
         expect(signed_in_user_id).to eq(user.id.to_s)
+      end
+    end
+
+    context 'when the warehouse and HMIS share a host' do
+      def sign_in_warehouse
+        post user_session_path(user: { email: user.email, password: user.password }), headers: headers
+      end
+
+      # The warehouse keepalive answers 401 without a signed-in warehouse user.
+      def warehouse_signed_in?
+        post session_keepalive_path, xhr: true, headers: headers
+        response.status == 200
+      end
+
+      def sign_in_both_scopes
+        hmis_login(user)
+        sign_in_warehouse
+      end
+
+      context 'when a request that read the session before a warehouse sign-out writes it back afterwards' do
+        let!(:sid) do
+          sign_in_both_scopes
+          current_session_id
+        end
+        let!(:session_before_sign_out) { read_stored_session(sid) }
+
+        it 'signs out the HMIS session when nothing is written back (control)' do
+          expect(signed_in_user_id).to eq(user.id.to_s)
+          delete destroy_user_session_path, headers: headers
+
+          expect(signed_in_user_id).to be_nil
+        end
+
+        it 'keeps the HMIS session signed out' do
+          expect(session_before_sign_out).to have_key('warden.user.hmis_user.key')
+          delete destroy_user_session_path, headers: headers
+          write_stored_session(sid, session_before_sign_out)
+
+          expect(signed_in_user_id).to be_nil
+        end
+      end
+
+      it 'leaves the newer HMIS session signed in when a displaced session signs out through the warehouse' do
+        sign_in_both_scopes
+        displaced_sid = current_session_id
+        reset!
+        sign_in_both_scopes
+        newer_sid = current_session_id
+        expect(newer_sid).not_to eq(displaced_sid)
+
+        cookies[session_cookie_key] = displaced_sid
+        delete destroy_user_session_path, headers: headers
+        cookies[session_cookie_key] = newer_sid
+
+        expect(signed_in_user_id).to eq(user.id.to_s)
+      end
+
+      it 'leaves the warehouse session signed in after an HMIS sign-out' do
+        sign_in_both_scopes
+        expect(warehouse_signed_in?).to be(true)
+
+        hmis_logout(headers: headers)
+
+        aggregate_failures do
+          expect(signed_in_user_id).to be_nil
+          expect(warehouse_signed_in?).to be(true)
+        end
       end
     end
 

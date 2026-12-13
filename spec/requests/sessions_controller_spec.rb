@@ -406,6 +406,7 @@ RSpec.describe 'Users::SessionsController', :devise_only, type: :request do
       end
 
       it 'is signed out on the next request' do
+        expect(session_before_sign_out).to have_key('warden.user.user.key')
         delete destroy_user_session_path
         write_stored_session(sid, session_before_sign_out)
 
@@ -444,6 +445,7 @@ RSpec.describe 'Users::SessionsController', :devise_only, type: :request do
         admin_sid = current_session_id
         post impersonate_admin_user_path(admin, become_id: target.id)
         session_before_sign_out = read_stored_session(admin_sid)
+        expect(session_before_sign_out).to include('warden.user.user.key', 'impersonated_user_id' => target.id)
         delete destroy_user_session_path
 
         write_stored_session(admin_sid, session_before_sign_out)
