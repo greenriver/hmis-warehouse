@@ -101,6 +101,8 @@ RSpec.feature 'HMIS impersonation helper', type: :system do
       expect(page).to have_content(other_provider.full_name)
       expect(page).not_to have_content(provider.full_name)
     end
+
+    expect(page).to have_content(admin.full_name)
   end
 
   # Orders the two session writes at the store: the impersonation request writes first, then
