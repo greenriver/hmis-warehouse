@@ -36,10 +36,11 @@ RSpec.describe 'MaYyaReport::WarehouseReports::Reports#index', type: :request do
     get ma_yya_report_warehouse_reports_reports_path
   end
 
-  it 'explains that each filter narrows the report' do
+  it 'explains how the filters combine' do
     expect(response).to have_http_status(:ok)
     expect(page.at_css('.alert.alert-info').text).to include(
-      'Each choice narrows the report',
+      'Projects and Project Groups add together.',
+      'Every other choice narrows the report',
       'To run for a single project or organization, leave CoC Codes blank.',
     )
   end
