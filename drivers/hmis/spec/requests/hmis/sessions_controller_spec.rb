@@ -219,6 +219,7 @@ RSpec.describe 'Hmis::SessionsController', :devise_only, type: :request do
         post hmis_impersonations_path, params: { user_id: target.id }, headers: headers
         expect(signed_in_user_id).to eq(target.id.to_s)
         hmis_logout
+        expect(read_stored_session(current_session_id)).not_to have_key('impersonated_hmis_user_id')
 
         hmis_login(next_user)
 
