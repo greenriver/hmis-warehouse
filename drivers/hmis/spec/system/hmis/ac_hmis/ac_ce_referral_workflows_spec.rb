@@ -344,7 +344,7 @@ RSpec.feature 'AC CE Referral Workflows', type: :system do
       expect(event.referral_result).to be_nil
 
       # Provider Outcome step is now available but unassigned.
-      # Impersonate Paul Provider. Since they are not assigned, they can't see the referral yet
+      # As Paul Provider in a separate session. Since they are not assigned, they can't see the referral yet
       in_session_as(provider) do
         click_link 'Dashboard'
         expect(page).to have_content('PAUL PROVIDER HMIS Dashboard')
@@ -364,7 +364,7 @@ RSpec.feature 'AC CE Referral Workflows', type: :system do
     it 'completes the happy path' do
       ce_staff_complete_initial_steps
 
-      # Impersonate Paul Provider and verify they can see the referral
+      # As Paul Provider in a separate session, verify they can see the referral
       in_session_as(provider) do
         confirm_provider_functionality(
           client_name: 'Alice A',
@@ -396,7 +396,7 @@ RSpec.feature 'AC CE Referral Workflows', type: :system do
     it 'completes the denial -> send back path' do
       ce_staff_complete_initial_steps
 
-      # Impersonate Paul Provider and verify they can see the referral
+      # As Paul Provider in a separate session, verify they can see the referral
       in_session_as(provider) do
         confirm_provider_functionality(
           client_name: 'Alice A',
@@ -447,7 +447,7 @@ RSpec.feature 'AC CE Referral Workflows', type: :system do
     it 'completes the change provider outcome => denied path' do
       ce_staff_complete_initial_steps
 
-      # Impersonate Paul Provider and verify they can see the referral
+      # As Paul Provider in a separate session, verify they can see the referral
       in_session_as(provider) do
         confirm_provider_functionality(
           client_name: 'Alice A',

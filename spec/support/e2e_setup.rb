@@ -10,16 +10,16 @@ if ENV['RUN_SYSTEM_TESTS']
   require_relative './e2e_tests'
   E2eTests::Setup.perform
   Capybara.default_driver = E2eTests::DRIVER_NAME
-
-  # A browser for additional sessions. It gets its own options hash and no fixed DevTools port,
-  # which the first browser already holds.
-  Capybara.register_driver(:cuprite_remote_extra_session) do |app|
-    Capybara::Cuprite::Driver.new(app, **E2eTests::Setup.send(:cuprite_options, nil))
-  end
 end
 
 # from user factory
 DEFAULT_USER_PASSWORD = Digest::SHA256.hexdigest('abcd1234abcd1234')
+
+# Error messages Hmis::ImpersonationsController returns when the session is already in the requested state
+HMIS_IMPERSONATION_ALREADY_IN_STATE_ERRORS = {
+  'POST' => /\AAlready impersonating \d+ => \d+\z/,
+  'DELETE' => /\ANot impersonating\z/,
+}.freeze
 
 # Suite-level HMIS JSON form seeding
 module E2eSystemSuite
@@ -199,16 +199,14 @@ RSpec.shared_context 'SystemSpecHelper' do
   end
 
   def hmis_session_state
-    page.evaluate_async_script(<<~JS)
+    state = page.evaluate_async_script(<<~JS)
       const done = arguments[arguments.length - 1];
-      fetch('/hmis/user.json').then((r) => r.json()).then(done);
+      fetch('/hmis/user.json').then((r) => r.json()).then(done).catch((e) => done({ error: String(e) }));
     JS
-  end
+    raise "GET /hmis/user.json failed in the browser: #{state['error']}" if state['error']
 
-  ALREADY_IN_STATE_ERROR = {
-    'POST' => /\AAlready impersonating \d+ => \d+\z/,
-    'DELETE' => /\ANot impersonating\z/,
-  }.freeze
+    state
+  end
 
   # Each authenticated request writes the whole session back when it completes, so a request that
   # read the session before this one and finishes after it can restore the old impersonation state.
@@ -231,15 +229,18 @@ RSpec.shared_context 'SystemSpecHelper' do
             'X-CSRF-Token': csrfToken ? decodeURIComponent(csrfToken) : '',
           },
           body: body,
-        }).then(async (r) => done({ status: r.status, body: await r.text() }));
+        }).then(async (r) => done({ status: r.status, body: await r.text() }))
+          .catch((e) => done({ error: String(e) }));
       JS
+      raise "Impersonation #{http_method} request failed in the browser: #{last_response['error']}" if last_response['error']
+
       status = last_response['status']
       error = begin
         JSON.parse(last_response['body'])['error']
       rescue JSON::ParserError
         nil
       end
-      already_in_state = status == 400 && ALREADY_IN_STATE_ERROR.fetch(http_method).match?(error.to_s)
+      already_in_state = status == 400 && HMIS_IMPERSONATION_ALREADY_IN_STATE_ERRORS.fetch(http_method).match?(error.to_s)
       raise "Impersonation #{http_method} failed: #{status} #{last_response['body']}" unless status == 200 || already_in_state
 
       # Reload inside the loop: requests cancelled by the navigation still finish on the server
@@ -277,16 +278,20 @@ RSpec.shared_context 'SystemSpecHelper' do
     expect(page).not_to have_content("Acting as #{user.full_name}")
   end
 
-  # Run the block as another user in a separate browser session with its own cookies. The calling
-  # session stays signed in as it was and is reloaded afterward so it shows what the block changed.
+  # Run the block as another user in a separate browser session with its own cookies. That session
+  # is shared across calls and signs in again only when the user changes. The calling session stays
+  # signed in as it was and is reloaded afterward so it shows what the block changed.
   # If the block raises, the reload is skipped.
   def in_session_as(user)
     return_path = current_path
-    @signed_in_session_user_ids ||= Set.new
 
-    Capybara.using_driver(:cuprite_remote_extra_session) do
-      Capybara.using_session("hmis_user_#{user.id}") do
-        sign_in(user) if @signed_in_session_user_ids.add?(user.id)
+    Capybara.using_driver(E2eTests::EXTRA_SESSION_DRIVER_NAME) do
+      Capybara.using_session(:extra_session) do
+        unless @extra_session_user_id == user.id
+          reset_session! # clears the previous user's cookies; no-op if untouched
+          sign_in(user)
+          @extra_session_user_id = user.id
+        end
         visit return_path
         yield
       end

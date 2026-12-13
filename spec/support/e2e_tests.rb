@@ -26,6 +26,7 @@ module E2eTests
 
   # rails 7 already has :cuprite
   DRIVER_NAME = :cuprite_remote
+  EXTRA_SESSION_DRIVER_NAME = :cuprite_remote_extra_session
 
   module Setup
     class << self
@@ -66,6 +67,12 @@ module E2eTests
 
         ::Capybara.register_driver(DRIVER_NAME) do |app|
           ::Capybara::Cuprite::Driver.new(app, **driver_options)
+        end
+
+        # A browser for additional sessions. It gets its own options hash and no fixed DevTools port,
+        # which the first browser already holds.
+        ::Capybara.register_driver(EXTRA_SESSION_DRIVER_NAME) do |app|
+          ::Capybara::Cuprite::Driver.new(app, **cuprite_options(nil))
         end
       end
 

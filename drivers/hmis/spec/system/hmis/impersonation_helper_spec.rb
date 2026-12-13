@@ -17,6 +17,9 @@ RSpec.feature 'HMIS impersonation helper', type: :system do
   let!(:held_request_loaded_session) { Concurrent::Event.new }
   let!(:impersonation_session_written) { Concurrent::Event.new }
   let!(:stale_session_written) { Concurrent::Event.new }
+  # The session the held request writes, captured as a plain hash (pretender stores
+  # the impersonated user under 'impersonated_hmis_user_id').
+  let(:stale_session) { Concurrent::AtomicReference.new }
 
   before { sign_in(admin) }
 
@@ -27,6 +30,7 @@ RSpec.feature 'HMIS impersonation helper', type: :system do
     end
 
     expect(stale_session_written).to be_set
+    expect(stale_session.get).to include('impersonated_hmis_user_id' => provider.id)
     expect(hmis_session_state).to include('impersonating' => false, 'name' => admin.full_name)
     expect(page).to have_content(admin.full_name)
     expect(page).not_to have_content("Acting as #{provider.full_name}")
@@ -38,9 +42,50 @@ RSpec.feature 'HMIS impersonation helper', type: :system do
 
     with_user_impersonated(provider.id) do
       expect(stale_session_written).to be_set
+      expect(stale_session.get).not_to include('impersonated_hmis_user_id')
       expect(hmis_session_state).to include('impersonating' => true, 'name' => provider.full_name)
       expect(page).to have_content("Acting as #{provider.full_name}")
     end
+  end
+
+  it 'raises naming the expected and last session state when the last attempt does not take effect' do
+    hold_overlapping_request(:create)
+    overlap_next_impersonation_request('POST')
+
+    expect do
+      change_impersonation(
+        http_method: 'POST',
+        body: { user_id: provider.id },
+        impersonating: true,
+        expected_name: provider.full_name,
+        attempts: 1,
+      )
+    end.to raise_error(
+      RuntimeError,
+      /did not take effect after 1 attempts: expected impersonating=true name="#{provider.full_name}", last state impersonating=false name=#{admin.full_name}/,
+    )
+  end
+
+  it 'raises listing the pending request when the network does not go quiet before the timeout' do
+    request_received = Concurrent::Event.new
+    release = Concurrent::Event.new
+    allow_any_instance_of(Hmis::UsersController).to receive(:show).and_wrap_original do |original, *args|
+      if original.receiver.request.headers['X-Hold-Response'].present?
+        request_received.set
+        release.wait(10)
+      end
+      original.call(*args)
+    end
+
+    begin
+      page.execute_script("fetch('/hmis/user.json', { headers: { 'X-Hold-Response': '1' } }).then((r) => r.text())")
+      expect(request_received.wait(5)).to be(true)
+
+      expect { wait_for_network_quiet(timeout: 1) }.to raise_error(RuntimeError, /Network still busy after 1s.*hmis\/user\.json/)
+    ensure
+      release.set
+    end
+    wait_for_network_quiet
   end
 
   # Orders the two session writes at the store: the impersonation request writes first, then
@@ -50,6 +95,7 @@ RSpec.feature 'HMIS impersonation helper', type: :system do
     loaded = held_request_loaded_session
     impersonation_written = impersonation_session_written
     stale_written = stale_session_written
+    stale_capture = stale_session
 
     allow_any_instance_of(Hmis::UsersController).to receive(:show).and_wrap_original do |original, *args|
       loaded.set if original.receiver.request.headers['X-Hold-Response'].present?
@@ -62,19 +108,20 @@ RSpec.feature 'HMIS impersonation helper', type: :system do
       original.call(*args)
     end
 
-    allow_any_instance_of(ActionDispatch::Session::RedisStore).to receive(:write_session).and_wrap_original do |original, req, *rest|
+    allow_any_instance_of(ActionDispatch::Session::RedisStore).to receive(:write_session).and_wrap_original do |original, req, sid, session, *rest|
       if req.get_header('HTTP_X_HOLD_RESPONSE').present? && !stale_written.set?
+        stale_capture.set(session.to_h.stringify_keys)
         raise 'impersonation request never wrote its session' unless impersonation_written.wait(5)
 
-        original.call(req, *rest).tap { stale_written.set }
+        original.call(req, sid, session, *rest).tap { stale_written.set }
       elsif req.path == '/hmis/impersonations' && loaded.set? && !impersonation_written.set?
-        result = original.call(req, *rest)
+        result = original.call(req, sid, session, *rest)
         impersonation_written.set
         raise 'held request never wrote its stale session' unless stale_written.wait(5)
 
         result
       else
-        original.call(req, *rest)
+        original.call(req, sid, session, *rest)
       end
     end
   end

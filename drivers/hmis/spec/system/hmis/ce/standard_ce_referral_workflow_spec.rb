@@ -115,7 +115,7 @@ RSpec.feature 'Standard CE Referral Workflow', type: :system do
   end
 
   # Assertions that a limited-permission provider cannot perform CE-Team-only actions.
-  # `active_ce_team_step` is the CE-Team step (if any) that is active while impersonating.
+  # `active_ce_team_step` is the CE-Team step (if any) that is active while signed in as the provider.
   def confirm_provider_cannot_do_ce_team_actions(active_ce_team_step: nil)
     # Assigning participants is CE-Team-only
     expect(page).not_to have_button('Contacts')
@@ -146,7 +146,7 @@ RSpec.feature 'Standard CE Referral Workflow', type: :system do
     # Provider Decision step is now available but unassigned.
     expect(page).to have_content('Provider Decision Available Today')
 
-    # Impersonate Paul Provider. Since they are not assigned, they can't see the referral yet.
+    # As Paul Provider in a separate session. Since they are not assigned, they can't see the referral yet.
     in_session_as(provider) do
       click_link 'Dashboard'
       expect(page).to have_content('PAUL PROVIDER HMIS Dashboard')
