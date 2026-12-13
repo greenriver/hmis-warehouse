@@ -81,9 +81,13 @@ RSpec.describe 'Hmis::SessionsController', :devise_only, type: :request do
     let(:headers) { { 'HOST' => GraphqlHelpers::HMIS_HOSTNAME } }
 
     # The payload has no id when nobody is signed in.
-    def signed_in_user_id
+    def user_payload
       get hmis_user_path(format: :json), headers: headers
-      JSON.parse(response.body)['id']
+      JSON.parse(response.body)
+    end
+
+    def signed_in_user_id
+      user_payload['id']
     end
 
     context 'when a request that read the session before sign-out writes it back afterwards' do
@@ -218,9 +222,26 @@ RSpec.describe 'Hmis::SessionsController', :devise_only, type: :request do
 
         hmis_login(next_user)
 
+        payload = user_payload
         aggregate_failures do
-          expect(signed_in_user_id).to eq(next_user.id.to_s)
-          expect(JSON.parse(response.body)['impersonating']).to be(false)
+          expect(payload['id']).to eq(next_user.id.to_s)
+          expect(payload['impersonating']).to be(false)
+        end
+      end
+
+      it 'does not leave the next user impersonating when the session left the signed-in state without a sign-out' do
+        hmis_login(admin)
+        post hmis_impersonations_path, params: { user_id: target.id }, headers: headers
+        stored = read_stored_session(current_session_id)
+        expect(stored).to have_key('impersonated_hmis_user_id')
+        write_stored_session(current_session_id, stored.except('warden.user.hmis_user.key', 'warden.user.hmis_user.session'))
+
+        hmis_login(next_user)
+
+        payload = user_payload
+        aggregate_failures do
+          expect(payload['id']).to eq(next_user.id.to_s)
+          expect(payload['impersonating']).to be(false)
         end
       end
     end

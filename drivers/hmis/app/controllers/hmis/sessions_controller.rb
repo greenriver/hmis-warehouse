@@ -43,6 +43,8 @@ class Hmis::SessionsController < Devise::SessionsController
         return render_json_error(:forbidden, access_error)
       end
 
+      # A session that left the signed-in state without a sign-out can still hold the previous impersonation.
+      session.delete(:impersonated_hmis_user_id)
       sign_in(:hmis_user, resource)
       # Successful login activity is automatically recorded by authtrail gem via devise hooks
       clear_reset_password_state(resource)
