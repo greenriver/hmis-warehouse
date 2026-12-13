@@ -14,6 +14,8 @@ module Hmis
       protected
 
       def handle_success(user)
+        # A session that left the signed-in state without a sign-out can still hold the previous impersonation.
+        session.delete(:impersonated_hmis_user_id)
         sign_in(:hmis_user, user, event: :authentication)
         log('sign-in success')
         set_csrf_cookie
