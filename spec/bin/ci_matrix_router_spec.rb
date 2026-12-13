@@ -21,7 +21,6 @@ RSpec.describe 'bin/ci_matrix_router.rb' do
       'INPUT_TEST_PATH' => '',
       'INPUT_WITH_OKTA' => 'false',
       'INPUT_WITH_LOGGING' => 'false',
-      'INPUT_WITH_PROFILING' => 'false',
     }
   end
 
@@ -91,21 +90,24 @@ RSpec.describe 'bin/ci_matrix_router.rb' do
 
   context 'when flags are provided' do
     it 'enables flags from commit message' do
-      output = run_script('COMMIT_MSG' => 'test with-okta with-logging ci-profile')
+      output = run_script('COMMIT_MSG' => 'test with-okta with-logging')
       expect(output['okta']).to eq 'true'
       expect(output['logging']).to eq 'true'
-      expect(output['profiling']).to eq 'true'
     end
 
     it 'enables flags from workflow input' do
       output = run_script(
         'INPUT_WITH_OKTA' => 'true',
         'INPUT_WITH_LOGGING' => 'true',
-        'INPUT_WITH_PROFILING' => 'true',
       )
       expect(output['okta']).to eq 'true'
       expect(output['logging']).to eq 'true'
-      expect(output['profiling']).to eq 'true'
+    end
+
+    # Per-file timings from every main run replaced profiling runs.
+    it 'has no profiling output' do
+      output = run_script('COMMIT_MSG' => 'test ci-profile')
+      expect(output).not_to have_key('profiling')
     end
   end
 
@@ -120,21 +122,16 @@ RSpec.describe 'bin/ci_matrix_router.rb' do
   end
 
   context 'when no focus is provided' do
-    it 'loads buckets from file' do
-      buckets_file = Tempfile.new('buckets.json')
-      buckets_file.write([{ id: 'bucket-1' }].to_json)
-      buckets_file.close
+    # Ids must match the ci_bucket_N.txt files bin/ci_bucket_plan.rb writes. There is no catch-all
+    # job: the plan assigns every spec file to exactly one bucket.
+    it 'emits UNIT_BUCKET_COUNT bucket entries then ci_auth, with no ci_default' do
+      output = run_script
+      groups = JSON.parse(output['unit_matrix'])['test_group']
+      bucket_count = output['bucket_count'].to_i
 
-      begin
-        output = run_script('BUCKETS_FILE' => buckets_file.path)
-        unit_matrix = JSON.parse(output['unit_matrix'])
-        groups = unit_matrix['test_group']
-
-        expect(groups.find { |g| g['id'] == 'ci_bucket_1' }).not_to be_nil
-        expect(groups.find { |g| g['id'] == 'ci_default' }).not_to be_nil
-      ensure
-        buckets_file.unlink
-      end
+      expected_buckets = (1..bucket_count).map { |n| { 'id' => "ci_bucket_#{n}", 'bucket' => true } }
+      expect(bucket_count).to eq 10
+      expect(groups).to eq(expected_buckets + [{ 'id' => 'ci_auth', 'auth' => true }])
     end
 
     # A step whose `if: matrix.test_group.<flag>` is false is skipped, not failed, so dropping this
@@ -146,14 +143,15 @@ RSpec.describe 'bin/ci_matrix_router.rb' do
       expect(groups.find { |g| g['id'] == 'ci_auth' }).to eq('id' => 'ci_auth', 'auth' => true)
     end
 
-    # ci_auth runs the arms alone. A tag here would feed `rspec --tag`, re-running bucketed specs on
-    # top of them; ci_default stays a plain bucket so the arms do not extend its wall clock.
-    it 'gives ci_auth no tag and leaves the arm flag off ci_default' do
+    # ci_auth runs the arms alone. Marking it a bucket would run a bucket's spec list on top of them;
+    # buckets stay plain so the arms do not extend their wall clock.
+    it 'keeps ci_auth out of the buckets and the arm flag off the buckets' do
       output = run_script
       groups = JSON.parse(output['unit_matrix'])['test_group']
+      buckets = groups.select { |g| g['bucket'] }
 
-      expect(groups.find { |g| g['id'] == 'ci_auth' }).not_to have_key('tag')
-      expect(groups.find { |g| g['id'] == 'ci_default' }).to eq('id' => 'ci_default', 'tag' => '~ci_bucket')
+      expect(groups.find { |g| g['id'] == 'ci_auth' }).not_to have_key('bucket')
+      expect(buckets).to all(satisfy { |g| !g.key?('auth') })
     end
 
     # A focused run replaces the whole matrix with one entry, so the arms must not appear there.

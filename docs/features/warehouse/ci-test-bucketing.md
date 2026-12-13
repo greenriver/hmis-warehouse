@@ -1,20 +1,31 @@
+---
+sources:
+  - bin/ci_matrix_router.rb
+  - bin/ci_bucket_plan.rb
+  - lib/ci_rspec/file_timing_formatter.rb
+  - .github/workflows/rails_tests.yml
+---
+
 # CI Test Bucketing & Routing System
 
-The CI parallelizes the RSpec test suite by distributing tests into balanced groups ("buckets") based on their historical execution time, and routes system tests to specialized environments.
+The CI parallelizes the RSpec test suite by packing spec files into balanced groups ("buckets") from per-file timings, and routes system tests to specialized environments.
 
 ## Core Mechanics
 
-### 1. Bucket Configuration (`.github/rspec_buckets.json`)
-Test assignments are stored in `.github/rspec_buckets.json`. This file maps spec files to specific bucket IDs (e.g., `bucket-1`, `bucket-2`).
+### 1. Bucket Plan (`bin/ci_bucket_plan.rb build`)
+The `determine_matrix` job packs every unit spec file (everything under `spec/` and `drivers/*/spec/` except `spec/system/` dirs) into `CiMatrixRouter::UNIT_BUCKET_COUNT` buckets, largest first, and uploads the result as the `ci-bucket-plan` artifact: one `ci_bucket_N.txt` file list per bucket, plus `plan.json`. The build fails if any file is unassigned or any bucket is empty, so no spec is skipped and no job runs the whole suite. Each bucket job runs `rspec` on its file list, sorted by path, so files run in the same relative order as a full alphabetical run.
 
-### 2. Tag Injection (`ci:update_spec_tags`)
-Inside each parallel CI job, the `ci:update_spec_tags` rake task runs *before* the tests. It dynamically modifies the spec files on the runner's filesystem, injecting a `ci_bucket: 'bucket-id'` tag into the top-level `RSpec.describe` block. This ensures RSpec can filter tests using standard tags even though the tags aren't committed to the source repository.
+### 2. Timings (`bin/ci_bucket_plan.rb merge`)
+Each bucket job records per-file wall time with `CiRspec::FileTimingFormatter`. On pushes to `main`, the `update_timings` job merges those into a timings store kept in the GitHub Actions cache (`rspec-timings-v1-*`), keeping the last 5 samples per file. A file with a failed example, or one cut short by an abort, adds no sample for that run. The nightly cache cleanup (`scheduled_gh_cache_cleaning.yml`) keeps the newest store on `main`.
+
+The plan packs on the median. A file with no samples in the store uses its time from the committed seed, `.github/rspec_timings.json`, or `CiBucketPlan::UNKNOWN_FILE_ESTIMATE` if the seed doesn't have it either. If no cache entry exists, the whole plan comes from the seed.
+
+Bucket membership is repacked on every run, so a file's neighbors in a job can change after any `main` push. An order-dependent spec can fail from a neighbor its PR didn't touch.
 
 ### 3. Matrix Routing (`bin/ci_matrix_router.rb`)
 A standalone Ruby script determines which test categories (Unit, HMIS System, Warehouse System) should run.
-*   **Sharding**: It reads the buckets file and creates one job per bucket.
-*   **Coverage**: It always adds a "default" job with the `~ci_bucket` tag to catch any tests not explicitly assigned to a bucket, ensuring no tests are skipped. `ci_default` is sized by whatever the buckets file leaves over, so it grows as the file goes stale — see *Maintenance* below.
-*   **Arms**: It also adds a `ci_auth` job carrying an `auth` flag and **no tag**. The "Run tests" step is gated on a tag (or a focus path) being present, so `ci_auth` skips it and runs only the auth/logging arms. Do not give this entry a tag: an empty `--tag` widens the run to the whole suite.
+*   **Sharding**: It creates one `ci_bucket_N` job per bucket, carrying a `bucket` flag.
+*   **Arms**: It also adds a `ci_auth` job carrying an `auth` flag and **no `bucket` flag**. The "Run tests" step is gated on `bucket` (or a focus path), so `ci_auth` skips it and runs only the auth/logging arms.
 *   **Logic**: It determines the matrix based on the event type and commit message flags.
 
 ### 4. Auth Arms (`AUTH_METHOD`)
@@ -58,7 +69,6 @@ Flags can be included anywhere in the commit message (**outside** of the `ci-foc
 *   `with-okta`: Runs Okta request specs (Omniauth/Sessions).
 *   `with-logging`: Runs the 5-way logging configuration matrix.
 *   `testkit-check-all-results`: Ignores the `skip` option in table comparisons, forcing all cells to be checked.
-*   `ci-profile`: Enables RSpec profiling and outputs `rspec_results.json`.
 
 **Example combining focus and flags:**
 `git commit -m "debugging [ci-focus: drivers/hud_spm_report/spec/models/datalab_testkit/all_projects_spec.rb] testkit-check-all-results"`
@@ -69,28 +79,18 @@ Flags can be included anywhere in the commit message (**outside** of the `ci-foc
 
 ---
 
-## Maintenance: Rebalancing Buckets
+## Reproducing a Bucket Failure Locally
 
-To update the bucket distribution when test times change significantly:
+Download the `ci-bucket-plan` artifact from the failing run and, from the repo root, run that bucket's list with the same env as CI's "Run tests" step:
 
-### 1. Generate Profile Data in CI
-Trigger a CI run with the profiling flag enabled. Profiling is done in CI to ensure timing data is consistent with the CI runner's hardware:
-*   **Commit message**: `git commit --allow-empty -m "rebalance buckets [ci-profile]"`
-*   **GitHub UI**: Check **Enable RSpec profiling** when running the workflow.
-
-This will upload artifacts named `artifacts-unit-*` containing `rspec_results.json`.
-
-### 2. Download and Analyze Data
-1. Download the profiling artifacts from the GitHub Actions run summary.
-2. Unzip them into a local directory (e.g., `tmp/rspec_profiles`).
-3. (Optional) Run `bundle exec rails ci:profile_stats[tmp/rspec_profiles]` to see a statistical breakdown of your test runtimes.
-
-### 3. Build New Assignments
-Run the rebalancing task locally:
 ```bash
-bundle exec rails ci:build_bucket_assignments[tmp/rspec_profiles]
+EAGER_LOAD=true AUTH_METHOD=jwt IDP_AUD=test-aud ISS_URL=https://idp.example.test \
+  JWKS_URL=https://idp.example.test/jwks JWT_ALGORITHM=RS256 \
+  bundle exec rspec $(cat ci_bucket_N.txt)
 ```
-This uses a bin-packing algorithm to generate a new `.github/rspec_buckets.json`.
 
-### 4. Commit Changes
-Commit the updated `.github/rspec_buckets.json` to the repository.
+The files run in the same order as in CI. Without `AUTH_METHOD=jwt` the run uses the Devise arm (see *Auth Arms*), which runs a different set of examples.
+
+## Maintenance
+
+Buckets rebalance themselves from the timings store; there is no manual rebalancing. If the plan's logged estimated max drifts well above target, change `CiMatrixRouter::UNIT_BUCKET_COUNT`.

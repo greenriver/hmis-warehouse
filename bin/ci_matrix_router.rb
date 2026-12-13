@@ -14,14 +14,16 @@ require 'json'
 # variables to GITHUB_OUTPUT.
 
 class CiMatrixRouter
+  # Number of unit spec jobs. bin/ci_bucket_plan.rb packs the spec files into this many buckets from
+  # per-file timings; change it by hand if the plan's estimated max drifts well above target.
+  UNIT_BUCKET_COUNT = 10
+
   def initialize
     @event_name = ENV['EVENT_NAME']
     @input_test_path = ENV['INPUT_TEST_PATH']
     @input_with_okta = ENV['INPUT_WITH_OKTA'] == 'true'
     @input_testkit_check_all_table_results = ENV['INPUT_TESTKIT_CHECK_ALL_TABLE_RESULTS'] == 'true'
     @input_with_logging = ENV['INPUT_WITH_LOGGING'] == 'true'
-    @input_with_profiling = ENV['INPUT_WITH_PROFILING'] == 'true'
-    @buckets_file = ENV['BUCKETS_FILE'] || '.github/rspec_buckets.json'
     @commit_msg = fetch_commit_message
   end
 
@@ -33,13 +35,13 @@ class CiMatrixRouter
     outputs = {
       unit_matrix: { test_group: unit_groups }.to_json,
       run_unit: !unit_groups.empty?,
+      bucket_count: UNIT_BUCKET_COUNT,
       run_hmis: routing[:run_hmis],
       run_warehouse: routing[:run_warehouse],
       focused_path: focus_path,
       okta: @input_with_okta || @commit_msg.include?('with-okta'),
       testkit_check_all_table_results: @input_testkit_check_all_table_results || @commit_msg.include?('testkit-check-all-results'),
       logging: @input_with_logging || @commit_msg.include?('with-logging'),
-      profiling: @input_with_profiling || @commit_msg.include?('ci-profile'),
     }
 
     log_routing_decisions(focus_path, routing, outputs)
@@ -119,19 +121,12 @@ class CiMatrixRouter
     return [] unless run_unit
     return [{ id: 'focused', test_path: focus_path }] if focus_path
 
-    groups = []
-    if File.exist?(@buckets_file)
-      JSON.parse(File.read(@buckets_file)).each do |bucket|
-        groups << {
-          id: "ci_#{bucket['id'].tr('-', '_')}",
-          tag: "ci_bucket:#{bucket['id']}",
-        }
-      end
-    end
-    # ci_default catches every spec no bucket claims.
-    groups << { id: 'ci_default', tag: '~ci_bucket' }
+    # Each bucket runs the file list bin/ci_bucket_plan.rb wrote for its id (ci-bucket-plan artifact).
+    # File lists stay out of the matrix: job names are built from matrix values, and the output would
+    # be too large.
+    groups = (1..UNIT_BUCKET_COUNT).map { |n| { id: "ci_bucket_#{n}", bucket: true } }
     # The okta, logging and devise arms re-run specs under env the bucketed run cannot use, so they
-    # are not bucketable and get their own matrix entry. It carries no tag: the main rspec step is
+    # are not bucketable and get their own matrix entry. It isn't a bucket: the main rspec step is
     # gated on one, so this entry runs the arms alone rather than extending a bucket's wall clock.
     groups << { id: 'ci_auth', auth: true }
     groups
