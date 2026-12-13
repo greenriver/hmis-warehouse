@@ -147,7 +147,7 @@ RSpec.feature 'Standard CE Referral Workflow', type: :system do
     expect(page).to have_content('Provider Decision Available Today')
 
     # Impersonate Paul Provider. Since they are not assigned, they can't see the referral yet.
-    with_user_impersonated(provider.id) do
+    in_session_as(provider) do
       click_link 'Dashboard'
       expect(page).to have_content('PAUL PROVIDER HMIS Dashboard')
       expect(page).to have_content('No referral tasks assigned to you')
@@ -166,7 +166,7 @@ RSpec.feature 'Standard CE Referral Workflow', type: :system do
   it 'completes the happy path' do
     ce_staff_complete_initial_review_and_assign
 
-    with_user_impersonated(provider.id) do
+    in_session_as(provider) do
       visit referral_path
       expect(page).to have_content('Referral for Alice A')
       confirm_provider_cannot_do_ce_team_actions
@@ -210,7 +210,7 @@ RSpec.feature 'Standard CE Referral Workflow', type: :system do
   it 'completes the provider decline -> return to provider -> accept path' do
     ce_staff_complete_initial_review_and_assign
 
-    with_user_impersonated(provider.id) do
+    in_session_as(provider) do
       visit referral_path
       expect(page).to have_content('Referral for Alice A')
       confirm_provider_cannot_do_ce_team_actions
@@ -233,7 +233,7 @@ RSpec.feature 'Standard CE Referral Workflow', type: :system do
     expect(page).to have_content('Provider Decision Available Today')
 
     # Provider re-completes the Provider Decision step, this time accepting
-    with_user_impersonated(provider.id) do
+    in_session_as(provider) do
       visit referral_path
       complete_ce_step('Provider Decision') do
         fill_provider_decision_accept(notes: 'Accepting this time')
@@ -257,7 +257,7 @@ RSpec.feature 'Standard CE Referral Workflow', type: :system do
   it 'completes the provider decline -> approve decline path' do
     ce_staff_complete_initial_review_and_assign
 
-    with_user_impersonated(provider.id) do
+    in_session_as(provider) do
       visit referral_path
       expect(page).to have_content('Referral for Alice A')
       confirm_provider_cannot_do_ce_team_actions

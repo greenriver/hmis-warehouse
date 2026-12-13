@@ -10,6 +10,12 @@ if ENV['RUN_SYSTEM_TESTS']
   require_relative './e2e_tests'
   E2eTests::Setup.perform
   Capybara.default_driver = E2eTests::DRIVER_NAME
+
+  # A browser for additional sessions. It gets its own options hash and no fixed DevTools port,
+  # which the first browser already holds.
+  Capybara.register_driver(:cuprite_remote_extra_session) do |app|
+    Capybara::Cuprite::Driver.new(app, **E2eTests::Setup.send(:cuprite_options, nil))
+  end
 end
 
 # from user factory
@@ -269,6 +275,25 @@ RSpec.shared_context 'SystemSpecHelper' do
     # assertion passes immediately while the SPA is still loading.
     expect(page).to have_content(true_user_state['name'])
     expect(page).not_to have_content("Acting as #{user.full_name}")
+  end
+
+  # Run the block as another user in a separate browser session with its own cookies. The calling
+  # session stays signed in as it was and is reloaded afterward so it shows what the block changed.
+  # If the block raises, the reload is skipped.
+  def in_session_as(user)
+    return_path = current_path
+    @signed_in_session_user_ids ||= Set.new
+
+    Capybara.using_driver(:cuprite_remote_extra_session) do
+      Capybara.using_session("hmis_user_#{user.id}") do
+        sign_in(user) if @signed_in_session_user_ids.add?(user.id)
+        visit return_path
+        yield
+      end
+    end
+
+    visit return_path
+    wait_for_network_quiet
   end
 
   def with_hidden
