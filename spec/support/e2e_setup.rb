@@ -40,7 +40,7 @@ RSpec.shared_context 'SystemSpecHelper' do
     assert_text user.full_name # user's name should appear in the header
 
     # Refresh page to address intermittent "_cuprite is not defined" failures on CI https://github.com/rubycdp/cuprite/issues/219
-    page.driver.wait_for_network_idle
+    wait_for_network_quiet
     page.driver.refresh
     assert_text user.full_name
   end
@@ -172,66 +172,103 @@ RSpec.shared_context 'SystemSpecHelper' do
     checkbox_label.find('input[type="checkbox"]', visible: :all).click
   end
 
-  # Impersonate the given user by making an API call to the impersonation endpoint using JS fetch,
-  # instead of navigating to the Admin page and impersonating the user manually.
-  # (impersonate_hmis_user can't be used directly outside of the impersonations controller)
+  def wait_for_network_quiet(quiet_for: 0.5, timeout: Capybara.default_max_wait_time)
+    network = page.driver.browser.network
+    deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + timeout
+    quiet_since = nil
+    loop do
+      now = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+      if network.idle?
+        quiet_since ||= now
+        return if now - quiet_since >= quiet_for
+      else
+        quiet_since = nil
+      end
+      if now > deadline
+        pending = network.traffic.select(&:pending?).map { |exchange| exchange.request&.url }
+        raise "Network still busy after #{timeout}s: #{pending.join(', ')}"
+      end
+      sleep 0.05
+    end
+  end
+
+  def hmis_session_state
+    page.evaluate_async_script(<<~JS)
+      const done = arguments[arguments.length - 1];
+      fetch('/hmis/user.json').then((r) => r.json()).then(done);
+    JS
+  end
+
+  ALREADY_IN_STATE_ERROR = {
+    'POST' => /\AAlready impersonating \d+ => \d+\z/,
+    'DELETE' => /\ANot impersonating\z/,
+  }.freeze
+
+  # Each authenticated request writes the whole session back when it completes, so a request that
+  # read the session before this one and finishes after it can restore the old impersonation state.
+  # The server's session state is checked after every attempt and the request is repeated if needed.
+  def change_impersonation(http_method:, impersonating:, expected_name: nil, body: nil, attempts: 3)
+    last_state = nil
+    last_response = nil
+    attempts.times do |index|
+      wait_for_network_quiet
+
+      last_response = page.evaluate_async_script(<<~JS, http_method, body&.to_json)
+        const done = arguments[arguments.length - 1];
+        const [method, body] = arguments;
+        const csrfToken = document.cookie.split('; ')
+          .find((c) => c.startsWith('CSRF-Token='))?.split('=').slice(1).join('=');
+        fetch('/hmis/impersonations', {
+          method: method,
+          headers: {
+            'Content-Type': 'application/json',
+            'X-CSRF-Token': csrfToken ? decodeURIComponent(csrfToken) : '',
+          },
+          body: body,
+        }).then(async (r) => done({ status: r.status, body: await r.text() }));
+      JS
+      status = last_response['status']
+      error = begin
+        JSON.parse(last_response['body'])['error']
+      rescue JSON::ParserError
+        nil
+      end
+      already_in_state = status == 400 && ALREADY_IN_STATE_ERROR.fetch(http_method).match?(error.to_s)
+      raise "Impersonation #{http_method} failed: #{status} #{last_response['body']}" unless status == 200 || already_in_state
+
+      # Reload inside the loop: requests cancelled by the navigation still finish on the server
+      # and write their session, so they must be done before the state check.
+      visit current_path
+      wait_for_network_quiet
+
+      last_state = hmis_session_state
+      return last_state if last_state['impersonating'] == impersonating && (expected_name.nil? || last_state['name'] == expected_name)
+
+      warn "Impersonation #{http_method} attempt #{index + 1}: session has impersonating=#{last_state['impersonating']} name=#{last_state['name']}"
+    end
+
+    raise "Impersonation #{http_method} did not take effect after #{attempts} attempts: " \
+          "expected impersonating=#{impersonating} name=#{expected_name.inspect}, " \
+          "last state impersonating=#{last_state['impersonating']} name=#{last_state['name']}, " \
+          "last response #{last_response['status']} #{last_response['body']}"
+  end
+
+  # Impersonate the given user by calling the impersonation endpoint with JS fetch, instead of
+  # navigating to the Admin page. (impersonate_hmis_user can't be used outside the controller.)
+  # If the block raises, teardown is skipped; Capybara resets the session before the next example.
   def with_user_impersonated(user_id)
     user = Hmis::User.find(user_id)
 
-    # Same in-flight session write-back race as the DELETE in the ensure block below
-    page.driver.wait_for_network_idle
-
-    # Make a POST request to start impersonation using JavaScript fetch
-    result = page.evaluate_async_script(<<~JS)
-      const done = arguments[arguments.length - 1];
-      const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content;
-      fetch('/hmis/impersonations', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-CSRF-Token': csrfToken,
-        },
-        body: JSON.stringify({ user_id: #{user.id} })
-      }).then(async (r) => {
-        const body = await r.text();
-        done({ ok: r.ok, status: r.status, body: body });
-      });
-    JS
-    raise "Failed to start impersonation: #{result['status']} #{result['body']}" unless result['ok']
-
-    visit current_path # reload the page
-    page.driver.wait_for_network_idle
+    change_impersonation(http_method: 'POST', body: { user_id: user.id }, impersonating: true, expected_name: user.full_name)
     expect(page).to have_content("Acting as #{user.full_name}")
 
-    begin
-      yield
-    ensure
-      # Let the page's in-flight requests finish first. Each authenticated request writes the whole
-      # session back when it completes, so one that loaded the session before the DELETE and
-      # finishes after it would put the impersonation back.
-      page.driver.wait_for_network_idle
+    yield
 
-      # Stop impersonating by making a DELETE request
-      true_user_payload = page.evaluate_async_script(<<~JS)
-        const done = arguments[arguments.length - 1];
-        const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content;
-        fetch('/hmis/impersonations', {
-          method: 'DELETE',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-CSRF-Token': csrfToken,
-          }
-        }).then(async (r) => done(r.ok ? await r.json() : null));
-      JS
-      raise 'Failed to stop impersonation' unless true_user_payload
-
-      visit current_path # reload the page
-      page.driver.wait_for_network_idle
-      # Assert on the true user's name rather than the absence of "Acting as": a negative
-      # assertion passes immediately while the SPA is still loading.
-      expect(page).to have_content(true_user_payload['name'])
-      expect(page).not_to have_content("Acting as #{user.full_name}")
-    end
+    true_user_state = change_impersonation(http_method: 'DELETE', impersonating: false)
+    # Assert on the true user's name rather than the absence of "Acting as": a negative
+    # assertion passes immediately while the SPA is still loading.
+    expect(page).to have_content(true_user_state['name'])
+    expect(page).not_to have_content("Acting as #{user.full_name}")
   end
 
   def with_hidden

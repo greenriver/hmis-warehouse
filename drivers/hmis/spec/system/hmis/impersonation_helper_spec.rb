@@ -92,11 +92,4 @@ RSpec.feature 'HMIS impersonation helper', type: :system do
       };
     JS
   end
-
-  def hmis_session_state
-    page.evaluate_async_script(<<~JS)
-      const done = arguments[arguments.length - 1];
-      fetch('/hmis/user.json').then((r) => r.json()).then(done);
-    JS
-  end
 end
