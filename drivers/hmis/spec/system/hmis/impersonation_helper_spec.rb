@@ -88,6 +88,21 @@ RSpec.feature 'HMIS impersonation helper', type: :system do
     wait_for_network_quiet
   end
 
+  it 'signs a different user into the extra session when the user changes between calls' do
+    other_provider = create(:hmis_user, data_source: ds1, first_name: 'Olive', last_name: 'Other')
+    create_access_control(other_provider, ds1, with_permission: [:can_view_clients])
+
+    in_session_as(provider) do
+      expect(page).to have_content(provider.full_name)
+      expect(page).not_to have_content(other_provider.full_name)
+    end
+
+    in_session_as(other_provider) do
+      expect(page).to have_content(other_provider.full_name)
+      expect(page).not_to have_content(provider.full_name)
+    end
+  end
+
   # Orders the two session writes at the store: the impersonation request writes first, then
   # waits for the held GET /hmis/user.json to write its older copy over it. Stubs are
   # any_instance because Rails builds the controllers and session store inside the server thread.

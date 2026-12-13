@@ -281,6 +281,7 @@ RSpec.shared_context 'SystemSpecHelper' do
   # Run the block as another user in a separate browser session with its own cookies. That session
   # is shared across calls and signs in again only when the user changes. The calling session stays
   # signed in as it was and is reloaded afterward so it shows what the block changed.
+  # The block must leave that session signed in as `user`; the next call for the same user skips sign-in.
   # If the block raises, the reload is skipped.
   def in_session_as(user)
     return_path = current_path
@@ -288,7 +289,7 @@ RSpec.shared_context 'SystemSpecHelper' do
     Capybara.using_driver(E2eTests::EXTRA_SESSION_DRIVER_NAME) do
       Capybara.using_session(:extra_session) do
         unless @extra_session_user_id == user.id
-          reset_session! # clears the previous user's cookies; no-op if untouched
+          reset_session! # clears the previous user's cookies; also waits for pending server requests and raises any recorded server error
           sign_in(user)
           @extra_session_user_id = user.id
         end
