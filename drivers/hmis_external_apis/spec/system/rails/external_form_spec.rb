@@ -373,8 +373,7 @@ RSpec.feature 'External form in the browser', type: :rails_system, js: true do
   end
 
   # The inner block's condition is on a field outside the outer block, so it can change while the outer block is
-  # hidden. addDependentGroup's show() doesn't check for a hidden ancestor block, so the inner block's inputs are
-  # enabled, and serialized, while the outer block hides them.
+  # hidden. Showing the inner block then must not enable its inputs, or they would be submitted.
   describe 'a conditional block inside a hidden conditional block, with its condition outside the outer block' do
     let(:definition_json) do
       inner_item = {
@@ -410,8 +409,7 @@ RSpec.feature 'External form in the browser', type: :rails_system, js: true do
 
     before { visit_external_form(form_definition) }
 
-    it 'keeps the inner block disabled and out of the payload while the outer block is hidden',
-       pending: 'addDependentGroup show() enables inputs under a hidden ancestor block' do
+    it 'keeps the inner block disabled and out of the payload while the outer block is hidden' do
       # The dropdown starts on Car, so the outer block is hidden
       expect(page).to have_select('Where did you sleep last night?', selected: 'Car')
       expect(field_named('ext_spec_shelter_stay_length')).to be_disabled
@@ -936,18 +934,16 @@ RSpec.feature 'External form in the browser', type: :rails_system, js: true do
       end
     end
 
-    # submitWithCaptcha's try/catch only catches errors thrown synchronously. These pin that the spinner closes
-    # and a result modal opens either way; a synchronous throw falls back to submitting without a token.
+    # The page submits without a captcha token
     context 'when reCAPTCHA fails' do
       before { visit_external_form(form_definition) }
 
       def expect_submit_finished
-        expect(page).to have_css('#successModal.show, #errorModal.show', visible: true)
+        expect(page).to have_css('#successModal.show', visible: true)
         expect(page).to have_no_css('#spinnerModal.show', visible: :all)
       end
 
-      it 'does not leave the spinner open when grecaptcha.execute rejects',
-         pending: 'a rejected grecaptcha.execute promise has no handler' do
+      it 'submits when grecaptcha.execute rejects' do
         execute_script(<<~JS)
           window.grecaptcha.execute = function() { return Promise.reject(new Error('reCAPTCHA failed')); };
         JS
@@ -958,8 +954,7 @@ RSpec.feature 'External form in the browser', type: :rails_system, js: true do
       end
 
       # An ad blocker or network failure can stop api.js from loading
-      it 'does not leave the spinner open when the reCAPTCHA script did not load',
-         pending: 'grecaptcha.ready throws a ReferenceError outside the try' do
+      it 'submits when the reCAPTCHA script did not load' do
         execute_script('delete window.grecaptcha;')
         fill_in_required_fields
         submit_and_confirm_external_form

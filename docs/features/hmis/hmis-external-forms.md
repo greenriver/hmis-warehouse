@@ -107,7 +107,7 @@ The AWS pieces live outside this repository: the presign Lambda and its API Gate
 - **Item types:** `STRING`, `TEXT`, `DATE`, `INTEGER`, `BOOLEAN`, `CHOICE`, `GROUP`, `DISPLAY` and `GEOLOCATION`.
 - **`CHOICE` components:** `DROPDOWN` (the default) and `RADIO_BUTTONS`.
 - **`enable_when`:** only `question` plus `answer_code` with the `EQUAL` operator, combined by `enable_behavior` `ANY` or `ALL`.
-- **`required` on a group:** only on an `INPUT_GROUP`, where the submitter must check at least one of its checkboxes. Other items in the group, such as a text box, don't count. The definition schema rejects `required` on other group components. The Form Builder has no control for it, so it's set in the definition JSON.
+- **`required` on a group:** only on an `INPUT_GROUP`, where the submitter must check at least one of its checkboxes. Other items in the group, such as a text box, don't count. The definition schema rejects `required` on other group components.
 - **`pick_list_reference`:** only HUD enums (`Types::HmisSchema::Enums::Hud::*`) and `Types::HmisSchema::Enums::*`. Anything else needs `pick_list_options`.
 
 ## Gotchas

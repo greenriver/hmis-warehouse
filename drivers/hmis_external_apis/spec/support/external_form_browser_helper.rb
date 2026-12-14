@@ -151,7 +151,7 @@ RSpec.shared_context 'external form browser' do
   end
 
   def install_external_form_page_stubs
-    # Without this, grecaptcha.ready throws outside the page's try, and the spinner modal stays open
+    # Without this, the page submits without a captcha token
     execute_script(<<~JS)
       window.grecaptcha = {
         ready: function(fn) { fn(); },

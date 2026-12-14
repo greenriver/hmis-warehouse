@@ -92,16 +92,24 @@ $(function () {
 
   var submitWithCaptcha = function () {
     $('#spinnerModal').modal('show');
+
+    // If reCAPTCHA didn't load or fails, submit without a token
+    var submitWithoutCaptcha = function (error) {
+      if (console && console.error) console.error(error);
+      submitWithPresign(null);
+    };
+
+    // An ad blocker or network failure can stop the reCAPTCHA script from loading
+    if (typeof grecaptcha === 'undefined') {
+      submitWithoutCaptcha(new Error('reCAPTCHA did not load'));
+      return;
+    }
+
     grecaptcha.ready(function () {
       try {
-        grecaptcha.execute(captchaKey, { action: 'submit' }).then(function (token) {
-          // resubmit
-          submitWithPresign(token);
-        });
-      } catch (error){
-        if (console && console.error) console.error(error)
-        // recaptcha failure
-        submitWithPresign(null);
+        grecaptcha.execute(captchaKey, { action: 'submit' }).then(submitWithPresign, submitWithoutCaptcha);
+      } catch (error) {
+        submitWithoutCaptcha(error);
       }
     });
   };
@@ -267,6 +275,8 @@ window.addDependentGroup = function (conditions, targetSelector, enableBehavior)
   var show = function () {
     target.addClass('visible');
     target.attr('aria-hidden', "false");
+    // Inside a conditional block that is hidden, keep the inputs disabled. That block's show() enables them.
+    if (target.parents('.dependent-form-group:not(.visible)').length > 0) return;
     // Leave inputs disabled in a conditional block nested in this one that is still hidden. Its own
     // addDependentGroup shows it, and keeps its .visible class while this block is hidden.
     var $inputsToEnable = target.find('input, select, textarea').filter(function () {
