@@ -180,7 +180,9 @@ RSpec.describe HmisUtil::JsonForms do
 
         expect(items.fetch('disability_table')['column_labels']).to eq(['Disabling Condition', 'Indefinite and Impairs']), "Expected column labels on #{role}"
         expect(items.fetch('disability_info')['text']).to include("Select YES to 'Indefinite and Impairs'"), "Expected directions text on #{role}"
-        expect(items.fetch('q_4_05_A')['text']).to eq('Indefinite and Impairs'), "Expected mobile label on #{role}"
+        ['q_4_05_A', 'q_4_07_A', 'q_4_09_A', 'q_4_10_A'].each do |link_id|
+          expect(items.fetch(link_id)['text']).to eq('Indefinite and Impairs'), "Expected mobile label for #{link_id} on #{role}"
+        end
       end
     end
   end
