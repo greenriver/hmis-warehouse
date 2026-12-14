@@ -54,8 +54,7 @@
       "type": "GROUP",
       "link_id": "az_rhy_intake",
       "text": "RHY Questions",
-      "_comment": "#9981: RHY questions grouped into one section. R2 was its own section, R5 came from employment_education, R8 and R9 came from health_and_dv, and R11-R13 came from rhy_entry (Family). No data_collected_about on the group, because R2 is collected for all clients. R5, R8, and R9 set HOH_AND_ADULTS themselves, which they previously inherited from their old groups. Placed at the end of the assessment because the customer did not specify placement.",
-      "prefill": true,
+      "_comment": "#9981: RHY questions grouped into one section. R2 was its own section, R5 came from employment_education, R8 and R9 came from health_and_dv, and R11-R13 came from rhy_entry (Family). No data_collected_about on the group, because R2 is collected for all clients. R5, R8, and R9 set HOH_AND_ADULTS themselves, which they previously inherited from their old groups. Placed at the end of the assessment because the customer did not specify placement. No prefill, because Fill Section would copy R2's enrollment-specific BCP status from an older enrollment.",
       "item": [
         {
           "fragment": "#r2_bcp_status"
