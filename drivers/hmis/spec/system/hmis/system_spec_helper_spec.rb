@@ -32,7 +32,7 @@ RSpec.feature 'HMIS system spec helpers', type: :system do
       page.execute_script("fetch('/hmis/user.json', { headers: { 'X-Hold-Response': '1' } }).then((r) => r.text())")
       expect(request_received.wait(5)).to be(true)
 
-      expect { wait_for_network_quiet(timeout: 1) }.to raise_error(RuntimeError, /Network still busy after 1s.*hmis\/user\.json/)
+      expect { wait_for_network_quiet(timeout: 1) }.to raise_error(E2eTests::NetworkStillBusy, /Network still busy after 1s.*hmis\/user\.json/)
     ensure
       release.set
     end

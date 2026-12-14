@@ -193,7 +193,7 @@ RSpec.shared_context 'SystemSpecHelper' do
       end
       if now > deadline
         pending = network.traffic.select(&:pending?).map { |exchange| exchange.request&.url }
-        raise "Network still busy after #{timeout}s: #{pending.join(', ')}"
+        raise E2eTests::NetworkStillBusy, "Network still busy after #{timeout}s: #{pending.join(', ')}"
       end
       sleep 0.05
     end
@@ -207,8 +207,9 @@ RSpec.shared_context 'SystemSpecHelper' do
   # is shared across calls and signs in again only when the user changes. The calling session stays
   # signed in as it was and is reloaded afterward so it shows what the block changed.
   # The block must leave that session signed in as `user`; the next call for the same user skips sign-in.
-  # If the block raises, the reload is skipped. A failed expectation or missing element in the block
-  # saves a screenshot of the extra session next to the failure screenshot of the calling session.
+  # If the block raises, the reload is skipped. A failed expectation, missing element, browser error or
+  # busy network in the extra session, during sign-in or in the block, saves a screenshot of the extra
+  # session next to the failure screenshot of the calling session.
   # `user` must differ from the calling session's user: session_limitable signs out the older session.
   def in_session_as(user)
     raise ArgumentError, "in_session_as: the calling session is already signed in as user #{user.id}" if signed_in_user_ids[Capybara.session_name] == user.id
@@ -224,12 +225,10 @@ RSpec.shared_context 'SystemSpecHelper' do
           sign_in(user)
         end
         visit return_path
-        begin
-          yield
-        rescue RSpec::Expectations::ExpectationNotMetError, Capybara::ElementNotFound
-          save_extra_session_screenshot(user)
-          raise
-        end
+        yield
+      rescue RSpec::Expectations::ExpectationNotMetError, Capybara::ElementNotFound, Ferrum::Error, E2eTests::NetworkStillBusy
+        save_extra_session_screenshot(user)
+        raise
       end
     end
 

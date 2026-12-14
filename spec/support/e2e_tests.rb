@@ -28,6 +28,8 @@ module E2eTests
   DRIVER_NAME = :cuprite_remote
   EXTRA_SESSION_DRIVER_NAME = :cuprite_remote_extra_session
 
+  NetworkStillBusy = Class.new(RuntimeError)
+
   module Setup
     class << self
       # The setup to be run prior to the test suite
