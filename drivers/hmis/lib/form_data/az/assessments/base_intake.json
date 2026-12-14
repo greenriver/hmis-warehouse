@@ -105,9 +105,8 @@
       "type": "GROUP",
       "link_id": "az_va_intake",
       "text": "VA Questions",
-      "_comment": "#9981: V4, V6, V7, and V10 were separate sections, grouped here. V9 is collected at Exit only and stays its own section there. V8 is collected as a Service, not on assessments.",
+      "_comment": "#9981: V4, V6, V7, and V10 were separate sections, grouped here. V9 is collected at Exit only and stays its own section there. V8 is collected as a Service, not on assessments. No prefill, because Fill Section would copy V4, V7, and V10 enrollment-specific screening answers from an older enrollment.",
       "data_collected_about": "HOH",
-      "prefill": true,
       "item": [
         {
           "fragment": "#v4_percent_of_ami"
