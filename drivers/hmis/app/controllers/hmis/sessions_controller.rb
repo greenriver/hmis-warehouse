@@ -62,7 +62,7 @@ class Hmis::SessionsController < Devise::SessionsController
 
   # DELETE /hmis/logout
   def destroy
-    rotate_session_token(:hmis_user)
+    rotate_session_token
     # The impersonated id would otherwise carry over to whoever signs in next in this session.
     session.delete(:impersonated_hmis_user_id)
     sign_out(:hmis_user) # Only sign out of the HMIS, not the warehouse
@@ -73,7 +73,7 @@ class Hmis::SessionsController < Devise::SessionsController
   # Override the devise implementation to reset the session
   # and return 401, instead of raising InvalidAuthenticityToken
   def handle_unverified_request
-    rotate_session_token(:hmis_user)
+    rotate_session_token
     reset_session
     render_json_error(401, :unverified_request)
   end

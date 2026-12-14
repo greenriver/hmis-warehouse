@@ -28,11 +28,11 @@ module Hmis::Concerns::DeviseHmisCurrentUser
     # session that a newer sign-in displaced leaves the newer one intact. The conditional update makes the
     # check and the rotation one statement. Hmis::User and User share the users table, so the column is
     # named rather than going through alias_attribute.
-    def rotate_session_token(scope)
-      user = warden.user(scope: scope, run_callbacks: false)
+    def rotate_session_token
+      user = warden.user(scope: :hmis_user, run_callbacks: false)
       return unless user
 
-      Hmis::User.where(id: user.id, hmis_unique_session_id: warden.session(scope)['unique_session_id']).
+      Hmis::User.where(id: user.id, hmis_unique_session_id: warden.session(:hmis_user)['unique_session_id']).
         update_all(hmis_unique_session_id: Devise.friendly_token)
     end
 

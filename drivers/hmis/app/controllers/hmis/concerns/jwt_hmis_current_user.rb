@@ -96,7 +96,7 @@ module Hmis::Concerns::JwtHmisCurrentUser
 
     # no-op under JWT: there is no warehouse-side session token to rotate. Hmis::BaseController's
     # handle_unverified_request calls it on both arms.
-    def rotate_session_token(_scope)
+    def rotate_session_token
       nil
     end
 

@@ -162,7 +162,10 @@ RSpec.describe 'Hmis::SessionsController', :devise_only, type: :request do
 
           cookies[session_cookie_key] = displaced_sid
           send_with_bad_csrf_token
-          expect(response).to have_http_status(:unauthorized)
+          aggregate_failures do
+            expect(response).to have_http_status(:unauthorized)
+            expect(JSON.parse(response.body).dig('error', 'type')).to eq('unverified_request')
+          end
           cookies[session_cookie_key] = newer_sid
 
           expect(signed_in_user_id).to eq(user.id.to_s)
@@ -191,10 +194,18 @@ RSpec.describe 'Hmis::SessionsController', :devise_only, type: :request do
         hmis_browser.post hmis_user_session_path(hmis_user: { email: user.email, password: user.password })
         warehouse_browser.post user_session_path(user: { email: user.email, password: user.password })
 
+        warehouse_browser.post session_keepalive_path, xhr: true
+        expect(warehouse_browser.response).to have_http_status(:ok)
+
         warehouse_browser.delete destroy_user_session_path
+        warehouse_browser.post session_keepalive_path, xhr: true
+        warehouse_unauthorized = warehouse_browser.response.status
         hmis_browser.get hmis_user_path(format: :json)
 
-        expect(JSON.parse(hmis_browser.response.body)['id']).to eq(user.id.to_s)
+        aggregate_failures do
+          expect(warehouse_unauthorized).to eq(401)
+          expect(JSON.parse(hmis_browser.response.body)['id']).to eq(user.id.to_s)
+        end
       end
     end
 
