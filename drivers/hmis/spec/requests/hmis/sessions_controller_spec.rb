@@ -319,6 +319,26 @@ RSpec.describe 'Hmis::SessionsController', :devise_only, type: :request do
         end
       end
 
+      it 'keeps the impersonated user\'s own session signed in and ends the admin session for good' do
+        hmis_login(target)
+        target_sid = current_session_id
+        reset!
+
+        hmis_login(admin)
+        admin_sid = current_session_id
+        post hmis_impersonations_path, params: { user_id: target.id }, headers: headers
+        session_before_sign_out = read_stored_session(admin_sid)
+        expect(session_before_sign_out).to include('warden.user.hmis_user.key', 'impersonated_hmis_user_id' => target.id)
+        hmis_logout
+
+        write_stored_session(admin_sid, session_before_sign_out)
+        admin_session_user_id = signed_in_user_id
+        cookies[session_cookie_key] = target_sid
+        target_session_user_id = signed_in_user_id
+
+        expect([admin_session_user_id, target_session_user_id]).to eq([nil, target.id.to_s])
+      end
+
       it 'does not leave the next user impersonating when the session left the signed-in state without a sign-out' do
         hmis_login(admin)
         post hmis_impersonations_path, params: { user_id: target.id }, headers: headers
