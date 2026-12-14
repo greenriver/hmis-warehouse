@@ -292,8 +292,11 @@ module DeviseUser
 
     # Replaces the session_limitable token only while it still equals +from+, the signing-out session's
     # token, so a session that a newer sign-in displaced cannot sign the newer one out. The check and
-    # the write are one statement.
+    # the write are one statement. A session signed in while session_limitable was skipped holds no token,
+    # and rotating would set the column where it was empty.
     def rotate_unique_session_id!(from:)
+      return if from.nil?
+
       column = unique_session_id_column
       self.class.where(:id => id, column => from).update_all(column => Devise.friendly_token)
     end

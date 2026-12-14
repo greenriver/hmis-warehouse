@@ -304,6 +304,14 @@ RSpec.describe User, type: :model do
 
       expect(stored_tokens).to eq(['warehouse-current', 'hmis-current'])
     end
+
+    it 'leaves an empty token column empty when the session holds no token' do
+      user.update_columns(unique_session_id: nil)
+
+      user.rotate_unique_session_id!(from: nil)
+
+      expect(stored_tokens).to eq([nil, 'hmis-current'])
+    end
   end
 
   # Regression coverage for CVE-2026-32700: confirmation_token/unconfirmed_email desync.
