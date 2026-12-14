@@ -1,0 +1,106 @@
+name: CI gate
+
+# Required status check "CI gate" on the default branch (repo ruleset "ci-gate", managed in
+# greenriver/terraform-infra modules/github_ci_gate; devops-requests#3404). Fails a PR when no
+# CI ran on it. Copy of the org gate in greenriver/gr-actions, which is private, and a private
+# workflow can't run on a public repo. Keep this file's name: the script skips its own runs by
+# path. If the gate times out (for example, an outside contributor's CI waited for approval),
+# re-run it from the PR's checks.
+
+on:
+  pull_request:
+    # ready_for_review: re-check once a draft is ready, for CI that skips drafts.
+    types: [opened, synchronize, reopened, ready_for_review]
+  merge_group:
+
+permissions: {}
+
+# A new push cancels the gate still polling the previous SHA.
+concurrency:
+  group: ci-gate-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  ci-gate:
+    name: CI gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      # The PR was already gated; merge_group only needs this job to report success.
+      # Passes once another pull_request/push run on the PR head SHA, from a workflow file
+      # that exists on the base branch, has started a job. Never checks out PR code.
+      - name: Wait for a CI job to start
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          SELF_RUN_ID: ${{ github.run_id }}
+        run: |
+          # Actions runs bash with -e; the loop below handles its own errors.
+          set +e -uo pipefail
+          [[ "$SELF_RUN_ID" =~ ^[0-9]+$ ]] || { echo "ERR: SELF_RUN_ID must be numeric"; exit 1; }
+          POLL_INTERVAL=15
+          TIMEOUT=600
+
+          declare -A on_base # workflow path -> 1 (exists on base) / 0 (doesn't)
+          declare -A stalled # "id:attempt" -> "name: conclusion", runs that finished with no jobs
+          last_err=""
+          deadline=$((SECONDS + TIMEOUT))
+
+          while :; do
+            runs="$(gh api "repos/$REPO/actions/runs?head_sha=$HEAD_SHA&per_page=100" \
+              --jq ".workflow_runs[]
+                    | select(.id != $SELF_RUN_ID and (.event == \"pull_request\" or .event == \"push\"))
+                    | [.id, .run_attempt, .path, .name, .status, (.conclusion // \"none\")] | @tsv" 2>&1)" \
+              || { last_err="listing runs: $runs"; echo "warn: $last_err" >&2; runs=""; }
+
+            while IFS=$'\t' read -r id attempt path name status conclusion; do
+              [ -n "$id" ] || continue
+              path="${path%%@*}"
+              # Plain workflow filenames only: anything else could smuggle "?ref=" into the
+              # contents URL below. Also skips dynamic/ runs and other gate runs.
+              [[ "$path" =~ ^\.github/workflows/[A-Za-z0-9._-]+\.ya?ml$ ]] || continue
+              [ "$path" != .github/workflows/ci-gate.yml ] || continue
+              [ -z "${stalled[$id:$attempt]+x}" ] || continue
+
+              if [ -z "${on_base[$path]+x}" ]; then
+                # Only a 404 means "not on base"; any other error is retried next poll.
+                if err="$(gh api "repos/$REPO/contents/$path" -X GET -f ref="$BASE_REF" --silent 2>&1)"; then
+                  on_base[$path]=1
+                elif [[ "$err" == *"HTTP 404"* ]]; then
+                  on_base[$path]=0
+                else
+                  last_err="checking $path on $BASE_REF: $err"; echo "warn: $last_err" >&2
+                  continue
+                fi
+              fi
+              [ "${on_base[$path]}" = 1 ] || continue
+              # A run still waiting to start has no started jobs; recheck next poll.
+              case "$status" in queued | waiting | pending | requested) continue ;; esac
+
+              # Started = running, or finished with steps. A job queued forever (bad runs-on) doesn't count.
+              jobs="$(gh api "repos/$REPO/actions/runs/$id/jobs?per_page=100" \
+                --jq '[.jobs[] | select(.conclusion != "skipped" and (.status == "in_progress" or (.steps | length) > 0))] | length' 2>&1)" \
+                || { last_err="listing jobs of run $id: $jobs"; echo "warn: $last_err" >&2; continue; }
+              if [ "$jobs" -gt 0 ]; then
+                echo "CI started: $name (run $id)"
+                exit 0
+              fi
+              [ "$status" != completed ] || stalled[$id:$attempt]="$name: $conclusion"
+            done <<< "$runs"
+
+            [ "$SECONDS" -lt "$deadline" ] || break
+            sleep "$POLL_INTERVAL"
+          done
+
+          if [ -n "${stalled[*]-}" ]; then
+            printf 'ERR: CI finished without starting a job (startup failure?): %s\n' "$(IFS=';'; echo "${stalled[*]}")"
+          else
+            echo "ERR: no CI workflow from $BASE_REF started a job within ${TIMEOUT}s${last_err:+ (last API error: $last_err)}"
+          fi
+          exit 1
