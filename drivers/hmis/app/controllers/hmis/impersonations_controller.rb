@@ -30,6 +30,9 @@ class Hmis::ImpersonationsController < Hmis::BaseController
     return render_error('Not impersonating') unless impersonating?
 
     stop_impersonating_hmis_user
+    # A copy of the session still impersonating, written back by a request that began earlier, is
+    # signed out on its next request instead of resuming the impersonation.
+    renew_session_token
     render_success
   end
 

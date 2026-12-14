@@ -290,19 +290,23 @@ RSpec.describe User, type: :model do
     before { user.update_columns(unique_session_id: 'warehouse-current', hmis_unique_session_id: 'hmis-current') }
 
     it 'replaces the warehouse token and leaves the HMIS token alone when given the current warehouse token' do
-      user.rotate_unique_session_id!(from: 'warehouse-current')
+      returned = user.rotate_unique_session_id!(from: 'warehouse-current')
 
       warehouse_token, hmis_token = stored_tokens
       aggregate_failures do
         expect(warehouse_token).not_to be_in([nil, 'warehouse-current'])
+        expect(returned).to eq(warehouse_token)
         expect(hmis_token).to eq('hmis-current')
       end
     end
 
-    it 'leaves both tokens alone when given a token a newer sign-in replaced' do
-      user.rotate_unique_session_id!(from: 'warehouse-displaced')
+    it 'leaves both tokens alone and returns nil when given a token a newer sign-in replaced' do
+      returned = user.rotate_unique_session_id!(from: 'warehouse-displaced')
 
-      expect(stored_tokens).to eq(['warehouse-current', 'hmis-current'])
+      aggregate_failures do
+        expect(returned).to be_nil
+        expect(stored_tokens).to eq(['warehouse-current', 'hmis-current'])
+      end
     end
 
     it 'leaves an empty token column empty when the session holds no token' do

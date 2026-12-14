@@ -100,6 +100,11 @@ module Hmis::Concerns::JwtHmisCurrentUser
       nil
     end
 
+    # no-op under JWT, like rotate_session_token. Hmis::ImpersonationsController#destroy calls it on both arms.
+    def renew_session_token
+      nil
+    end
+
     # HMIS is a JSON SPA API, so the terminal pages in Idp::JwtAuthentication become JSON here.
     # render_json_error comes from Hmis::Concerns::JsonErrors (already included in
     # Hmis::BaseController).

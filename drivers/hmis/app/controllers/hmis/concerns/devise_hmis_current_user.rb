@@ -32,6 +32,16 @@ module Hmis::Concerns::DeviseHmisCurrentUser
       user.rotate_unique_session_id!(from: warden.session(:hmis_user)['unique_session_id'])
     end
 
+    # Like rotate_session_token, but this session takes the new token and stays signed in.
+    def renew_session_token
+      user = warden.user(scope: :hmis_user, run_callbacks: false)
+      return unless user
+
+      scope_session = warden.session(:hmis_user)
+      token = user.rotate_unique_session_id!(from: scope_session['unique_session_id'])
+      scope_session['unique_session_id'] = token if token
+    end
+
     # Defined only because Hmis::UsersController#show calls it on both arms.
     def terminal_account_error
       nil
