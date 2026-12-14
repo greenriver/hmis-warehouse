@@ -58,7 +58,7 @@ RSpec.describe Hmis::User, type: :model do
     end
   end
 
-  describe '#rotate_unique_session_id!' do
+  describe '#rotate_unique_session_id!', :devise_only do
     def stored_tokens
       User.where(id: hmis_user.id).pick(:unique_session_id, :hmis_unique_session_id)
     end
