@@ -28,6 +28,7 @@ module Types
     field :readonly_text, String, 'Text to use for the item when displayed in read-only view', null: true
     field :prefix, String, 'Prefix for the item label', null: true
     field :helper_text, String, 'Helper text for the item', null: true
+    field :column_labels, [String], 'Column header labels, for group components that render as a table', null: true
     field :hidden, Boolean, 'Whether the item should always be hidden', null: true
     field :read_only, Boolean, 'Whether human editing is allowed', null: true
     field :repeats, Boolean, 'Whether the item may repeat (for choice types, this means multiple choice)', null: true
