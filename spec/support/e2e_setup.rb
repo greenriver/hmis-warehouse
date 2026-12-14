@@ -15,12 +15,6 @@ end
 # from user factory
 DEFAULT_USER_PASSWORD = Digest::SHA256.hexdigest('abcd1234abcd1234')
 
-# Error messages Hmis::ImpersonationsController returns when the session is already in the requested state
-HMIS_IMPERSONATION_ALREADY_IN_STATE_ERRORS = {
-  'POST' => /\AAlready impersonating \d+ => \d+\z/,
-  'DELETE' => /\ANot impersonating\z/,
-}.freeze
-
 # Suite-level HMIS JSON form seeding
 module E2eSystemSuite
   def self.seed_hmis_json_forms!
@@ -49,12 +43,19 @@ RSpec.shared_context 'SystemSpecHelper' do
     wait_for_network_quiet
     page.driver.refresh
     assert_text user.full_name
+    signed_in_user_ids[Capybara.session_name] = user.id
+  end
+
+  # User id last signed in through sign_in, by Capybara session name.
+  def signed_in_user_ids
+    @signed_in_user_ids ||= {}
   end
 
   def sign_out
     find('#userMenuToggle').click
     # FIXME: sign out button needs a11y
     find('span', text: 'Sign Out').click
+    signed_in_user_ids.delete(Capybara.session_name)
   end
 
   def set_hidden_field_value(id, value)
@@ -198,88 +199,8 @@ RSpec.shared_context 'SystemSpecHelper' do
     end
   end
 
-  def hmis_session_state
-    state = page.evaluate_async_script(<<~JS)
-      const done = arguments[arguments.length - 1];
-      fetch('/hmis/user.json').then((r) => r.json()).then(done).catch((e) => done({ error: String(e) }));
-    JS
-    raise "GET /hmis/user.json failed in the browser: #{state['error']}" if state['error']
-
-    state
-  end
-
-  # Each authenticated request writes the whole session back when it completes, so a request that
-  # read the session before this one and finishes after it can restore the old impersonation state.
-  # The server's session state is checked after every attempt and the request is repeated if needed.
-  def change_impersonation(http_method:, impersonating:, expected_name: nil, body: nil, attempts: 3)
-    last_state = nil
-    last_response = nil
-    attempts.times do |index|
-      wait_for_network_quiet
-
-      last_response = page.evaluate_async_script(<<~JS, http_method, body&.to_json)
-        const done = arguments[arguments.length - 1];
-        const [method, body] = arguments;
-        const csrfToken = document.cookie.split('; ')
-          .find((c) => c.startsWith('CSRF-Token='))?.split('=').slice(1).join('=');
-        fetch('/hmis/impersonations', {
-          method: method,
-          headers: {
-            'Content-Type': 'application/json',
-            'X-CSRF-Token': csrfToken ? decodeURIComponent(csrfToken) : '',
-          },
-          body: body,
-        }).then(async (r) => done({ status: r.status, body: await r.text() }))
-          .catch((e) => done({ error: String(e) }));
-      JS
-      raise "Impersonation #{http_method} request failed in the browser: #{last_response['error']}" if last_response['error']
-
-      status = last_response['status']
-      error = begin
-        JSON.parse(last_response['body'])['error']
-      rescue JSON::ParserError
-        nil
-      end
-      already_in_state = status == 400 && HMIS_IMPERSONATION_ALREADY_IN_STATE_ERRORS.fetch(http_method).match?(error.to_s)
-      raise "Impersonation #{http_method} failed: #{status} #{last_response['body']}" unless status == 200 || already_in_state
-
-      # Reload inside the loop: requests cancelled by the navigation still finish on the server
-      # and write their session, so they must be done before the state check.
-      visit current_request_path
-      wait_for_network_quiet
-
-      last_state = hmis_session_state
-      return last_state if last_state['impersonating'] == impersonating && (expected_name.nil? || last_state['name'] == expected_name)
-
-      warn "Impersonation #{http_method} attempt #{index + 1}: session has impersonating=#{last_state['impersonating']} name=#{last_state['name']}"
-    end
-
-    raise "Impersonation #{http_method} did not take effect after #{attempts} attempts: " \
-          "expected impersonating=#{impersonating} name=#{expected_name.inspect}, " \
-          "last state impersonating=#{last_state['impersonating']} name=#{last_state['name']}, " \
-          "last response #{last_response['status']} #{last_response['body']}"
-  end
-
   def current_request_path
     URI.parse(current_url).request_uri
-  end
-
-  # Impersonate the given user by calling the impersonation endpoint with JS fetch, instead of
-  # navigating to the Admin page. (impersonate_hmis_user can't be used outside the controller.)
-  # If the block raises, teardown is skipped; Capybara resets the session before the next example.
-  def with_user_impersonated(user_id)
-    user = Hmis::User.find(user_id)
-
-    change_impersonation(http_method: 'POST', body: { user_id: user.id }, impersonating: true, expected_name: user.full_name)
-    expect(page).to have_content("Acting as #{user.full_name}")
-
-    yield
-
-    true_user_state = change_impersonation(http_method: 'DELETE', impersonating: false)
-    # Assert on the true user's name rather than the absence of "Acting as": a negative
-    # assertion passes immediately while the SPA is still loading.
-    expect(page).to have_content(true_user_state['name'])
-    expect(page).not_to have_content("Acting as #{user.full_name}")
   end
 
   # Run the block as another user in a separate browser session with its own cookies. That session
@@ -288,15 +209,19 @@ RSpec.shared_context 'SystemSpecHelper' do
   # The block must leave that session signed in as `user`; the next call for the same user skips sign-in.
   # If the block raises, the reload is skipped. A failed expectation or missing element in the block
   # saves a screenshot of the extra session next to the failure screenshot of the calling session.
+  # `user` must differ from the calling session's user: session_limitable signs out the older session.
   def in_session_as(user)
+    raise ArgumentError, "in_session_as: the calling session is already signed in as user #{user.id}" if signed_in_user_ids[Capybara.session_name] == user.id
+
     return_path = current_request_path
 
     Capybara.using_driver(E2eTests::EXTRA_SESSION_DRIVER_NAME) do
       Capybara.using_session(:extra_session) do
-        unless @extra_session_user_id == user.id
-          reset_session! # clears the previous user's cookies; also waits for pending server requests and raises any recorded server error
+        unless signed_in_user_ids[Capybara.session_name] == user.id
+          # Clears the previous user's cookies. Its wait for pending requests and server-error check
+          # do nothing here: requests reach the server started by the first session, not this one's.
+          reset_session!
           sign_in(user)
-          @extra_session_user_id = user.id
         end
         visit return_path
         begin
