@@ -41,6 +41,7 @@ class Hmis::BaseController < ActionController::Base
   # Override the devise implementation to reset the session
   # and return 401, instead of raising InvalidAuthenticityToken
   def handle_unverified_request
+    rotate_session_token(:hmis_user)
     reset_session
     render_json_error(401, :unverified_request)
   end

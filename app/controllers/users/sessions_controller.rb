@@ -76,12 +76,17 @@ class Users::SessionsController < Devise::SessionsController
   # A session still holding the old token is signed out by session_limitable on its next request, even
   # if a write that began before sign-out restores it. Only the current session rotates, so signing out a
   # session that a newer sign-in displaced leaves the newer one intact. The warden user is the signed-in
-  # user, not the one being impersonated.
+  # user, not the one being impersonated. The conditional update makes the check and the rotation one
+  # statement. Both models map to the users table, so the column is named per scope, not via alias_attribute.
+  SESSION_TOKEN_COLUMNS = { user: :unique_session_id, hmis_user: :hmis_unique_session_id }.freeze
+
   private def rotate_session_token(scope)
     user = warden.user(scope: scope, run_callbacks: false)
-    return unless user && warden.session(scope)['unique_session_id'] == user.unique_session_id
+    return unless user
 
-    user.update_unique_session_id!(Devise.friendly_token)
+    column = SESSION_TOKEN_COLUMNS.fetch(scope)
+    user.class.where(:id => user.id, column => warden.session(scope)['unique_session_id']).
+      update_all(column => Devise.friendly_token)
   end
 
   # Reading the current user is what extends the session: Devise's timeoutable hook bumps

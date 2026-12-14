@@ -94,6 +94,12 @@ module Hmis::Concerns::JwtHmisCurrentUser
       nil
     end
 
+    # no-op under JWT: there is no warehouse-side session token to rotate. Hmis::BaseController's
+    # handle_unverified_request calls it on both arms.
+    def rotate_session_token(_scope)
+      nil
+    end
+
     # HMIS is a JSON SPA API, so the terminal pages in Idp::JwtAuthentication become JSON here.
     # render_json_error comes from Hmis::Concerns::JsonErrors (already included in
     # Hmis::BaseController).

@@ -73,6 +73,7 @@ class Hmis::SessionsController < Devise::SessionsController
   # Override the devise implementation to reset the session
   # and return 401, instead of raising InvalidAuthenticityToken
   def handle_unverified_request
+    rotate_session_token(:hmis_user)
     reset_session
     render_json_error(401, :unverified_request)
   end
@@ -91,16 +92,6 @@ class Hmis::SessionsController < Devise::SessionsController
     elapsed = Time.current - @session_create_timestamp
     wait_time = MIN_REQ_LOGIN_TIME - elapsed + rand(0.5..1)
     sleep(wait_time) if wait_time.positive? && elapsed < MIN_REQ_LOGIN_TIME
-  end
-
-  # A session still holding the old token is signed out by session_limitable on its next request, even
-  # if a write that began before sign-out restores it. Only the current session rotates, so signing out a
-  # session that a newer sign-in displaced leaves the newer one intact.
-  private def rotate_session_token(scope)
-    user = warden.user(scope: scope, run_callbacks: false)
-    return unless user && warden.session(scope)['unique_session_id'] == user.unique_session_id
-
-    user.update_unique_session_id!(Devise.friendly_token)
   end
 
   private def authenticate_with_2fa
