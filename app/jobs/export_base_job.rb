@@ -9,7 +9,7 @@
 class ExportBaseJob < BaseJob
   include ::ArelHelper
 
-  queue_as ENV.fetch('DJ_LONG_QUEUE_NAME', :long_running)
+  queue_as ENV.fetch('DJ_IMPORT_EXPORT_QUEUE_NAME', :import_export)
 
   def perform(options, report_url: warehouse_reports_hmis_exports_url)
     options = options.with_indifferent_access
