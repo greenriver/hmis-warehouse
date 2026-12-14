@@ -168,6 +168,17 @@ RSpec.describe HmisUtil::JsonForms do
       expect(client_form).to be_present
       expect(client_form.definition.to_json).to include('mci_clearance')
     end
+
+    # Client environments can replace default layouts (e.g. az/assessments), so each one must still pass HUD validation on seed.
+    # generate_cdeds is off because the test database has no CDEDs, and az repeats a custom_field_key within one form.
+    env_keys = Rails.root.join(HmisUtil::JsonForms::DATA_DIR).children.select(&:directory?).map { |dir| dir.basename.to_s }.excluding('default', 'static').sort
+    env_keys.each do |env_key|
+      it "seeds the #{env_key} environment" do
+        expect do
+          described_class.new(env_key: env_key, generate_cdeds: false, data_source_id: data_source.id).seed_all
+        end.to change(Hmis::Form::Definition.where(role: :INTAKE), :count).from(0).to(1)
+      end
+    end
   end
 
   describe 'patches result in universal item visibility' do
