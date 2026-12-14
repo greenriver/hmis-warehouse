@@ -12,6 +12,7 @@ class window.AjaxModal
     @title = @modal.find("[data-ajax-modal-title]")
     @content = @modal.find("[data-ajax-modal-content]")
     @footer = @modal.find("[data-ajax-modal-footer]")
+    @initialContent = @content.html()
 
     @listen()
 
@@ -24,18 +25,25 @@ class window.AjaxModal
   _registerLinks: ->
     $('body').on 'click', @linkTriggersSelector, (e) =>
       e.preventDefault()
-      @open()
-      history.replaceState({}, 'Modal', $(e.target).attr("href"))
-      $.ajax
-        url: e.currentTarget.getAttribute("href"),
-        dataType: 'html',
-        headers: {
-          'X-AJAX-MODAL': true
-        },
-        complete: (xhr, status) =>
-          @loading.hide()
-          @content.html xhr.responseText
-          @open
+      href = e.currentTarget.getAttribute("href")
+      history.replaceState({}, 'Modal', href)
+      @loadUrl(href)
+
+  loadUrl: (url) ->
+    return if new URL(url, window.location.href).origin != window.location.origin
+    @request?.abort()
+    @content.html(@initialContent)
+    @open()
+    @request = $.ajax
+      url: url,
+      dataType: 'html',
+      headers: {
+        'X-AJAX-MODAL': true
+      },
+      complete: (xhr, status) =>
+        return if status == 'abort'
+        @content.html xhr.responseText
+    @request
 
   _registerForms: ->
     # scope.find(@formTriggersSelector).attr('data-remote', true)
@@ -64,6 +72,7 @@ class window.AjaxModal
 
   _registerOnHide: ->
     @modal.on "hidden.bs.modal", =>
+      @request?.abort()
       @reset()
       history.replaceState({}, 'Modal', @initialPath);
 
@@ -78,13 +87,7 @@ class window.AjaxModal
     @close()
 
   reset: ->
-    $("[data-ajax-modal-title]").html("Loading")
-    $("[data-ajax-modal-body]").html("")
-    $("[data-ajax-modal-footer]").html("")
-    $("[data-ajax-modal-loading]").show()
-
-  closeAndReload: ->
-    @close
-    if @initialPath
-      history.pushState({}, 'Modal', @initialPath);
-    window.location.reload()
+    @modal.find("[data-ajax-modal-title]").html("Loading")
+    @modal.find("[data-ajax-modal-body]").html("")
+    @modal.find("[data-ajax-modal-footer]").html("")
+    @modal.find("[data-ajax-modal-loading]").show()

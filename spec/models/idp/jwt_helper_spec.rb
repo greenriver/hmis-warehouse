@@ -84,8 +84,19 @@ RSpec.describe Idp::JwtHelper, :jwt_only do
 
     # Classic algorithm-substitution: sign with HMAC using the public key (which anyone can read
     # from the JWKS) as the shared secret, hoping the verifier treats it as the HMAC key.
+    # Built by hand because jwt >= 3.3 refuses to HMAC-sign with a public key.
+    # The :malformed assertion is what pins the allowlist: if HS256 were allowed, jwt would still
+    # reject our RSA key as an HMAC key, so valid? stays false and only the reason (:bad_signature)
+    # gives the regression away.
     it 'rejects a token signed with a symmetric algorithm over our public key' do
-      hmac_token = JWT.encode(payload, rsa_key.public_key.to_s, 'HS256', { kid: kid })
+      header = { alg: 'HS256', typ: 'JWT', kid: kid }
+      encoded_parts = [header, payload].map do |part|
+        Base64.urlsafe_encode64(part.to_json, padding: false)
+      end
+      signing_input = encoded_parts.join('.')
+      signature = OpenSSL::HMAC.digest('SHA256', rsa_key.public_key.to_s, signing_input)
+      hmac_token = "#{signing_input}.#{Base64.urlsafe_encode64(signature, padding: false)}"
+
       hmac_helper = described_class.new(access_token: hmac_token)
 
       expect(hmac_helper.valid?).to be false

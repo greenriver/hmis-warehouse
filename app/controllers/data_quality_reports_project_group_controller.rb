@@ -11,8 +11,8 @@ class DataQualityReportsProjectGroupController < DataQualityReportsController
   # Authorize by either access to projects OR access by token
   skip_before_action :set_project
   before_action :require_valid_token_or_project_access!
-  before_action :set_report, only: [:show, :support, :answers]
-  before_action :set_project_group, only: [:show, :support, :answers]
+  before_action :set_report, only: [:show, :support]
+  before_action :set_project_group, only: [:show, :support]
   before_action :set_support_path, only: [:show]
   before_action :set_report_keys, only: [:show]
 

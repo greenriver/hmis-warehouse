@@ -7,6 +7,8 @@
 # frozen_string_literal: true
 
 module Importers::HmisAutoMigrate
+  MINIMUM_IMPORT_VERSION = 2026
+
   # This method allows us to prevent auto migrating data past a specific version.
   # Specifically, it allow us to support import of a newer version, but deployment
   # prior to the release of the new version.
@@ -20,7 +22,16 @@ module Importers::HmisAutoMigrate
     return nil if Date.current >= HudHelper.staging_cutoff && Rails.env.staging?
 
     # Default to the current version, but allow for override in development
-    ENV.fetch('HMIS_AUTOMIGRATE_STOP_VERSION', HudHelper.hud_csv_version)
+    override = ENV['HMIS_AUTOMIGRATE_STOP_VERSION']
+    return HudHelper.hud_csv_version if override.blank?
+
+    # Importers for versions before 2026 are retired, so they can't be an import target
+    if override.to_i < MINIMUM_IMPORT_VERSION
+      Rails.logger.warn "Ignoring HMIS_AUTOMIGRATE_STOP_VERSION=#{override}: versions before #{MINIMUM_IMPORT_VERSION} can no longer be imported"
+      return HudHelper.hud_csv_version
+    end
+
+    override
   end
 
   # available_migrations is a hash of version strings seen in HUD exports to migration classes

@@ -1,6 +1,6 @@
 = simple_form_for :clients, url: search_warehouse_reports_find_by_id_index_path, html: {method: :post} do |f|
   - content_for :filters_message do
-    %p Paste client warehouse IDs in this box.  They can be separated by spaces, commas or returns.
+    %p Paste client warehouse IDs in this box.  They can be separated by spaces, commas or returns. Enter at most #{WarehouseReports::FindByIdController::MAX_IDS} ids at a time; clients you can't see are omitted.
 
   - content_for :filters_col_full do
     = text_area :client, :id, rows: 8, cols: 20, style: 'width: 100%;', value: @ids.join(', ')

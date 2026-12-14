@@ -38,6 +38,15 @@ module ContinuumSemiAnnualPerformance
       ReportsHelper.tab_title(tab)
     end
 
+    # Element id of the tab row that links to a sub-report cell; the sub-report's return link targets it.
+    def self.drilldown_anchor(table, cell)
+      "cell-#{table}-#{cell}".parameterize
+    end
+
+    def drilldown_anchor(part)
+      ReportsHelper.drilldown_anchor(part['table'], part['cell'])
+    end
+
     def report_action_path(report, action, **params)
       url_for(controller: "/#{report.class.url}", action: action, id: report.id, only_path: true, **params)
     end

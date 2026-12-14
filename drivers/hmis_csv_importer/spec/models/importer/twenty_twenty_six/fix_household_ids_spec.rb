@@ -54,7 +54,7 @@ RSpec.describe 'Fix Household IDs', type: :model do
       }
     else
       GrdaWarehouse::Utility.clear!
-      HmisCsvTwentyTwenty::Utility.clear!
+      HmisCsvImporter::Utility.clear!
       import_cleanups = {}
     end
     @data_source = GrdaWarehouse::DataSource.find_by(name: 'Fix blank household ids') || create(:fix_blank_household_ids)

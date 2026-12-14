@@ -24,7 +24,7 @@ class HmisCsvImporter::ImportOverridesController < ApplicationController
   end
 
   def destroy
-    @override = import_override_source.find(params[:id].to_i)
+    @override = import_override_scope.find(params[:id].to_i)
     @override.destroy
     # handle deletions from the Override Summary report
     location = if params[:redirect_to_report].present?
@@ -36,7 +36,7 @@ class HmisCsvImporter::ImportOverridesController < ApplicationController
   end
 
   def apply
-    @override = import_override_source.find(params[:id].to_i)
+    @override = import_override_scope.find(params[:id].to_i)
     number_rows_affected = @override.apply_to_warehouse
     flash[:alert] = "#{@override.describe_apply} (#{number_rows_affected} records affected)"
     redirect_to hmis_csv_importer_data_source_import_overrides_path(@data_source)
@@ -44,7 +44,7 @@ class HmisCsvImporter::ImportOverridesController < ApplicationController
 
   private def set_data_source
     @data_source = GrdaWarehouse::DataSource.find(params[:data_source_id])
-    @data_source = ActiveRecord::RecordNotFound unless @data_source.directly_viewable_by?(current_user, permission: :can_upload_hud_zips)
+    raise ActiveRecord::RecordNotFound unless @data_source.directly_viewable_by?(current_user, permission: :can_upload_hud_zips)
   end
 
   private def import_override_source

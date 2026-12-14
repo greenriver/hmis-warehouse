@@ -175,31 +175,9 @@ jobs:
           docker volume prune -f || true
           docker builder prune -af || true
 
-      # The sha only builds the cache key, so a ghcr.io rate limit or outage falls back to a daily key
-      # instead of failing the job before trivy can try its fallback repositories
-      - name: Check trivy db sha
-        id: trivy-db
-        run: |
-          token=$(curl -sf "https://ghcr.io/token?scope=repository:aquasecurity/trivy-db:pull" | jq -r '.token' || true)
-          sha=$(curl -sfI -H "Authorization: Bearer ${token}" -H "Accept: application/vnd.oci.image.manifest.v1+json" \
-            "https://ghcr.io/v2/aquasecurity/trivy-db/manifests/latest" | grep -i docker-content-digest | awk '{print $2}' | tr -d '\r' | sed 's/sha256://' || true)
-
-          if [[ -n "${sha}" ]]
-          then
-            echo "Trivy DB sha256:${sha}"
-          else
-            sha="date-$(date -u +%Y-%m-%d)"
-            echo "::warning::Could not read trivy db sha from ghcr.io, using cache key ${sha}"
-          fi
-
-          echo "sha=${sha}" >> $GITHUB_OUTPUT
-
-      - name: Cache trivy db
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .trivy
-          key: ${{ runner.os }}-trivy-db-${{ steps.trivy-db.outputs.sha }}
-
+      # trivy-action caches the DB itself (`cache: true` by default) under a daily key,
+      # cache-trivy-YYYY-MM-DD, falling back to the newest earlier day. Don't add a second
+      # actions/cache step for .trivy: each copy of the DB is ~1 GB of the repo's 10 GB cache.
       # https://github.com/aquasecurity/trivy-action
       - name: Run vulnerability scan
         id: vuln_scan

@@ -155,6 +155,25 @@ RSpec.feature 'JavaScript Functionality Test', type: :rails_system do
       expect(picker['aria-invalid']).to be_nil
     end
 
+    it 'clears the error when the already-selected day is picked again' do
+      visit datepicker_style_guide_path
+      picker = find('input.datepicker')
+
+      fill_in picker[:id], with: '5/7/2024'
+      picker.trigger(:blur)
+      fill_in picker[:id], with: '2/30/2024'
+      picker.trigger(:blur)
+      expect(picker[:class]).to include('is-invalid')
+
+      # Tempus Dominus rewrites the input for the same date without firing change.td
+      find('button.icon-calendar').click
+      find('.tempus-dominus-widget [data-action="selectDay"].active').click
+      expect(picker.value).to eq('May 7, 2024')
+      expect(picker[:class]).not_to include('is-invalid')
+      expect(picker['aria-invalid']).to be_nil
+      expect(picker['data-datepicker-invalid']).to be_nil
+    end
+
     it 'blocks submitting a form with a flagged date' do
       visit datepicker_style_guide_path
       picker = find('input.datepicker')

@@ -369,14 +369,18 @@ module MaYyaReport
     end
 
     def filter
-      @filter ||= ::Filters::FilterBase.new(
+      @filter ||= MaYyaReport::Filter.new(
         user_id: user_id,
         enforce_one_year_range: false,
       ).update(options)
     end
 
-    def describe_filter_as_html
-      filter.describe_filter_as_html(self.class.report_options)
+    def filter_for_viewer(viewer)
+      filter.dup.tap { |f| f.viewer = viewer }
+    end
+
+    def describe_filter_as_html(viewer, limited: true)
+      filter_for_viewer(viewer).describe_filter_as_html(self.class.report_options, limited: limited)
     end
 
     private def a_t

@@ -43,19 +43,9 @@ RSpec.shared_context 'datalab testkit context', shared_context: :metadata do
     GrdaWarehouse::Utility.clear!
 
     # Will use stored fixed point if one exists, instead of reprocessing the fixture, delete the pg_fixture to regenerate
-    warehouse_fixture = PgFixtures.new(
-      directory: 'drivers/datalab_testkit/spec/fixpoints',
-      excluded_tables: default_excluded_tables,
-      model: GrdaWarehouseBase,
-    )
-    app_fixture = PgFixtures.new(
-      directory: 'drivers/datalab_testkit/spec/fixpoints',
-      excluded_tables: default_excluded_tables,
-      model: ApplicationRecord,
-    )
-    if warehouse_fixture.exists? && app_fixture.exists?
+    if fixpoints_exist?
       puts "Restoring Fixtures #{Time.current}"
-      warehouse_fixture.restore
+      without_service_history_indexes { warehouse_fixture.restore }
       app_fixture.restore
       puts "Fixtures Restored #{Time.current}"
     else
@@ -76,6 +66,84 @@ RSpec.shared_context 'datalab testkit context', shared_context: :metadata do
 
   def cleanup
     GrdaWarehouse::Utility.clear!
+  end
+
+  def fixpoints_exist?
+    warehouse_fixture.exists? && app_fixture.exists?
+  end
+
+  def warehouse_fixture
+    PgFixtures.new(
+      directory: 'drivers/datalab_testkit/spec/fixpoints',
+      excluded_tables: default_excluded_tables,
+      model: GrdaWarehouseBase,
+    )
+  end
+
+  def app_fixture
+    PgFixtures.new(
+      directory: 'drivers/datalab_testkit/spec/fixpoints',
+      excluded_tables: default_excluded_tables,
+      model: ApplicationRecord,
+    )
+  end
+
+  # The fixpoint is data-only, so COPY updates every index row by row. Most of the restore is the
+  # ~13M service_history rows, whose tables carry 7-8 indexes each. Dropping those indexes for the
+  # load and building them once afterward is much faster.
+  #
+  # Leaves alone indexes that back a constraint (primary keys, unique constraints) and partition
+  # indexes attached to an index on the parent table; Postgres won't drop either on its own.
+  def without_service_history_indexes
+    connection = GrdaWarehouseBase.connection
+    indexes = droppable_service_history_indexes(connection)
+    # Track what was actually dropped so a failure partway through only rebuilds those
+    dropped_indexes = []
+    puts "Dropping #{indexes.size} service history indexes for restore #{Time.current}"
+    indexes.each do |index|
+      connection.execute("DROP INDEX #{index['index_name']}")
+      dropped_indexes << index
+    end
+    yield
+  ensure
+    rebuild_service_history_indexes(connection, dropped_indexes) if dropped_indexes.present?
+  end
+
+  def rebuild_service_history_indexes(connection, indexes)
+    puts "Rebuilding #{indexes.size} service history indexes #{Time.current}"
+    connection.execute("SET maintenance_work_mem = '512MB'")
+    begin
+      indexes.each { |index| connection.execute(index['index_definition']) }
+    ensure
+      connection.execute('RESET maintenance_work_mem')
+    end
+    puts "Service history indexes rebuilt #{Time.current}"
+  end
+
+  def droppable_service_history_indexes(connection)
+    query = <<~SQL
+      SELECT
+        pg_index.indexrelid::regclass::text AS index_name,
+        pg_get_indexdef(pg_index.indexrelid) AS index_definition
+      FROM pg_index
+      JOIN pg_class AS indexed_table ON indexed_table.oid = pg_index.indrelid
+      WHERE indexed_table.relkind = 'r'
+        AND (
+          indexed_table.oid = 'public.service_history_enrollments'::regclass
+          OR indexed_table.oid IN (
+            SELECT inhrelid FROM pg_inherits
+            WHERE inhparent = 'public.service_history_services'::regclass
+          )
+        )
+        AND NOT EXISTS (
+          SELECT 1 FROM pg_constraint WHERE pg_constraint.conindid = pg_index.indexrelid
+        )
+        AND NOT EXISTS (
+          SELECT 1 FROM pg_inherits WHERE pg_inherits.inhrelid = pg_index.indexrelid
+        )
+      ORDER BY index_name
+    SQL
+    connection.select_all(query).to_a
   end
 
   # Cleanup EnrollmentCoC to match single-CoC projects

@@ -15,9 +15,8 @@ RSpec.describe GrdaWarehouse::WarehouseReports::Project::DataQuality::VersionFou
     before(:all) do
       GrdaWarehouse::Utility.clear!
       import_hmis_csv_fixture(
-        'spec/fixtures/files/importers/hmis_twenty_twenty/project_data_quality_v4',
+        'spec/fixtures/files/project_data_quality_v4',
         version: 'AutoMigrate',
-        stop_version: '2024',
       )
     end
     after(:all) do

@@ -21,6 +21,15 @@ module GrdaWarehouse::Tasks::ServiceHistory
     TH_PROJECT_TYPES = HudHelper.util.residential_project_type_numbers_by_code[:th]
     EARLIEST_ALLOWED_DATE = '1970-01-01'.to_date
 
+    # Enrollments rebuild_service_history! will build. PrepareInvalidatedClientForRebuild keeps an
+    # invalidated client's rows only for these, so including one the rebuild refuses leaves its rows
+    # stale, since no rebuild replaces them. Assumes processed_as has been cleared, so
+    # already_processed? isn't mirrored here.
+    scope :rebuildable, -> do
+      joins(:project, :data_source, :destination_client).
+        where(arel_table[:EntryDate].gteq(EARLIEST_ALLOWED_DATE))
+    end
+
     def self.batch_job_ids
       builder_batch_job_scope.pluck(:id)
     end
@@ -73,6 +82,8 @@ module GrdaWarehouse::Tasks::ServiceHistory
       end
     end
 
+    # Per-enrollment validity: rebuild_service_history! uses it to choose a full rebuild over a
+    # patch. Clearing processed_as makes it false.
     def service_history_valid?
       processed_as.present? && processed_as == calculate_hash && service_history_enrollment.present?
     end
@@ -85,6 +96,8 @@ module GrdaWarehouse::Tasks::ServiceHistory
       source_data_changed?
     end
 
+    # Makes rebuild_service_history! a no-op for an exited entry/exit enrollment whose exit date is
+    # later than its last build date. Clear processed_as to force work on it.
     def already_processed?
       return false if processed_as.blank?
       return false if history_generated_on.blank?
@@ -118,6 +131,7 @@ module GrdaWarehouse::Tasks::ServiceHistory
     # use patch_service_history! or create_service_history! directly
     def rebuild_service_history!
       reset_service_history_memos!
+      # Mirror any new refusal in the rebuildable scope (except already_processed?; see that scope)
       return false if self.EntryDate < EARLIEST_ALLOWED_DATE
       return false if structural_issue?
       return false if already_processed?

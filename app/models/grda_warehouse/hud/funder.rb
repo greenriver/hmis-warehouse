@@ -113,11 +113,5 @@ module GrdaWarehouse::Hud
     def self.related_item_keys
       [:ProjectID]
     end
-
-    def for_export
-      row = HmisCsvTwentyTwentyTwo::Exporter::Funder::Overrides.apply_overrides(self)
-      row = HmisCsvTwentyTwentyTwo::Exporter::Funder.adjust_keys(row)
-      row
-    end
   end
 end

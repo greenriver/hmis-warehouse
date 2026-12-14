@@ -53,6 +53,17 @@ RSpec.describe ContinuumSemiAnnualPerformance::RowDefinitions do
     expect(ehv).to eq(['B20', 'C20', 'D20', 'E20'])
   end
 
+  # Product confirmed C2 + D2 is intended: child-only and unknown households are left out,
+  # so the value can be lower than the APR's own total in Q26b B2.
+  it 'sums only Q26b C2 and D2 for the chronically homeless total on every type tab' do
+    cells = [:es, :hp, :so, :rrh].map do |type|
+      row = described_class.rows(:end_of_year, type).find { |r| r[:label] == 'Total Chronically Homeless Persons by Household' }
+      [row[:op], row[:cells]]
+    end
+
+    expect(cells).to all(eq([:sum, [{ report: 'apr', table: 'Q26b', cell: 'C2' }, { report: 'apr', table: 'Q26b', cell: 'D2' }]]))
+  end
+
   it 'expands SUM ranges into every cell between the endpoints' do
     age_total = described_class.rows(:mid_year, :hp).find { |r| r[:label] == 'Age: Total' }
 

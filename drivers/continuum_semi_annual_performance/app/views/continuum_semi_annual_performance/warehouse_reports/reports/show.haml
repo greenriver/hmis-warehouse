@@ -23,6 +23,7 @@
         = link_to tab_title(tab), report_action_path(@report, :show, tab: tab), class: ['nav-link', ('active' if tab.to_s == @tab)]
   - if @tab == 'summary'
     = render 'continuum_semi_annual_performance/warehouse_reports/reports/summary_table', links: true
+    = render 'continuum_semi_annual_performance/warehouse_reports/reports/included_projects'
   - else
     = render 'continuum_semi_annual_performance/warehouse_reports/reports/tab_table', rows: @report.rows_for(@tab), links: true
   = render 'continuum_semi_annual_performance/warehouse_reports/reports/approval_history'

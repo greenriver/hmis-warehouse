@@ -18,6 +18,11 @@ module Superset
     'https://' + ENV.fetch('SUPERSET_FQDN', tokens.join('.'))
   end
 
+  # Ends the Superset session, then returns the browser to `next_url`.
+  def self.logout_url(next_url)
+    "#{superset_base_url}/logout/?next=#{CGI.escape(next_url)}"
+  end
+
   def self.warehouse_login_url(user = nil)
     return "#{superset_base_url}/login/The%20Warehouse" unless AuthMethod.jwt?
 
@@ -78,13 +83,58 @@ module Superset
     end
   end
 
+  DEFAULT_ROLE_NAME = 'Report Runner'
+  GREEN_RIVER_ADMIN_ROLE_NAME = 'Green River Admin'
+  SUPERSET_ADMIN_ONLY_ROLE_NAMES = [GREEN_RIVER_ADMIN_ROLE_NAME, 'Data - Green River Admin'].freeze
+  CUSTOM_ROLE_NAMES = [GREEN_RIVER_ADMIN_ROLE_NAME, 'Warehouse Admin', 'Report Creator', DEFAULT_ROLE_NAME].freeze
+  PRIVILEGED_DOMAINS = ['greenriver.org', 'greenriver.com'].freeze
+
+  # The Superset role names a user holds after login.
+  #
+  # NOTE: this needs to be kept in sync with
+  # https://github.com/greenriver/superset-sync/blob/main/docker/superset/role_resolution.py
+  #
+  # Superset drops roles it doesn't know (anything outside CUSTOM_ROLE_NAMES that it hasn't created)
+  # and then applies the defaults. We can't see which roles Superset has, so for a user being
+  # impersonated (`as_target: true`) we assume only CUSTOM_ROLE_NAMES exist and add the defaults when
+  # none of their roles is one of those. That over-reports, which is the safe direction for a guard.
+  def self.effective_roles_for(user, as_target: false)
+    superset_admin = superset_admin_user?(user.email)
+    roles = Array(user.superset_roles).compact_blank.uniq
+    roles = fallback_roles_for(superset_admin: superset_admin) if roles.empty?
+    roles -= SUPERSET_ADMIN_ONLY_ROLE_NAMES unless superset_admin
+    roles |= fallback_roles_for(superset_admin: superset_admin) if as_target && (roles & CUSTOM_ROLE_NAMES).empty?
+    roles.presence || [DEFAULT_ROLE_NAME]
+  end
+
+  def self.fallback_roles_for(superset_admin:)
+    superset_admin ? [DEFAULT_ROLE_NAME, GREEN_RIVER_ADMIN_ROLE_NAME] : [DEFAULT_ROLE_NAME]
+  end
+  private_class_method :fallback_roles_for
+
+  # Whether Superset lets this user hold SUPERSET_ADMIN_ONLY_ROLE_NAMES.
+  #
+  # Outside production, Superset and the warehouse each also read their own SUPERSET_PRIVILEGED_EMAILS
+  # allow-list. Nothing keeps the two copies equal, so there the impersonation guard can under-report
+  # a target's roles.
+  def self.superset_admin_user?(email)
+    return false if email.blank?
+
+    email = email.downcase
+    return true if PRIVILEGED_DOMAINS.any? { |domain| email.end_with?("@#{domain}") }
+
+    privileged_emails.include?(email)
+  end
+
+  def self.privileged_emails
+    return [] if Rails.env.production?
+
+    ENV.fetch('SUPERSET_PRIVILEGED_EMAILS', '').split(',').map { |entry| entry.strip.downcase }.compact_blank
+  end
+  private_class_method :privileged_emails
+
   def self.default_roles
-    [
-      'Green River Admin',
-      'Warehouse Admin',
-      'Report Creator',
-      'Report Runner',
-    ].freeze
+    CUSTOM_ROLE_NAMES
   end
 
   def self.ignored_roles

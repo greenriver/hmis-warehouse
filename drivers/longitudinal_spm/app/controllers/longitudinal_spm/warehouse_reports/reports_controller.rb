@@ -27,7 +27,7 @@ module LongitudinalSpm::WarehouseReports
       if previous_report
         @filter.update(previous_report.options)
       else
-        @filter['project_type_codes'] = []
+        @filter.project_type_codes = []
       end
       @filter.project_type_codes = report_class.default_project_type_codes if @filter.project_type_codes.blank?
       # Make sure the form will work

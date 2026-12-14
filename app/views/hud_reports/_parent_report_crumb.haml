@@ -1,0 +1,4 @@
+- link = report.parent_report_link(current_user, table: local_assigns[:table], cell: local_assigns[:cell]) if report.respond_to?(:parent_report_link)
+- if link
+  = content_for :crumbs do
+    = link_to link[:label], link[:path]

@@ -756,5 +756,160 @@ RSpec.describe HudReports::HouseholdContextBuilder, type: :model do
         expect(contexts.pluck(:household_type).uniq).to eq(['children_only'])
       end
     end
+
+    # 9014 item 1. Nightly processing can rebuild an enrollment's service history while the SPM runs.
+    # A rebuild replaces the entry row with a new one (new id), so the household context build must
+    # still recognize the enrollment after the universe snapshot was taken.
+    #
+    # Transactional: the race is about which rows the builder recognizes, not about isolation. The
+    # snapshot read finishes before the rebuild in both modes; outside a transaction the snapshot
+    # would run under REPEATABLE READ, which doesn't change what is read afterwards.
+    context 'when an enrollment is rebuilt after the universe snapshot (9014)' do
+      let(:child_contexts) do
+        HudReports::HouseholdContext.where(
+          report_instance_id: report.id,
+          source_enrollment_id: hud_enrollment_child.id,
+        )
+      end
+
+      def rebuild_child_service_history
+        rebuilder = GrdaWarehouse::Tasks::ServiceHistory::Enrollment.find(hud_enrollment_child.id)
+        rebuilder.create_service_history!(true)
+      end
+
+      # Seam: run the rebuild at the point where a concurrent rebuild would land, right after the
+      # universe is read and before households are loaded.
+      def rebuild_child_after_universe_snapshot
+        allow(builder).to receive(:snapshot_universe!).and_wrap_original do |original|
+          snapshot = original.call
+          rebuild_child_service_history
+          snapshot
+        end
+      end
+
+      it 'keeps a household context for an enrollment rebuilt after the universe snapshot' do
+        entry_id_before_rebuild = enrollment_child.id
+        rebuild_child_after_universe_snapshot
+
+        builder.call
+
+        entry_id_after_rebuild = GrdaWarehouse::ServiceHistoryEnrollment.entry.
+          find_by(enrollment_group_id: hud_enrollment_child.EnrollmentID).
+          id
+        # Guard: the scenario really replaced the entry row
+        expect(entry_id_after_rebuild).not_to eq(entry_id_before_rebuild)
+        expect(child_contexts.count).to eq(1)
+      end
+
+      it 'builds one context per enrollment when nothing is rebuilt during the run' do
+        builder.call
+
+        expect(child_contexts.count).to eq(1)
+        expect(report.household_contexts.count).to eq(2)
+      end
+
+      context 'when the rebuild moves the enrollment into a household processed later' do
+        let(:client_other_hoh) { create_client_with_warehouse_link(dob: 35.years.ago) }
+        let!(:hud_enrollment_other_hoh) do
+          create(:hud_enrollment,
+                 PersonalID: client_other_hoh.PersonalID,
+                 ProjectID: project.ProjectID,
+                 HouseholdID: 'HH999',
+                 RelationshipToHoH: 1,
+                 EntryDate: '2020-01-01',
+                 data_source_id: data_source.id)
+        end
+
+        before do
+          GrdaWarehouse::Tasks::ServiceHistory::Enrollment.find(hud_enrollment_other_hoh.id).rebuild_service_history!
+        end
+
+        # Seam: one household per batch, and the child moves to HH999 right after HH123 is built,
+        # so the rebuilt row is loaded again with HH999.
+        def move_child_after_first_household
+          allow(builder).to receive(:batch_size).and_return(1)
+          households_built = 0
+          allow(builder).to receive(:build_contexts_for_household).and_wrap_original do |original, **kwargs|
+            contexts = original.call(**kwargs)
+            households_built += 1
+            if households_built == 1
+              hud_enrollment_child.update!(HouseholdID: 'HH999')
+              rebuild_child_service_history
+            end
+            contexts
+          end
+        end
+
+        it 'keeps one household context for the enrollment' do
+          move_child_after_first_household
+
+          builder.call
+
+          rebuilt_child_household = GrdaWarehouse::ServiceHistoryEnrollment.entry.
+            find_by(enrollment_group_id: hud_enrollment_child.EnrollmentID).
+            household_id
+          # Guard: the scenario really moved the child into the later household
+          expect(rebuilt_child_household).to eq('HH999')
+          expect(builder).to have_received(:build_contexts_for_household).twice
+          expect(child_contexts.count).to eq(1)
+          expect(child_contexts.first.household_id).to eq('HH123')
+        end
+      end
+
+      context 'when a stale entry row from a client split is left behind' do
+        let(:previous_destination_client) { create(:hud_client, data_source: data_source) }
+
+        # The rebuild only deletes rows under the enrollment's current destination client, so a row
+        # filed under the pre-split destination client survives next to the newly inserted one.
+        def leave_stale_child_row
+          enrollment_child.update!(client_id: previous_destination_client.id)
+          rebuild_child_service_history
+        end
+
+        it 'builds the context from the newest entry row' do
+          stale_row_id = enrollment_child.id
+          leave_stale_child_row
+
+          builder.call
+
+          child_entry_row_ids = GrdaWarehouse::ServiceHistoryEnrollment.entry.
+            where(enrollment_group_id: hud_enrollment_child.EnrollmentID).
+            pluck(:id)
+          # Guard: both the stale row and the rebuilt row exist
+          expect(child_entry_row_ids.size).to eq(2)
+          expect(child_contexts.count).to eq(1)
+          expect(child_contexts.first.service_history_enrollment_id).to eq((child_entry_row_ids - [stale_row_id]).first)
+        end
+
+        context 'when the stale row belongs to the head of household' do
+          def rebuild_hoh_service_history
+            GrdaWarehouse::Tasks::ServiceHistory::Enrollment.find(hud_enrollment_hoh.id).create_service_history!(true)
+          end
+
+          # The HoH move-in date is corrected after the split, so the stale row still has the old date.
+          def leave_stale_hoh_row_with_old_move_in_date
+            project.update!(ProjectType: 3) # PH, so move-in dates apply
+            hud_enrollment_hoh.update!(MoveInDate: '2020-03-01')
+            rebuild_hoh_service_history
+            enrollment_hoh.update!(client_id: previous_destination_client.id)
+            hud_enrollment_hoh.update!(MoveInDate: '2020-05-01')
+            rebuild_hoh_service_history
+          end
+
+          it 'inherits the move-in date from the newest HoH entry row' do
+            leave_stale_hoh_row_with_old_move_in_date
+
+            builder.call
+
+            hoh_move_in_dates = GrdaWarehouse::ServiceHistoryEnrollment.entry.
+              where(enrollment_group_id: hud_enrollment_hoh.EnrollmentID).
+              pluck(:move_in_date)
+            # Guard: both HoH rows exist, with different move-in dates
+            expect(hoh_move_in_dates).to contain_exactly(Date.parse('2020-03-01'), Date.parse('2020-05-01'))
+            expect(child_contexts.first.inherited_move_in_date).to eq(Date.parse('2020-05-01'))
+          end
+        end
+      end
+    end
   end
 end

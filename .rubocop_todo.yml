@@ -599,7 +599,6 @@ Lint/ParenthesesAsGroupedExpression:
 Lint/RedundantCopDisableDirective:
   Exclude:
     - "app/controllers/warehouse_reports/missing_values_controller.rb"
-    - "drivers/hmis_csv_twenty_twenty/app/models/hmis_csv_twenty_twenty/hmis_csv_cleanup/enforce_relationship_to_hoh.rb"
     - "drivers/hud_twenty_twenty_to_twenty_twenty_two/app/models/hud_twenty_twenty_to_twenty_twenty_two/aggregated_enrollment/update_r7_columns.rb"
 
 # Offense count: 1
@@ -1088,7 +1087,6 @@ Style/RedundantFreeze:
     - "drivers/hmis/app/models/hmis/reminders.rb"
     - "drivers/hmis/lib/hmis_errors/api_error.rb"
     - "drivers/hmis/lib/hmis_util/custom_assessment_form_definition_builder.rb"
-    - "drivers/hmis_csv_twenty_twenty/app/models/hmis_csv_twenty_twenty/importer/import_concern.rb"
     - "drivers/hmis_external_apis/app/models/hmis_external_apis/ac_hmis/clientview.rb"
     - "drivers/hmis_external_apis/app/models/hmis_external_apis/ac_hmis/data_warehouse_api.rb"
     - "drivers/hmis_external_apis/app/models/hmis_external_apis/ac_hmis/exporters/cde_export.rb"

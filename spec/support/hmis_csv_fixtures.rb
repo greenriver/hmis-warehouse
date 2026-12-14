@@ -41,13 +41,7 @@ module HmisCsvFixtures
       tmp_path = File.join(file_path, data_source.id.to_s)
       FileUtils.cp_r(source_file_path, tmp_path)
 
-      importer = if version == '2020'
-        HmisCsvTwentyTwenty::Loader::Loader.new(
-          file_path: tmp_path,
-          data_source_id: data_source.id,
-          deidentified: deidentified,
-        )
-      elsif version == 'AutoMigrate'
+      importer = if version == 'AutoMigrate'
         Importers::HmisAutoMigrate::Local.new(
           file_path: tmp_path,
           data_source_id: data_source.id,

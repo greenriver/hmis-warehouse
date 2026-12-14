@@ -83,7 +83,6 @@ class GrdaWarehouse::Utility
       HudReports::UniverseMember,
       HudReports::ReportCell,
       GrdaWarehouse::WarehouseReports::ReportDefinition,
-      HmisCsvValidation::Validation,
       GrdaWarehouse::Synthetic::Event,
       GrdaWarehouse::CustomImports::ImportFile,
       GrdaWarehouse::Upload,

@@ -9,7 +9,10 @@
 class SystemStatusController < ActionController::Base
   include LogRagePayloadBehavior
 
+  # Outside development, `rake test:sentry` sends test events to Sentry
   def exception
+    return head :not_found unless Rails.env.development?
+
     raise 'A forced exception for testing purposes.'
   end
 

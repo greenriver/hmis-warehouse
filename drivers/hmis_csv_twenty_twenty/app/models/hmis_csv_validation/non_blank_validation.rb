@@ -7,19 +7,6 @@
 # frozen_string_literal: true
 
 class HmisCsvValidation::NonBlankValidation < HmisCsvValidation::Validation
-  def self.check_validity!(item, column)
-    value = item[column]
-    return if value.present?
-
-    new(
-      importer_log_id: item['importer_log_id'],
-      source_id: item['source_id'],
-      source_type: item['source_type'],
-      status: "A value is required for #{column}",
-      validated_column: column,
-    )
-  end
-
   def self.title
     'Missing required value'
   end

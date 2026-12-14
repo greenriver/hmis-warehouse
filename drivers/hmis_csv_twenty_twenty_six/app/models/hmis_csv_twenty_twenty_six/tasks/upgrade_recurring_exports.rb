@@ -12,15 +12,28 @@ module HmisCsvTwentyTwentySix
       include NotifierConfig
 
       def self.upgrade!
-        exports = ::GrdaWarehouse::RecurringHmisExport.all.filter { |e| e.options['version'] == '2024' }
+        exports = ::GrdaWarehouse::RecurringHmisExport.order(:id).filter { |e| e.options.present? && e.options['version'].to_i < 2026 }
+        failed_ids = exports.reject { |export| upgrade_export(export) }.map(&:id)
+        return if exports.empty?
 
-        exports.each do |export|
-          updated_options = export.options.deep_dup
-          updated_options['version'] = '2026'
-          export.update!(options: updated_options)
-        end
+        message = "Updated #{exports.count - failed_ids.count} recurring HMIS exports to 2026"
+        message += ". Could not update #{failed_ids.count}, review in Sentry: #{failed_ids.join(', ')}" if failed_ids.any?
+        send_single_notification(message, 'UpgradeRecurringExports')
+      end
 
-        send_single_notification("Updated #{exports.count} recurring HMIS exports from 2024 to 2026", 'UpgradeRecurringExports') if exports.any?
+      # Returns false after reporting a failed save to Sentry, so one bad row doesn't stop the rest.
+      private_class_method def self.upgrade_export(export)
+        export.options = export.options.deep_dup.merge('version' => '2026')
+        # RecurringHmisExport#should_run? reads updated_at for an export that has never run
+        export.save!(touch: false)
+        true
+      rescue ActiveRecord::ActiveRecordError => e
+        Sentry.capture_exception_with_info(
+          e,
+          "RecurringHmisExport #{export.id} could not be upgraded to 2026",
+          { recurring_hmis_export_id: export.id },
+        )
+        false
       end
     end
   end

@@ -3,6 +3,7 @@ sources:
   - app/models/hud_reports/generator_base.rb
   - app/models/hud_reports/question_base.rb
   - app/models/hud_reports/report_instance.rb
+  - app/models/concerns/hud_reports/sub_report_parent.rb
   - drivers/hud_lsa/config/initializers/hud_lsa_feature.rb
   - drivers/hud_data_quality_report/config/initializers/hud_data_quality_report_feature.rb
   - app/models/hud_reports/universe_member.rb
@@ -134,6 +135,16 @@ The drilldown system provides shared infrastructure for consistent behavior acro
 
 Reports implement drilldowns by including the concern and providing report-specific configuration (export class, route helpers, scope preloading).
 
+### Links back to a parent report
+
+A report that runs HUD reports as part of its own run (CoC Mid-Year/End of Year, Project Pass/Fail) can give those reports a breadcrumb back to itself. To add this to another report:
+
+1. Pass `parent_report: self` to `HudReports::ReportInstance.from_filter`.
+2. Include `HudReports::SubReportParent`. It provides `sub_report_link`, which returns nil unless the viewer has the report definition (`self.class.url`) and the run in `viewable_by`. The definition check implies `can_view_any_reports?`.
+3. Implement private `sub_report_return(hud_report, table:, cell:)`, returning `{ label:, path: }` for the part of the report the HUD report fed. `table` and `cell` are set on a cell drill-down page; link to an element id on that row when the report has one.
+
+`hud_reports/_parent_report_crumb` asks `ReportInstance#parent_report_link` for the breadcrumb. It renders on the shared report page (`hud_reports/_show`), the shared cell drill-down header (`hud_reports/_cell_drilldown_header`, used by APR-family and SPM cells), and the APR, CE APR and CAPER question pages (`hud_apr/questions/result`). The SPM report and measure pages and the HOPWA CAPER question pages need the partial added before their sub-reports show it.
+
 ### Search and Export
 
 Drilldowns support optional client search by name, ID, or Personal ID. Snapshot models opt-in by implementing a search interface.
@@ -221,7 +232,7 @@ Registration has two halves. The initializer hash gates running (`RunReportJob` 
 
 Years differ in how much code survives:
 - **Inactive**: listed in the controller as inactive. Question code is intact and would run if queued from a console, but the UI does not offer it and `create` refuses it.
-- **Stub**: calculation code deleted. Existing reports open, download, and drill down; nothing runs. Examples are APR/CAPER/CE-APR FY2020 (questions have no `run_question!`), SPM FY2020/2023/2024, and HOPWA CAPER FY2024. Never use a stub as the template for a new year.
+- **Stub**: calculation code deleted. Existing reports open, download, and drill down; nothing runs. Examples are APR/CAPER/CE-APR FY2020 (questions have no `run_question!`), SPM FY2020/2023/2024, HOPWA CAPER FY2024, and HIC FY2022 (`run_question!` raises, and the HIC routes have no `create`; LSA HIC replaces it). Never use a stub as the template for a new year.
 
 Each year's default project types should come from `HudHelper.util` for that year's version (see [HUD Utility Versions](hud-utility-versions.md)). PIT FY2025 and HIC FY2022 still pin `'2024'`; don't copy that.
 

@@ -26,7 +26,7 @@ module IncomeBenefitsReport::WarehouseReports
       if previous_report&.options&.key?('filters')
         @filter.update(previous_report.options['filters'])
       else
-        @filter['project_type_codes'] = @report.default_project_types
+        @filter.project_type_codes = @report.default_project_types
       end
 
       # Make sure the form will work

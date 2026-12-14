@@ -57,6 +57,14 @@ RSpec.describe ContinuumSemiAnnualPerformance::EndOfYearReport, type: :model, ex
     expect(hud_report(report, :es).user_id).to eq(user.id)
   end
 
+  it 'records the report as the parent of every sub-report it ran' do
+    report = run
+
+    parents = report.hud_report_ids.transform_values { |id| HudReports::ReportInstance.find(id).parent_report }
+
+    expect(parents).to eq(es: report, rrh: report, ce_tab: report)
+  end
+
   it 'deletes its previous cells when run again instead of orphaning them' do
     report = run
     cell_count = SimpleReports::ReportCell.with_deleted.where(report_instance_id: report.id).count

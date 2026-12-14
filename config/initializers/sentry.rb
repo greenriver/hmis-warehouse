@@ -40,7 +40,7 @@ if sentry_dsn
           when /http/
             # for Rails applications, transaction_name would be the request's path (env["PATH_INFO"]) instead of "Controller#action"
             case transaction_context[:name]
-            when /\A\/system_status/
+            when /\A\/(hmis\/)?system_status/
               # skip logging health checks
               0.0
             when /\A\/messages\/poll/, '/'

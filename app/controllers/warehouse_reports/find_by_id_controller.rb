@@ -9,23 +9,33 @@
 module WarehouseReports
   class FindByIdController < ApplicationController
     include WarehouseReportAuthorization
+
+    MAX_IDS = 1_000
+    MAX_ID_DIGITS = 18
+
     def index
       @ids = []
       @clients = []
     end
 
     def search
-      if id_params[:id].blank?
+      @ids = parsed_ids
+      if @ids.size > MAX_IDS
+        flash.now[:alert] = "Search at most #{MAX_IDS} ids at a time."
         @clients = []
-      else
-        @ids = id_params[:id].strip.split(/\W+/)
-        @clients = client_source.where(id: @ids).
-          distinct.
-          pluck(*columns).map do |row|
-            Hash[columns.zip(row)]
-          end
+        return render(:search, formats: [:html], content_type: 'text/html')
       end
-      current_user.policy_context.preload_client_dependencies(@clients.map { |c| c[:id] })
+
+      source_client_ids = @ids.empty? ? [] : GrdaWarehouse::WarehouseClient.where(destination_id: @ids).pluck(:source_id)
+      @clients = if source_client_ids.empty?
+        []
+      else
+        client_source(source_client_ids).where(id: @ids).
+          select(:id, :data_source_id, :FirstName, :LastName, :SSN, :DOB, :VeteranStatus).
+          preload(:source_clients).
+          to_a
+      end
+      current_user.policy_context.preload_client_dependencies(@clients.map(&:id))
       respond_to do |format|
         format.html {}
         format.xlsx do
@@ -37,19 +47,15 @@ module WarehouseReports
     private def id_params
       params.require(:client)
     end
-    private def columns
-      [
-        :id,
-        :FirstName,
-        :LastName,
-        :SSN,
-        :DOB,
-        :VeteranStatus,
-      ]
+
+    private def parsed_ids
+      digit_runs = id_params[:id].to_s.scan(/\d+/)
+      in_range = digit_runs.reject { |digits| digits.sub(/\A0+/, '').length > MAX_ID_DIGITS }
+      in_range.map(&:to_i).uniq
     end
 
-    private def client_source
-      GrdaWarehouse::Hud::Client.destination
+    private def client_source(source_client_ids)
+      GrdaWarehouse::Hud::Client.destination.destination_visible_to(current_user, source_client_ids: source_client_ids)
     end
   end
 end

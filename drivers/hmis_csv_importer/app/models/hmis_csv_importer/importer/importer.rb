@@ -746,10 +746,12 @@ module HmisCsvImporter::Importer
       cleanups.sort_by.with_index { |cleanup_klass, index| [cleanup_klass.run_order, index] }
     end
 
-    # Lets a data source's cleanups and aggregators narrow the warehouse rows an import may delete for a file.
+    # Lets the staging class, a data source's cleanups and its aggregators narrow the warehouse rows an
+    # import may delete for a file. The staging class narrows first.
     # Applied only at delete time, so rows outside the narrowed scope still go through the
     # unchanged, incoming-older, and update checks when the file sends them.
     private def narrow_deletable_scope(klass, scope)
+      scope = klass.narrow_deletable_scope(scope, date_range: date_range) if klass.respond_to?(:narrow_deletable_scope)
       scope = Array(cleanups_from_class(klass, data_source)).inject(scope) do |narrowed, cleanup_klass|
         next narrowed unless cleanup_klass.respond_to?(:narrow_deletable_scope)
 

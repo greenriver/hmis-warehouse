@@ -40,7 +40,7 @@ class App.WarehouseReports.Rrh.Destination
 
       if row?
         bg_color = color(row.id)
-        box = "<td class='name'><svg><rect style='fill:#{bg_color}' width='10' height='10'></rect></svg>#{row.name}</td>"
+        box = "<td class='name'><svg><rect style='fill:#{bg_color}' width='10' height='10'></rect></svg>#{App.util.escapeHtml(row.name)}</td>"
         value = "<td>#{row.value} (#{d3.format(".0%")(row.ratio)})</td>"
         details = "<td class='text-left'>#{@_destination_list(row.name)}</td>"
         html += box
@@ -55,13 +55,11 @@ class App.WarehouseReports.Rrh.Destination
   _destination_list: (name) =>
     destinations = @data.support[name]?.detailed_destinations
     return '' unless destinations?
-    "<ul>#{("<li>#{k} (#{v})</li>" for k, v of destinations).join('')}</ul>"
+    "<ul>#{("<li>#{App.util.escapeHtml(k)} (#{App.util.escapeHtml(v)})</li>" for k, v of destinations).join('')}</ul>"
 
   _follow_link: (d, e) =>
     return unless @support_url.length > 1
-    url = @support_url + encodeURI("&destination=#{d.id}")
+    url = @support_url + "&destination=#{encodeURIComponent(d.id)}"
     # console.log(d, @data, url)
 
-    $('.modal .modal-content').html('Loading...')
-    $('.modal').modal('show')
-    $('.modal .modal-content').load(url)
+    window.ajaxModalInstance.loadUrl(url)

@@ -31,6 +31,30 @@ module HmisCsvImporter::GrdaWarehouse
           'processing...'
         end
       end
+
+      # Logs written before FY2026 have no version; infer it from the loader class names in files.
+      def hmis_csv_version(log = importer_log)
+        return log.version if log&.version.present?
+
+        klass_name = files.first.first
+        if klass_name.include?('TwentyTwentyFour::')
+          '2024'
+        elsif klass_name.include?('TwentyTwentyTwo::')
+          '2022'
+        elsif klass_name.include?('TwentyTwenty::')
+          '2020'
+        else
+          raise "Unknown Importer: #{klass_name}"
+        end
+      end
+
+      # Only importers still supported (MINIMUM_IMPORT_VERSION and newer) can resume a paused import.
+      # Reads the stored version because inference from files raises on older logs with empty or unknown files.
+      def resumable?
+        return false unless importer_log&.paused?
+
+        importer_log.version.to_i >= ::Importers::HmisAutoMigrate::MINIMUM_IMPORT_VERSION
+      end
     end
   end
 end

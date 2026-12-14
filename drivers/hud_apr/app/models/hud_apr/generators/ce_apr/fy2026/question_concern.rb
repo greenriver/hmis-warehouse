@@ -34,47 +34,61 @@ module HudApr::Generators::CeApr::Fy2026::QuestionConcern
     end
 
     private def clients_with_enrollments(batch, scope: enrollment_scope, preloads: CE_ENROLLMENT_PRELOADS)
-      client_ids = batch.map(&:id)
-      assessed_clients = scope.
-        joins(:project, enrollment: :assessments).
-        preload(**preloads).
-        merge(GrdaWarehouse::Hud::Project.coc_funded).
-        where(client_id: client_ids).
-        order(as_t[:AssessmentDate].asc).
-        group_by(&:client_id).
-        transform_values { |enrollments| enrollments.select { |enrollment| nbn_with_service?(enrollment) } }.
-        reject { |_, enrollments| enrollments.empty? }
+      with_service_history_snapshot do
+        client_ids = batch.map(&:id)
+        assessed_enrollments = scope.
+          joins(:project, enrollment: :assessments).
+          preload(**preloads).
+          merge(GrdaWarehouse::Hud::Project.coc_funded).
+          where(client_id: client_ids).
+          order(as_t[:AssessmentDate].asc).
+          to_a
+        # Filter before building household_keys, so a client dropped by the service check doesn't pull
+        # their household members into the second list
+        assessed_clients = with_active_service(assessed_enrollments).group_by(&:client_id)
 
-      other_client_ids = client_ids - assessed_clients.keys
-      household_keys = assessed_clients.values.map(&:last).map { |enrollment| [enrollment.data_source_id, enrollment.household_id] }
+        other_client_ids = client_ids - assessed_clients.keys
+        household_keys = assessed_clients.values.map(&:last).map { |enrollment| [enrollment.data_source_id, enrollment.household_id] }
 
-      other_household_members = scope.
+        other_household_members = ce_household_member_enrollments(
+          scope,
+          preloads,
+          other_client_ids,
+          household_keys,
+        )
+
+        non_household_client_ids = other_client_ids - other_household_members.keys
+
+        non_household_enrollments = scope.
+          joins(:project).
+          preload(**preloads).
+          merge(GrdaWarehouse::Hud::Project.coc_funded).
+          where(client_id: non_household_client_ids).
+          order(first_date_in_program: :asc).
+          to_a
+        non_household_members = with_active_service(non_household_enrollments).group_by(&:client_id)
+
+        assessed_clients.
+          merge(other_household_members).
+          merge(non_household_members)
+      end
+    end
+
+    # Enrollments for clients in the batch who share a household with an assessed client, grouped by client_id
+    private def ce_household_member_enrollments(scope, preloads, client_ids, household_keys)
+      # An empty tuple list renders as `AND ()`, which is invalid SQL
+      return {} if household_keys.empty?
+
+      household_enrollments = scope.
         joins(:project).
         preload(**preloads).
         merge(GrdaWarehouse::Hud::Project.coc_funded).
         where.not(household_id: nil).
-        where(client_id: other_client_ids).
+        where(client_id: client_ids).
         where([:data_source_id, :household_id] => household_keys).
         order(first_date_in_program: :asc).
-        group_by(&:client_id).
-        transform_values { |enrollments| enrollments.select { |enrollment| nbn_with_service?(enrollment) } }.
-        reject { |_, enrollments| enrollments.empty? }
-
-      non_household_client_ids = other_client_ids - other_household_members.keys
-
-      non_household_members = scope.
-        joins(:project).
-        preload(**preloads).
-        merge(GrdaWarehouse::Hud::Project.coc_funded).
-        where(client_id: non_household_client_ids).
-        order(first_date_in_program: :asc).
-        group_by(&:client_id).
-        transform_values { |enrollments| enrollments.select { |enrollment| nbn_with_service?(enrollment) } }.
-        reject { |_, enrollments| enrollments.empty? }
-
-      assessed_clients.
-        merge(other_household_members).
-        merge(non_household_members)
+        to_a
+      with_active_service(household_enrollments).group_by(&:client_id)
     end
 
     # private def enrollment_scope_without_preloads

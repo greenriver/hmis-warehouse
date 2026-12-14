@@ -11,7 +11,7 @@
           %th= key.to_s.humanize
     %tbody
       - @data.each do |id, values|
-        - pii = GrdaWarehouse::PiiProvider.from_attributes(policy: current_user.reporting_policy_for_project(project_id: nil, client_id: id), first_name: values[:first_name], last_name: values[:last_name])
+        - pii = GrdaWarehouse::PiiProvider.from_attributes(policy: current_user.reporting_policy_for_client(client: @clients[id]), first_name: values[:first_name], last_name: values[:last_name])
         %tr
         - columns.each do |key|
           - if key == :client_id

@@ -2050,29 +2050,6 @@
     {
       "warning_type": "SQL Injection",
       "warning_code": 0,
-      "fingerprint": "e2e1114f02366f89e3a47f9a2368ef4d01d7b1f19ca5e5d715648aab9c8f0fb7",
-      "check_name": "SQL",
-      "message": "Possible SQL injection",
-      "file": "drivers/hmis_csv_importer/app/models/hmis_csv_importer/aggregated/enrollment.rb",
-      "line": 50,
-      "link": "https://brakemanscanner.org/docs/warning_types/sql_injection/",
-      "code": "connection.execute(\"INSERT INTO hmis_aggregated_enrollments (#{((HmisCsvTwentyTwenty::Aggregated::Enrollment.column_names & HmisCsvImporter::Aggregated::Enrollment.column_names) - [\"id\"]).map do\n connection.quote_column_name(name)\n end.join(\", \")}) SELECT #{((HmisCsvTwentyTwenty::Aggregated::Enrollment.column_names & HmisCsvImporter::Aggregated::Enrollment.column_names) - [\"id\"]).map do\n connection.quote_column_name(name)\n end.join(\", \")} FROM hmis_2020_aggregated_enrollments\")",
-      "render_path": null,
-      "location": {
-        "type": "method",
-        "class": "HmisCsvImporter::Aggregated::Enrollment",
-        "method": "HmisCsvImporter::Aggregated::Enrollment.migrate_to_unversioned"
-      },
-      "user_input": "(HmisCsvTwentyTwenty::Aggregated::Enrollment.column_names & HmisCsvImporter::Aggregated::Enrollment.column_names)",
-      "confidence": "High",
-      "cwe_id": [
-        89
-      ],
-      "note": ""
-    },
-    {
-      "warning_type": "SQL Injection",
-      "warning_code": 0,
       "fingerprint": "e3ce0a7baa215616359faf56fd7e7ad420a3ca38669ed5fe226f241626597710",
       "check_name": "SQL",
       "message": "Possible SQL injection",
