@@ -290,6 +290,20 @@ module DeviseUser
       ENV.fetch('SKIP_SESSION_LIMITABLE', false) == 'true'
     end
 
+    # Replaces the session_limitable token only while it still equals +from+, the signing-out session's
+    # token, so a session that a newer sign-in displaced cannot sign the newer one out. The check and
+    # the write are one statement.
+    def rotate_unique_session_id!(from:)
+      column = unique_session_id_column
+      self.class.where(:id => id, column => from).update_all(column => Devise.friendly_token)
+    end
+
+    # The users column this model's session_limitable token lives in. Named directly rather than
+    # through alias_attribute, which Hmis::User uses to point unique_session_id at its own column.
+    def unique_session_id_column
+      :unique_session_id
+    end
+
     def inactive?
       return true unless active?
 

@@ -24,16 +24,12 @@ module Hmis::Concerns::DeviseHmisCurrentUser
     end
 
     # A session still holding the old token is signed out by session_limitable on its next request, even
-    # if a write that began before sign-out restores it. Only the current session rotates, so signing out a
-    # session that a newer sign-in displaced leaves the newer one intact. The conditional update makes the
-    # check and the rotation one statement. Hmis::User and User share the users table, so the column is
-    # named rather than going through alias_attribute.
+    # if a write that began before sign-out restores it.
     def rotate_session_token
       user = warden.user(scope: :hmis_user, run_callbacks: false)
       return unless user
 
-      Hmis::User.where(id: user.id, hmis_unique_session_id: warden.session(:hmis_user)['unique_session_id']).
-        update_all(hmis_unique_session_id: Devise.friendly_token)
+      user.rotate_unique_session_id!(from: warden.session(:hmis_user)['unique_session_id'])
     end
 
     # Defined only because Hmis::UsersController#show calls it on both arms.
