@@ -104,6 +104,18 @@ module DeviseCurrentUser
       nil
     end
 
+    # Gives this session a new session_limitable token, so a copy of the session written back by a
+    # request that began earlier is signed out on its next request. The warden user is the signed-in
+    # user, not the one being impersonated.
+    def renew_session_token
+      user = warden.user(scope: :user, run_callbacks: false)
+      return unless user
+
+      scope_session = warden.session(:user)
+      token = user.rotate_unique_session_id!(from: scope_session['unique_session_id'])
+      scope_session['unique_session_id'] = token if token
+    end
+
     # don't extend the user's session if its an ajax request.
     def skip_timeout
       request.env['devise.skip_trackable'] = true if request.xhr?
