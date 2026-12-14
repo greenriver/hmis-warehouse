@@ -301,7 +301,7 @@ RSpec.shared_context 'SystemSpecHelper' do
         visit return_path
         begin
           yield
-        rescue RSpec::Expectations::ExpectationNotMetError, Capybara::ExpectationNotMet, Capybara::ElementNotFound
+        rescue RSpec::Expectations::ExpectationNotMetError, Capybara::ElementNotFound
           save_extra_session_screenshot(user)
           raise
         end
@@ -316,6 +316,9 @@ RSpec.shared_context 'SystemSpecHelper' do
     FileUtils.mkdir_p(File.join(Capybara.save_path, 'screenshots'))
     # A relative path is resolved under Capybara.save_path.
     page.save_screenshot("screenshots/failures_extra_session_user_#{user.id}_#{Time.current.to_i}.png") # rubocop:disable Lint/Debugger
+  rescue Ferrum::Error, SystemCallError => e
+    # A failed screenshot logs a warning and does not replace the original failure.
+    warn "Extra-session screenshot failed: #{e.class}: #{e.message}"
   end
 
   def with_hidden
