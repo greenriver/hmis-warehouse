@@ -296,14 +296,14 @@ RSpec.describe 'HMIS JWT wiring', :jwt_only, type: :request do
       expect(controller.impersonating?).to eq(false)
     end
 
-    # allow_forgery_protection is false in the test environment (config/environments/test.rb:55),
-    # so this turns it on; otherwise the example passes whether or not the POST is verified.
+    # The test environment turns allow_forgery_protection off, so without this the POST is never verified.
     describe 'CSRF verification' do
       around do |example|
+        original = ActionController::Base.allow_forgery_protection
         ActionController::Base.allow_forgery_protection = true
         example.run
       ensure
-        ActionController::Base.allow_forgery_protection = false
+        ActionController::Base.allow_forgery_protection = original
       end
 
       it 'returns a JSON 401 for an HMIS POST that fails CSRF' do
