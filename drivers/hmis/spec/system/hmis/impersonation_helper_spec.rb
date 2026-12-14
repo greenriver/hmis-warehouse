@@ -105,6 +105,18 @@ RSpec.feature 'HMIS impersonation helper', type: :system do
     expect(page).to have_content(admin.full_name)
   end
 
+  it 'returns the calling session to its URL including the query string' do
+    visit '/?tab=extra'
+    expect(page).to have_current_path('/?tab=extra')
+
+    in_session_as(provider) do
+      expect(page).to have_content(provider.full_name)
+      expect(page).to have_current_path('/?tab=extra')
+    end
+
+    expect(page).to have_current_path('/?tab=extra')
+  end
+
   # Orders the two session writes at the store: the impersonation request writes first, then
   # waits for the held GET /hmis/user.json to write its older copy over it. Stubs are
   # any_instance because Rails builds the controllers and session store inside the server thread.

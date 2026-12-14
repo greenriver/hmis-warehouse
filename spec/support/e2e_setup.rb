@@ -245,7 +245,7 @@ RSpec.shared_context 'SystemSpecHelper' do
 
       # Reload inside the loop: requests cancelled by the navigation still finish on the server
       # and write their session, so they must be done before the state check.
-      visit current_path
+      visit current_request_path
       wait_for_network_quiet
 
       last_state = hmis_session_state
@@ -258,6 +258,10 @@ RSpec.shared_context 'SystemSpecHelper' do
           "expected impersonating=#{impersonating} name=#{expected_name.inspect}, " \
           "last state impersonating=#{last_state['impersonating']} name=#{last_state['name']}, " \
           "last response #{last_response['status']} #{last_response['body']}"
+  end
+
+  def current_request_path
+    URI.parse(current_url).request_uri
   end
 
   # Impersonate the given user by calling the impersonation endpoint with JS fetch, instead of
@@ -282,9 +286,10 @@ RSpec.shared_context 'SystemSpecHelper' do
   # is shared across calls and signs in again only when the user changes. The calling session stays
   # signed in as it was and is reloaded afterward so it shows what the block changed.
   # The block must leave that session signed in as `user`; the next call for the same user skips sign-in.
-  # If the block raises, the reload is skipped.
+  # If the block raises, the reload is skipped. A failed expectation or missing element in the block
+  # saves a screenshot of the extra session next to the failure screenshot of the calling session.
   def in_session_as(user)
-    return_path = current_path
+    return_path = current_request_path
 
     Capybara.using_driver(E2eTests::EXTRA_SESSION_DRIVER_NAME) do
       Capybara.using_session(:extra_session) do
@@ -294,12 +299,23 @@ RSpec.shared_context 'SystemSpecHelper' do
           @extra_session_user_id = user.id
         end
         visit return_path
-        yield
+        begin
+          yield
+        rescue RSpec::Expectations::ExpectationNotMetError, Capybara::ExpectationNotMet, Capybara::ElementNotFound
+          save_extra_session_screenshot(user)
+          raise
+        end
       end
     end
 
     visit return_path
     wait_for_network_quiet
+  end
+
+  def save_extra_session_screenshot(user)
+    FileUtils.mkdir_p(File.join(Capybara.save_path, 'screenshots'))
+    # A relative path is resolved under Capybara.save_path.
+    page.save_screenshot("screenshots/failures_extra_session_user_#{user.id}_#{Time.current.to_i}.png") # rubocop:disable Lint/Debugger
   end
 
   def with_hidden
