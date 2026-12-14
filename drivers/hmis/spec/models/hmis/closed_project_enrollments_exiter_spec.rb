@@ -29,8 +29,11 @@ RSpec.describe Hmis::ClosedProjectEnrollmentsExiter, type: :model do
     described_class.call(project: p1, acting_user: acting_user)
   end
 
-  def expect_skipped(result, household_id, reason)
-    expect(result.skipped_households.map(&:to_h)).to include({ household_id: household_id, enrollment_id: nil, reason: described_class::SKIP_REASONS.fetch(reason) })
+  def expect_skipped(result, enrollments, reason)
+    expected = Array.wrap(enrollments).map do |enrollment|
+      { enrollment_id: enrollment.id, client_id: enrollment.client.id, reason: described_class::SKIP_REASONS.fetch(reason) }
+    end
+    expect(result.skipped_enrollments.map(&:to_h)).to include(*expected)
   end
 
   it 'exits every open household on the project end date, attributed to the acting user' do
@@ -43,7 +46,7 @@ RSpec.describe Hmis::ClosedProjectEnrollmentsExiter, type: :model do
 
     expect(result.exited_household_ids).to contain_exactly(hh1.first.household_id, hh2.first.household_id)
     expect(result.exited_enrollment_count).to eq(3)
-    expect(result.skipped_households).to be_empty
+    expect(result.skipped_enrollments).to be_empty
 
     acting_hud_user_id = Hmis::Hud::User.from_user(acting_user).user_id
     (hh1 + hh2).each do |enrollment|
@@ -70,23 +73,25 @@ RSpec.describe Hmis::ClosedProjectEnrollmentsExiter, type: :model do
     expect(other.reload.exit).to be_nil
   end
 
-  it 'skips a household with an incomplete enrollment' do
+  it 'skips a household with an incomplete enrollment, listing only its complete enrollments' do
     hoh = create_household.first
-    create :hmis_hud_wip_enrollment, data_source: ds1, project: p1, user: u1, household_id: hoh.household_id, relationship_to_hoh: 2, entry_date: entry_date
+    wip = create :hmis_hud_wip_enrollment, data_source: ds1, project: p1, user: u1, household_id: hoh.household_id, relationship_to_hoh: 2, entry_date: entry_date
 
     result = run_exiter
 
     expect(hoh.reload.exit).to be_nil
-    expect_skipped(result, hoh.household_id, :incomplete_enrollment)
+    expect_skipped(result, hoh, :incomplete_enrollment)
+    expect(result.skipped_enrollments.map(&:enrollment_id)).not_to include(wip.id)
   end
 
-  it 'skips a household with a member who entered after the end date' do
+  it 'skips a household with a member who entered after the end date, listing every member' do
     household = create_household(entry_dates: [entry_date, end_date + 1.day])
 
     result = run_exiter
 
     expect(household.map { |e| e.reload.exit }).to all(be_nil)
-    expect_skipped(result, household.first.household_id, :entry_after_end_date)
+    expect(result.skipped_enrollments.size).to eq(2)
+    expect_skipped(result, household, :entry_after_end_date)
   end
 
   context 'when a member entered on the end date' do
@@ -96,7 +101,7 @@ RSpec.describe Hmis::ClosedProjectEnrollmentsExiter, type: :model do
       result = run_exiter
 
       expect(household.map { |e| e.reload.exit }).to all(be_nil)
-      expect_skipped(result, household.first.household_id, :same_day_exit)
+      expect_skipped(result, household, :same_day_exit)
     end
 
     context 'in a project that allows same-day exits' do
@@ -106,7 +111,7 @@ RSpec.describe Hmis::ClosedProjectEnrollmentsExiter, type: :model do
         result = run_exiter
 
         expect(household.map { |e| e.reload.exit&.exit_date }).to all(eq(end_date))
-        expect(result.skipped_households).to be_empty
+        expect(result.skipped_enrollments).to be_empty
       end
     end
   end
@@ -123,7 +128,7 @@ RSpec.describe Hmis::ClosedProjectEnrollmentsExiter, type: :model do
       result = run_exiter
 
       expect(household.map { |e| e.reload.exit }).to all(be_nil)
-      expect_skipped(result, household.first.household_id, :active_ce_referral)
+      expect_skipped(result, household, :active_ce_referral)
     end
 
     it 'skips the household when a member is the target of the referral' do
@@ -133,7 +138,7 @@ RSpec.describe Hmis::ClosedProjectEnrollmentsExiter, type: :model do
       result = run_exiter
 
       expect(household.map { |e| e.reload.exit }).to all(be_nil)
-      expect_skipped(result, household.first.household_id, :active_ce_referral)
+      expect_skipped(result, household, :active_ce_referral)
     end
 
     it 'exits the household when the referral is not active' do
@@ -147,7 +152,7 @@ RSpec.describe Hmis::ClosedProjectEnrollmentsExiter, type: :model do
   end
 
   [nil, ''].each do |blank_household_id|
-    it "skips an enrollment with HouseholdID #{blank_household_id.inspect} by enrollment id and exits the remaining households" do
+    it "skips an enrollment with HouseholdID #{blank_household_id.inspect} and exits the remaining households" do
       exitable = create_household.first
       missing = create_household.first
       missing.update_column(:HouseholdID, blank_household_id)
@@ -157,8 +162,8 @@ RSpec.describe Hmis::ClosedProjectEnrollmentsExiter, type: :model do
       expect(exitable.reload.exit.exit_date).to eq(end_date)
       expect(missing.reload.exit).to be_nil
       expect(result.exited_household_ids).to eq([exitable.household_id])
-      expect(result.skipped_households.map(&:to_h)).to contain_exactly(
-        { household_id: nil, enrollment_id: missing.id, reason: described_class::SKIP_REASONS.fetch(:missing_household_id) },
+      expect(result.skipped_enrollments.map(&:to_h)).to contain_exactly(
+        { enrollment_id: missing.id, client_id: missing.client.id, reason: described_class::SKIP_REASONS.fetch(:missing_household_id) },
       )
     end
   end
@@ -186,7 +191,7 @@ RSpec.describe Hmis::ClosedProjectEnrollmentsExiter, type: :model do
 
     expect(result.exited_household_ids).to contain_exactly(households.first.household_id, households.third.household_id)
     expect(result.exited_enrollment_count).to eq(2)
-    expect_skipped(result, failing.household_id, :exit_failed)
+    expect_skipped(result, failing, :exit_failed)
     expect(failing.reload.exit).to be_nil
   end
 

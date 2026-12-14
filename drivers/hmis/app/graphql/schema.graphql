@@ -4863,7 +4863,7 @@ type ExitClosedProjectEnrollmentsPayload {
   exitedEnrollmentCount: Int
   exitedHouseholdCount: Int
   project: Project
-  skippedHouseholds: [SkippedHousehold!]
+  skippedEnrollments: [SkippedEnrollment!]
 }
 
 """
@@ -7456,7 +7456,8 @@ type Mutation {
 
   """
   Exit all open households in a closed project on the project operating end
-  date. Households that cannot be exited are left open and returned with a reason.
+  date. Households that cannot be exited are left open, and their open
+  enrollments are returned with a reason.
   """
   exitClosedProjectEnrollments(projectId: ID!): ExitClosedProjectEnrollmentsPayload
 
@@ -12730,16 +12731,12 @@ enum SexualOrientation {
 }
 
 """
-A household that was left open by a bulk exit, with the reason it was skipped
+An enrollment that was left open by a bulk exit, with the reason its household was skipped
 """
-type SkippedHousehold {
-  """
-  Set only for an enrollment with no Household ID, which also has a null householdId
-  """
-  enrollmentId: ID
-  householdId: ID
+type SkippedEnrollment {
+  clientId: ID
+  enrollmentId: ID!
   reason: String!
-  shortHouseholdId: String
 }
 
 """

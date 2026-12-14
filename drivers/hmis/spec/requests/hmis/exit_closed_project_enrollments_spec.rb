@@ -27,10 +27,9 @@ RSpec.describe 'ExitClosedProjectEnrollments mutation', type: :request do
           }
           exitedHouseholdCount
           exitedEnrollmentCount
-          skippedHouseholds {
-            householdId
-            shortHouseholdId
+          skippedEnrollments {
             enrollmentId
+            clientId
             reason
           }
           errors {
@@ -63,11 +62,10 @@ RSpec.describe 'ExitClosedProjectEnrollments mutation', type: :request do
       expect(payload['project']['id']).to eq(p1.id.to_s)
       expect(payload['exitedHouseholdCount']).to eq(1)
       expect(payload['exitedEnrollmentCount']).to eq(1)
-      expect(payload['skippedHouseholds']).to contain_exactly(
+      expect(payload['skippedEnrollments']).to contain_exactly(
         {
-          'householdId' => e2.household_id,
-          'shortHouseholdId' => Hmis::Hud::Household.short_id(e2.household_id),
-          'enrollmentId' => nil,
+          'enrollmentId' => e2.id.to_s,
+          'clientId' => e2.client.id.to_s,
           'reason' => Hmis::ClosedProjectEnrollmentsExiter::SKIP_REASONS[:entry_after_end_date],
         },
       )
@@ -76,18 +74,17 @@ RSpec.describe 'ExitClosedProjectEnrollments mutation', type: :request do
       expect(e2.reload.exit).to be_nil
     end
 
-    it 'reports an enrollment with no HouseholdID by enrollment id' do
+    it 'reports an enrollment with no HouseholdID' do
       e2.update_column(:HouseholdID, nil)
 
       response, result = perform_mutation
       expect(response.status).to eq(200), result.inspect
       payload = result.dig('data', 'exitClosedProjectEnrollments')
 
-      expect(payload['skippedHouseholds']).to contain_exactly(
+      expect(payload['skippedEnrollments']).to contain_exactly(
         {
-          'householdId' => nil,
-          'shortHouseholdId' => nil,
           'enrollmentId' => e2.id.to_s,
+          'clientId' => e2.client.id.to_s,
           'reason' => Hmis::ClosedProjectEnrollmentsExiter::SKIP_REASONS[:missing_household_id],
         },
       )

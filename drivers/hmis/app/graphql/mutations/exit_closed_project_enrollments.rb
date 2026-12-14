@@ -8,13 +8,13 @@
 
 module Mutations
   class ExitClosedProjectEnrollments < CleanBaseMutation
-    description 'Exit all open households in a closed project on the project operating end date. Households that cannot be exited are left open and returned with a reason.'
+    description 'Exit all open households in a closed project on the project operating end date. Households that cannot be exited are left open, and their open enrollments are returned with a reason.'
     argument :project_id, ID, required: true
 
     field :project, Types::HmisSchema::Project, null: true
     field :exited_household_count, Integer, null: true
     field :exited_enrollment_count, Integer, null: true
-    field :skipped_households, [Types::HmisSchema::SkippedHousehold], null: true
+    field :skipped_enrollments, [Types::HmisSchema::SkippedEnrollment], null: true
 
     def resolve(project_id:)
       project = Hmis::Hud::Project.viewable_by(current_user).find_by(id: project_id)
@@ -38,7 +38,7 @@ module Mutations
         project: project,
         exited_household_count: result.exited_household_ids.size,
         exited_enrollment_count: result.exited_enrollment_count,
-        skipped_households: result.skipped_households,
+        skipped_enrollments: result.skipped_enrollments,
       }
     end
   end
