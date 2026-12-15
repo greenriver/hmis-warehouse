@@ -61,10 +61,10 @@ module HmisExternalApis::ExternalFormsHelper
     render partial_path('form/actions')
   end
 
-  def render_form_fieldset(legend:, required: false, &block)
-    tag.fieldset do
+  def render_form_fieldset(legend:, required: false, data: nil, &block)
+    tag.fieldset(data: data) do
       safe_join(
-        [tag.legend(legend, class: required && 'required'), capture(&block)],
+        [tag.legend(legend, class: ('required' if required)), capture(&block)],
         "\n",
       )
     end
@@ -79,10 +79,9 @@ module HmisExternalApis::ExternalFormsHelper
     render partial_path('form/checkbox'), label: label, name: name, html_id: next_html_id, required: required
   end
 
-  def render_dependent_block(conditions:, &block)
+  def render_dependent_block(conditions:, enable_behavior:, &block)
     content = capture(&block)
-    content_tag(:div, content, class: 'dependent-form-group fade-effect')
-    render partial_path('form/dependent_group'), content: content, html_id: next_html_id, conditions: conditions
+    render partial_path('form/dependent_group'), content: content, html_id: next_html_id, conditions: conditions, enable_behavior: enable_behavior
   end
 
   def next_html_id

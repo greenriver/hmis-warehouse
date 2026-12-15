@@ -1,6 +1,7 @@
 ---
 sources:
   - drivers/hmis_external_apis/app/models/hmis_external_apis/external_forms/form_generator.rb
+  - drivers/hmis_external_apis/app/assets/javascripts/external_forms.js
   - drivers/hmis_external_apis/app/models/hmis_external_apis/external_forms/form_submission.rb
   - drivers/hmis_external_apis/app/models/hmis_external_apis/external_forms/config.rb
   - drivers/hmis_external_apis/app/jobs/hmis_external_apis/publish_external_forms_job.rb
@@ -105,7 +106,8 @@ The AWS pieces live outside this repository: the presign Lambda and its API Gate
 
 - **Item types:** `STRING`, `TEXT`, `DATE`, `INTEGER`, `BOOLEAN`, `CHOICE`, `GROUP`, `DISPLAY` and `GEOLOCATION`.
 - **`CHOICE` components:** `DROPDOWN` (the default) and `RADIO_BUTTONS`.
-- **`enable_when`:** only `question` plus `answer_code` with the `EQUAL` operator.
+- **`enable_when`:** only `question` plus `answer_code` with the `EQUAL` operator, combined by `enable_behavior` `ANY` or `ALL`.
+- **`required` on a group:** only on an `INPUT_GROUP`, where the submitter must check at least one of its checkboxes. Other items in the group, such as a text box, don't count. The definition schema rejects `required` on other group components.
 - **`pick_list_reference`:** only HUD enums (`Types::HmisSchema::Enums::Hud::*`) and `Types::HmisSchema::Enums::*`. Anything else needs `pick_list_options`.
 
 ## Gotchas

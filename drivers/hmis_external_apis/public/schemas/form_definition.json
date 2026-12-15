@@ -902,6 +902,26 @@
               "type": "boolean"
             }
           }
+        },
+        {
+          "$comment": "required is allowed only on INPUT_GROUP. External forms render it as 'select at least one checkbox'. HMIS ignores it on groups.",
+          "if": {
+            "required": [
+              "component"
+            ],
+            "properties": {
+              "component": {
+                "const": "INPUT_GROUP"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "required": {
+                "type": "boolean"
+              }
+            }
+          }
         }
       ]
     },

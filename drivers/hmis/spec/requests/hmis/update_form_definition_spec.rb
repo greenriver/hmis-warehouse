@@ -45,6 +45,34 @@ RSpec.describe Hmis::GraphqlController, type: :request do
     expect(result.dig('data', 'updateFormDefinition', 'errors')).to be_empty
   end
 
+  it 'keeps required on an INPUT_GROUP' do
+    checkbox_item = {
+      '__typename' => 'FormItem',
+      'linkId' => 'group_checkbox',
+      'type' => 'BOOLEAN',
+      'text' => 'Checkbox',
+      'required' => false,
+      'disabledDisplay' => 'HIDDEN',
+    }
+    input_group = {
+      '__typename' => 'FormItem',
+      'linkId' => 'checkbox_group',
+      'type' => 'GROUP',
+      'component' => 'INPUT_GROUP',
+      'text' => 'Select at least one',
+      'required' => true,
+      'hidden' => false,
+      'disabledDisplay' => 'HIDDEN',
+      'item' => [checkbox_item],
+    }
+    definition = { '__typename' => 'FormDefinitionJson', 'item' => [input_group] }
+
+    response, result = post_graphql(id: fd1.id, input: { definition: definition.to_json }) { mutation }
+    expect(response.status).to eq(200), result.inspect
+    expect(result.dig('data', 'updateFormDefinition', 'errors')).to be_empty
+    expect(fd1.reload.definition.dig('item', 0, 'required')).to be true
+  end
+
   it 'should work when converting nested attributes like autofill_when' do
     input = {
       definition: '{ "__typename": "FormDefinitionJson", "item": [ { "__typename": "FormItem", "linkId": "yes_or_no", "type": "CHOICE", "component": "CHECKBOX", "text": "Yes or no?", "required": false, "warnIfEmpty": false, "hidden": false, "readOnly": false, "repeats": false, "pickListReference": "NoYesMissing", "disabledDisplay": "HIDDEN" }, { "__typename": "FormItem", "linkId": "maybe", "type": "CHOICE", "component": "CHECKBOX", "text": "Maybe", "required": false, "warnIfEmpty": false, "hidden": false, "readOnly": false, "repeats": false, "pickListReference": "NoYesMissing", "disabledDisplay": "HIDDEN", "autofillValues": [ { "__typename": "AutofillValue", "valueCode": "YES", "autofillBehavior": "ALL", "autofillWhen": [ { "__typename": "EnableWhen", "question": "yes_or_no", "operator": "EQUAL", "answerCode": "YES" } ] } ] } ] }',

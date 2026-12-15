@@ -57,6 +57,7 @@ RSpec.feature 'External form in the browser', type: :rails_system, js: true do
     fill_in 'How many nights (required)', with: '3' unless except.include?(:integer)
     fill_in_date('Date of contact (required)', month: '3', day: '7', year: '2020') unless except.include?(:date)
     check 'I agree to the terms' unless except.include?(:boolean)
+    check 'Social Security card' unless except.include?(:document_ssn)
     choose 'Yes' unless except.include?(:radio)
     select 'Yes', from: 'Are you a veteran?' unless except.include?(:dropdown)
   end
@@ -144,8 +145,6 @@ RSpec.feature 'External form in the browser', type: :rails_system, js: true do
     end
 
     it 'does not block submit after an impossible date is entered in a block that is then hidden' do
-      pending 'bug: hiding a block leaves is-invalid on the date message div, and the submit handler counts every .is-invalid'
-
       fill_in_required_fields(except: [:radio])
       choose 'No'
       fill_in 'Why no pet?', with: 'Allergies'
@@ -191,12 +190,10 @@ RSpec.feature 'External form in the browser', type: :rails_system, js: true do
       end
     end
 
-    # `required` on an INPUT_GROUP itself can't be published today (the definition schema rejects it; see
-    # form_rendering_spec.rb). This covers a required checkbox inside a group.
+    # This covers a required checkbox inside an optional group. For `required` on the INPUT_GROUP itself
+    # ("select at least one"), see 'required checkbox groups' below.
     it 'blocks submit when a required INPUT_GROUP checkbox is unchecked' do
-      pending 'bug: FormGenerator#render_form_group skips the needs-validation wrapper for INPUT_GROUP children'
-
-      fill_in_required_fields
+      fill_in_required_fields(except: [:document_ssn])
       submit_external_form
 
       expect_submit_blocked_by('input[type="checkbox"][name="ext_spec_document_ssn"]')
@@ -246,8 +243,6 @@ RSpec.feature 'External form in the browser', type: :rails_system, js: true do
     end
 
     it 'shows the enable_behavior ALL item only when every condition matches' do
-      pending 'bug: _dependent_group.haml never passes enable_behavior, so addDependentGroup defaults to ANY'
-
       choose 'Yes'
       expect(page).to have_select('Where did you sleep last night?', selected: 'Car')
       expect_group_hidden(pet_in_shelter_group)
@@ -277,8 +272,6 @@ RSpec.feature 'External form in the browser', type: :rails_system, js: true do
     before { visit_external_form(form_definition) }
 
     it 'is shown at load because its condition matches' do
-      pending 'bug: addDependentGroup hides every block at load without checking the current answers'
-
       expect(page).to have_select('Where did you sleep last night?', selected: 'Car')
       expect_group_shown(car_owner_group)
     end
@@ -289,6 +282,315 @@ RSpec.feature 'External form in the browser', type: :rails_system, js: true do
 
       select 'Car', from: 'Where did you sleep last night?'
       expect_group_shown(car_owner_group)
+    end
+  end
+
+  # The inner block's script runs before the outer block's, so showing the outer block at load must not re-enable
+  # the inner block's inputs.
+  describe 'a conditional block inside a conditional block that is shown at load' do
+    let(:definition_json) do
+      inner_item = {
+        'type' => 'STRING',
+        'link_id' => 'car_without_pet',
+        'text' => 'Who else sleeps in the car?',
+        'mapping' => { 'custom_field_key' => 'ext_spec_car_without_pet' },
+        'enable_behavior' => 'ANY',
+        'enable_when' => [
+          { 'question' => 'radio_choice', 'operator' => 'EQUAL', 'answer_code' => 'no' },
+        ],
+      }
+      outer_item = {
+        'type' => 'STRING',
+        'link_id' => 'car_owner',
+        'text' => 'Is the car yours?',
+        'mapping' => { 'custom_field_key' => 'ext_spec_car_owner' },
+      }
+      car_section = {
+        'type' => 'GROUP',
+        'link_id' => 'car_section',
+        'text' => 'Car questions',
+        'item' => [outer_item, inner_item],
+        'enable_behavior' => 'ANY',
+        'enable_when' => [
+          { 'question' => 'dropdown_choice', 'operator' => 'EQUAL', 'answer_code' => 'car' },
+        ],
+      }
+      definition = browser_definition
+      main_section_items(definition) << car_section
+      definition
+    end
+    let(:car_section_group) { closest_dependent_group('ext_spec_car_owner') }
+    let(:car_without_pet_group) { closest_dependent_group('ext_spec_car_without_pet') }
+
+    # The input's nearest conditional block. The ancestor axis counts outward, so [1] is the closest.
+    def closest_dependent_group(input_name)
+      field_named(input_name).find(
+        :xpath,
+        "ancestor::*[contains(concat(' ', @class, ' '), ' dependent-form-group ')][1]",
+        visible: :all,
+      )
+    end
+
+    def expect_outer_shown
+      expect(car_section_group).to match_css('.visible[aria-hidden="false"]', visible: :all)
+      expect(field_named('ext_spec_car_owner')).not_to be_disabled
+    end
+
+    before { visit_external_form(form_definition) }
+
+    it 'keeps the hidden inner block disabled when the outer block is shown, at load and when shown again' do
+      expect_outer_shown
+      expect_group_hidden(car_without_pet_group)
+
+      choose 'No'
+      expect_group_shown(car_without_pet_group)
+      choose 'Yes'
+      expect_group_hidden(car_without_pet_group)
+
+      select 'Street', from: 'Where did you sleep last night?'
+      select 'Car', from: 'Where did you sleep last night?'
+      expect_outer_shown
+      expect_group_hidden(car_without_pet_group)
+    end
+
+    it 're-enables a shown inner block when the outer block is shown again' do
+      choose 'No'
+      select 'Street', from: 'Where did you sleep last night?'
+      select 'Car', from: 'Where did you sleep last night?'
+
+      expect_outer_shown
+      expect_group_shown(car_without_pet_group)
+    end
+
+    it 'leaves the hidden inner block out of the payload' do
+      fill_in_required_fields
+      submit_and_confirm_external_form
+
+      payload = captured_payload
+      expect(payload.keys).to include('ext_spec_car_owner')
+      expect(payload.keys).not_to include('ext_spec_car_without_pet')
+    end
+  end
+
+  # The inner block's condition is on a field outside the outer block, so it can change while the outer block is
+  # hidden. Showing the inner block then must not enable its inputs, or they would be submitted.
+  describe 'a conditional block inside a hidden conditional block, with its condition outside the outer block' do
+    let(:definition_json) do
+      inner_item = {
+        'type' => 'STRING',
+        'link_id' => 'shelter_without_pet',
+        'text' => 'Who else stays with you at the shelter?',
+        'mapping' => { 'custom_field_key' => 'ext_spec_shelter_without_pet' },
+        'enable_behavior' => 'ANY',
+        'enable_when' => [
+          { 'question' => 'radio_choice', 'operator' => 'EQUAL', 'answer_code' => 'no' },
+        ],
+      }
+      outer_item = {
+        'type' => 'STRING',
+        'link_id' => 'shelter_stay_length',
+        'text' => 'How long did you stay at the shelter?',
+        'mapping' => { 'custom_field_key' => 'ext_spec_shelter_stay_length' },
+      }
+      shelter_section = {
+        'type' => 'GROUP',
+        'link_id' => 'shelter_details_section',
+        'text' => 'Shelter details',
+        'item' => [outer_item, inner_item],
+        'enable_behavior' => 'ANY',
+        'enable_when' => [
+          { 'question' => 'dropdown_choice', 'operator' => 'EQUAL', 'answer_code' => 'shelter' },
+        ],
+      }
+      definition = browser_definition
+      main_section_items(definition) << shelter_section
+      definition
+    end
+
+    before { visit_external_form(form_definition) }
+
+    it 'keeps the inner block disabled and out of the payload while the outer block is hidden' do
+      # The dropdown starts on Car, so the outer block is hidden
+      expect(page).to have_select('Where did you sleep last night?', selected: 'Car')
+      expect(field_named('ext_spec_shelter_stay_length')).to be_disabled
+
+      fill_in_required_fields(except: [:radio])
+      choose 'No'
+      fill_in 'Why no pet?', with: 'Allergies'
+      fill_in_date('When did you last have a pet?', month: '3', day: '7', year: '2020')
+
+      # The outer block is still hidden, so the inner block's input must stay disabled
+      expect(field_named('ext_spec_shelter_stay_length')).to be_disabled
+      expect(field_named('ext_spec_shelter_without_pet')).to be_disabled
+
+      submit_and_confirm_external_form
+      payload = captured_payload
+      expect(payload.keys).not_to include('ext_spec_shelter_stay_length', 'ext_spec_shelter_without_pet')
+    end
+  end
+
+  describe 'required checkbox groups' do
+    let(:feedback_message) { 'Please select at least one' }
+
+    def boolean_item(link_id, text, **attrs)
+      {
+        'type' => 'BOOLEAN',
+        'component' => 'CHECKBOX',
+        'link_id' => link_id,
+        'text' => text,
+        'mapping' => { 'custom_field_key' => "ext_spec_#{link_id}" },
+      }.merge(attrs.deep_stringify_keys)
+    end
+
+    def enabled_when(question, answer_code)
+      {
+        enable_behavior: 'ANY',
+        enable_when: [{ question: question, operator: 'EQUAL', answer_code: answer_code }],
+      }
+    end
+
+    def required_input_group(link_id, text, children, **attrs)
+      {
+        'type' => 'GROUP',
+        'component' => 'INPUT_GROUP',
+        'link_id' => link_id,
+        'text' => text,
+        'required' => true,
+        'item' => children,
+      }.merge(attrs.deep_stringify_keys)
+    end
+
+    let(:contact_group) do
+      other_text = {
+        'type' => 'TEXT',
+        'link_id' => 'contact_other',
+        'text' => 'Other, please specify',
+        'mapping' => { 'custom_field_key' => 'ext_spec_contact_other' },
+      }
+      children = [
+        boolean_item('contact_phone', 'By phone call'),
+        boolean_item('contact_letter', 'By letter', **enabled_when('radio_choice', 'no')),
+        other_text,
+      ]
+      required_input_group('required_contact_group', 'How can we contact you?', children)
+    end
+
+    # Hidden by enable_when on the group itself
+    let(:no_pet_group) do
+      children = [boolean_item('no_pet_allergies', 'Allergies')]
+      required_input_group('required_no_pet_group', 'Why not?', children, **enabled_when('radio_choice', 'no'))
+    end
+
+    # Hidden by enable_when on the section GROUP that contains it
+    let(:shelter_section) do
+      bed_group = required_input_group('required_shelter_group', 'What did the shelter give you?', [boolean_item('shelter_bed', 'Bed')])
+      section = {
+        'type' => 'GROUP',
+        'link_id' => 'shelter_section',
+        'text' => 'Shelter questions',
+        'item' => [bed_group],
+      }
+      section.merge(enabled_when('dropdown_choice', 'shelter').deep_stringify_keys)
+    end
+
+    let(:definition_json) do
+      definition = browser_definition
+      main_section_items(definition).push(contact_group, no_pet_group, shelter_section)
+      definition
+    end
+
+    let(:contact_phone_selector) { 'input[type="checkbox"][name="ext_spec_contact_phone"]' }
+
+    before { visit_external_form(form_definition) }
+
+    def fill_in_complete_form
+      fill_in_required_fields
+      check 'By phone call'
+    end
+
+    def expect_feedback_shown
+      expect(page).to have_css('.invalid-feedback', text: feedback_message, visible: true)
+    end
+
+    def expect_feedback_hidden
+      expect(page).to have_no_css('.invalid-feedback', text: feedback_message, visible: true)
+    end
+
+    it 'blocks submit and shows the message when nothing is checked' do
+      fill_in_required_fields
+      submit_external_form
+
+      expect_submit_blocked_by(contact_phone_selector)
+      expect_feedback_shown
+    end
+
+    it 'hides the message when a box is checked after a failed submit, without submitting' do
+      fill_in_required_fields
+      submit_external_form
+      expect_feedback_shown
+
+      check 'By phone call'
+
+      expect_feedback_hidden
+      expect(page).to have_no_css('#confirmSubmitModal.show')
+    end
+
+    it 'keeps the message when tabbing through the boxes after a failed submit' do
+      fill_in_required_fields
+      submit_external_form
+      expect_feedback_shown
+
+      contact_boxes = all('input[type="checkbox"][name^="ext_spec_contact_"]', visible: :all)
+      contact_boxes.each { |box| focus_out(box) }
+
+      expect_feedback_shown
+      # The generic focusout handler would mark the optional box valid
+      expect(page).to have_css("#{contact_phone_selector}.is-invalid", visible: :all)
+    end
+
+    it 'does not count the "Other, please specify" text box' do
+      fill_in_required_fields
+      fill_in 'Other, please specify', with: 'By email'
+      submit_external_form
+
+      expect_submit_blocked_by(contact_phone_selector)
+      expect_feedback_shown
+    end
+
+    it 'does not count a checked box that is hidden by its own enable_when' do
+      fill_in_required_fields(except: [:radio])
+      choose 'No'
+      check 'By letter'
+      choose 'Yes'
+      submit_external_form
+
+      expect_submit_blocked_by(contact_phone_selector)
+    end
+
+    it 'skips a group hidden by its own enable_when until it is shown' do
+      fill_in_complete_form
+      submit_external_form
+      expect_submit_opened_confirm_modal
+      within('#confirmSubmitModal') { click_button 'Check Entries' }
+      expect(page).to have_no_css('#confirmSubmitModal.show')
+
+      choose 'No'
+      fill_in 'Why no pet?', with: 'Moving'
+      fill_in_date('When did you last have a pet?', month: '3', day: '7', year: '2020')
+      submit_external_form
+      expect_submit_blocked_by('input[type="checkbox"][name="ext_spec_no_pet_allergies"]')
+
+      check 'Allergies'
+      submit_external_form
+      expect_submit_opened_confirm_modal
+    end
+
+    it 'checks a group once the GROUP that contains it is shown' do
+      fill_in_complete_form
+      select 'Shelter', from: 'Where did you sleep last night?'
+      submit_external_form
+
+      expect_submit_blocked_by('input[type="checkbox"][name="ext_spec_shelter_bed"]')
     end
   end
 
@@ -330,7 +632,7 @@ RSpec.feature 'External form in the browser', type: :rails_system, js: true do
         'ext_spec_service_food' => '1',
         'ext_spec_service_shelter' => '0',
         'ext_spec_document_id' => '0',
-        'ext_spec_document_ssn' => '0',
+        'ext_spec_document_ssn' => '1',
       )
     end
 
@@ -363,8 +665,8 @@ RSpec.feature 'External form in the browser', type: :rails_system, js: true do
       submit_and_confirm_external_form
 
       payload = captured_payload
-      expect(payload.keys).not_to include('ext_spec_why_no_pet', 'ext_spec_last_pet_date', 'ext_spec_shelter_name')
-      expect(payload.keys).to include('ext_spec_pet_name', 'ext_spec_pet_in_shelter')
+      expect(payload.keys).not_to include('ext_spec_why_no_pet', 'ext_spec_last_pet_date', 'ext_spec_shelter_name', 'ext_spec_pet_in_shelter')
+      expect(payload.keys).to include('ext_spec_pet_name')
     end
 
     # The fakes answer any request, so pin the shape the real Lambda and S3 presigned URL accept: a wrong method or
@@ -503,8 +805,33 @@ RSpec.feature 'External form in the browser', type: :rails_system, js: true do
 
     context 'with a valid hh_id in the URL' do
       let(:household_id) { 'HH1234567890123ABCDEF0123456' }
+      let(:definition_json) do
+        definition = browser_definition(household_definition)
+        main_section_items(definition) << {
+          'type' => 'STRING',
+          'link_id' => 'family_size',
+          'text' => 'How many people are in your family?',
+          'mapping' => { 'custom_field_key' => 'ext_spec_family_size' },
+          'enable_behavior' => 'ANY',
+          'enable_when' => [
+            { 'question' => 'individual_or_family', 'operator' => 'EQUAL', 'answer_code' => 'Family' },
+          ],
+        }
+        definition
+      end
 
       before { visit_external_form(form_definition, query: { hh_id: household_id }) }
+
+      # The page checks Family from JS, which fires no change event on its own
+      it 'shows and sends a question that depends on Family' do
+        expect_group_shown(dependent_group_containing('ext_spec_family_size'))
+
+        fill_in_required_fields
+        fill_in 'How many people are in your family?', with: '3'
+        submit_and_confirm_external_form
+
+        expect(captured_payload['ext_spec_family_size']).to eq('3')
+      end
 
       it 'checks and disables Family and shows the household warning' do
         expect(page).to have_checked_field('Family', disabled: true)
@@ -522,8 +849,6 @@ RSpec.feature 'External form in the browser', type: :rails_system, js: true do
       end
 
       it 'sends the Family household type' do
-        pending 'bug: the checked Family radio is disabled, and disabled inputs are not serialized'
-
         fill_in_required_fields
         submit_and_confirm_external_form
 
@@ -606,6 +931,35 @@ RSpec.feature 'External form in the browser', type: :rails_system, js: true do
         expect(page).to have_css('form')
         expect(page).to have_field('First name', with: 'Spec')
         expect(page).to have_no_css('#successModal.show')
+      end
+    end
+
+    # The page submits without a captcha token
+    context 'when reCAPTCHA fails' do
+      before { visit_external_form(form_definition) }
+
+      def expect_submit_finished
+        expect(page).to have_css('#successModal.show', visible: true)
+        expect(page).to have_no_css('#spinnerModal.show', visible: :all)
+      end
+
+      it 'submits when grecaptcha.execute rejects' do
+        execute_script(<<~JS)
+          window.grecaptcha.execute = function() { return Promise.reject(new Error('reCAPTCHA failed')); };
+        JS
+        fill_in_required_fields
+        submit_and_confirm_external_form
+
+        expect_submit_finished
+      end
+
+      # An ad blocker or network failure can stop api.js from loading
+      it 'submits when the reCAPTCHA script did not load' do
+        execute_script('delete window.grecaptcha;')
+        fill_in_required_fields
+        submit_and_confirm_external_form
+
+        expect_submit_finished
       end
     end
   end

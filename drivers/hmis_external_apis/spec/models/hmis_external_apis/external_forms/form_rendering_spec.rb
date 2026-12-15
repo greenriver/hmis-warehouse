@@ -228,8 +228,6 @@ RSpec.describe 'External form rendering', type: :model do
     end
 
     it 'renders a required TEXT message as invalid feedback, and shows helper_text' do
-      pending 'bug: _textarea.haml renders the required message as always-visible muted text and never renders input_helper'
-
       required_group = form_group_for(input_named('ext_spec_text_required'))
       optional_group = form_group_for(input_named('ext_spec_text_optional'))
 
@@ -453,8 +451,6 @@ RSpec.describe 'External form rendering', type: :model do
     end
 
     it 'gives an INPUT_GROUP legend no class' do
-      pending 'bug: render_form_fieldset renders `class: required && "required"` as class="false"'
-
       legend = services_fieldset.at_css('> legend')
       expect(legend.key?('class')).to be false
     end
@@ -468,15 +464,21 @@ RSpec.describe 'External form rendering', type: :model do
     end
 
     it 'wraps a required INPUT_GROUP checkbox in needs-validation' do
-      pending 'bug: FormGenerator#render_form_group skips the needs-validation wrapper for INPUT_GROUP children'
-
       required_checkbox = input_named('ext_spec_document_ssn')
+      documents_group = form_group_for(required_checkbox)
+
       expect(required_checkbox.ancestors('.needs-validation')).to be_present
+      expect(classes_of(documents_group)).to include('needs-validation')
+      expect(classes_of(form_group_for(services_fieldset))).not_to include('needs-validation')
     end
 
-    # An INPUT_GROUP itself can't be marked required: the form definition JSON schema has no `required` on GROUP
-    # items, so DefinitionValidator rejects it before the generator runs. The generator would only add
-    # needs-validation to the group's wrapper (render_form_group).
+    it 'gives an optional INPUT_GROUP no data attribute or feedback' do
+      expect(services_fieldset.key?('data-required-checkbox-group')).to be false
+      expect(services_fieldset.css('.required-checkbox-group-feedback')).to be_empty
+    end
+
+    # The documents group also has a required SSN checkbox, so this also covers a required group with a required
+    # BOOLEAN child.
     context 'with required: true on an INPUT_GROUP' do
       let(:definition_json) do
         definition = all_supported_items_definition
@@ -484,12 +486,20 @@ RSpec.describe 'External form rendering', type: :model do
         group['required'] = true
         definition
       end
+      let(:documents_fieldset) { fieldset_for(input_named('ext_spec_document_ssn')) }
 
-      it 'is rejected by the definition schema before rendering' do
-        expect { publication }.to raise_error(
-          RuntimeError,
-          /cannot publish form with errors: .*property '\/item\/0\/item\/\d+\/required' is invalid/,
-        )
+      it 'renders a required INPUT_GROUP with a data attribute, a required legend and the feedback message' do
+        feedback_wrapper = documents_fieldset.at_css('> .required-checkbox-group-feedback')
+        feedback = feedback_wrapper.at_css('> .invalid-feedback')
+
+        expect(documents_fieldset.key?('data-required-checkbox-group')).to be true
+        expect(classes_of(documents_fieldset.at_css('> legend'))).to eq(['required'])
+        expect(feedback.text).to eq('Please select at least one')
+        expect(documents_fieldset.element_children.last).to eq(feedback_wrapper)
+      end
+
+      it 'wraps a required INPUT_GROUP in .form-group.needs-validation' do
+        expect(classes_of(form_group_for(documents_fieldset))).to include('form-group', 'needs-validation')
       end
     end
   end
@@ -516,12 +526,15 @@ RSpec.describe 'External form rendering', type: :model do
       )
     end
 
-    it 'passes enable_behavior ALL to addDependentGroup' do
-      pending 'bug: _dependent_group.haml never passes enable_behavior, so addDependentGroup defaults to ANY'
-
+    it 'passes enable_behavior to addDependentGroup' do
       all_target_id = dependent_wrapper_for('ext_spec_pet_in_shelter')['id']
-      all_call = dependent_group_calls.find { |call| call[:target_id] == all_target_id }
-      expect(all_call[:call]).to include('ALL')
+      calls_by_behavior = dependent_group_calls.group_by do |call|
+        call[:target_id] == all_target_id ? :all : :any
+      end
+
+      expect(calls_by_behavior[:all].map { |call| call[:call] }).to eq(['window.addDependentGroup(conditions, target, "ALL")'])
+      expect(calls_by_behavior[:any].map { |call| call[:call] }).to all(eq('window.addDependentGroup(conditions, target, "ANY")'))
+      expect(calls_by_behavior[:any].size).to eq(4)
     end
   end
 
@@ -720,6 +733,74 @@ RSpec.describe 'External form rendering', type: :model do
       unmapped_radio = radio_item.except('mapping')
       dependent = string_item_enabled_when(operator: 'EQUAL', answer_code: 'yes')
       expect { publish_items(unmapped_radio, dependent) }.to raise_error(/missing node name for dependency with link_id#radio/)
+    end
+
+    it 'publishes a required INPUT_GROUP with a TEXT child' do
+      input_group = {
+        'type' => 'GROUP',
+        'component' => 'INPUT_GROUP',
+        'link_id' => 'contact_group',
+        'text' => 'How can we contact you?',
+        'required' => true,
+        'item' => [
+          {
+            'type' => 'BOOLEAN',
+            'link_id' => 'contact_phone',
+            'text' => 'By phone call',
+            'mapping' => { 'custom_field_key' => 'contact_phone' },
+          },
+          {
+            'type' => 'TEXT',
+            'link_id' => 'contact_other',
+            'text' => 'Other, please specify',
+            'mapping' => { 'custom_field_key' => 'contact_other' },
+          },
+        ],
+      }
+      published_doc = Nokogiri::HTML5(publish_items(input_group).content)
+      fieldset = published_doc.at_css('fieldset[data-required-checkbox-group]')
+      child_classes = fieldset.element_children.map { |node| [node.name, classes_of(node)] }
+      textarea_index = child_classes.index { |name, _classes| name == 'textarea' }
+      feedback_index = child_classes.index { |_name, classes| classes.include?('required-checkbox-group-feedback') }
+
+      expect(fieldset.at_css('textarea[name="contact_other"]')).to be_present
+      expect(textarea_index).to be < feedback_index
+    end
+
+    it 'raises on a required INPUT_GROUP with no BOOLEAN items (FormGenerator)' do
+      input_group = {
+        'type' => 'GROUP',
+        'component' => 'INPUT_GROUP',
+        'link_id' => 'text_only_group',
+        'text' => 'Text only group',
+        'required' => true,
+        'item' => [string_item('group_text')],
+      }
+      expect { publish_items(input_group) }.to raise_error(/required INPUT_GROUP has no BOOLEAN items/)
+    end
+
+    it 'raises on required: true on a GROUP that is not an INPUT_GROUP (DefinitionValidator schema check)' do
+      [{ 'component' => 'HORIZONTAL_GROUP' }, {}].each do |component_attrs|
+        group = {
+          'type' => 'GROUP',
+          'link_id' => 'required_group',
+          'text' => 'Required group',
+          'required' => true,
+          'item' => [
+            {
+              'type' => 'BOOLEAN',
+              'link_id' => 'group_checkbox',
+              'text' => 'Checkbox',
+              'mapping' => { 'custom_field_key' => 'group_checkbox' },
+            },
+          ],
+        }.merge(component_attrs)
+
+        # The validator humanizes the link_id in its message
+        expect { publish_items(group) }.to raise_error(
+          /cannot publish form with errors: Schema error on item 'required group': property '\/item\/0\/item\/0\/required' is invalid/,
+        )
+      end
     end
 
     it 'raises on an individual_or_family item without a Family option (form view)' do
