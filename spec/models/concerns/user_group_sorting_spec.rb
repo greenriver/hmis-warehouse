@@ -58,6 +58,17 @@ RSpec.describe UserGroupSorting, type: :model do
       expect(sorted('recently_changed')).to eq([older, newer])
     end
 
+    it 'counts adding back a removed user as a change' do
+      older.add(user)
+      older.remove(user)
+      older.user_group_members.with_deleted.update_all(created_at: 3.days.ago, updated_at: 3.days.ago)
+      expect(sorted('recently_changed')).to eq([newer, older])
+
+      older.add(user)
+
+      expect(sorted('recently_changed')).to eq([older, newer])
+    end
+
     it 'uses the group timestamp when it is later than every membership change' do
       older.add(user)
       older.user_group_members.update_all(updated_at: 4.days.ago)
