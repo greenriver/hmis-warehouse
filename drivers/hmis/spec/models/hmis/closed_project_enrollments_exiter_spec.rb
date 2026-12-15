@@ -94,6 +94,20 @@ RSpec.describe Hmis::ClosedProjectEnrollmentsExiter, type: :model do
     expect_skipped(result, household, :entry_after_end_date)
   end
 
+  it 'lists a skipped enrollment whose client was deleted with a nil client id' do
+    household = create_household(entry_dates: [entry_date, end_date + 1.day])
+    orphaned = household.second
+    # Soft-delete only the client: destroy would cascade to its enrollments
+    orphaned.client.update_column(:DateDeleted, Time.current)
+
+    result = run_exiter
+
+    expect(result.skipped_enrollments.map(&:to_h)).to contain_exactly(
+      { enrollment_id: household.first.id, client_id: household.first.client.id, reason: described_class::SKIP_REASONS.fetch(:entry_after_end_date) },
+      { enrollment_id: orphaned.id, client_id: nil, reason: described_class::SKIP_REASONS.fetch(:entry_after_end_date) },
+    )
+  end
+
   context 'when a member entered on the end date' do
     let!(:household) { create_household(entry_dates: [entry_date, end_date]) }
 
