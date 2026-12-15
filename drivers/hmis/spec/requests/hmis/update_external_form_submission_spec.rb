@@ -110,6 +110,69 @@ RSpec.describe 'Update External Form Submission', type: :request do
       end
     end
 
+    context 'when the form definition collects geolocation but not client/enrollment information' do
+      let!(:definition) do
+        form_json = JSON.parse(<<~JSON)
+          {
+            "name": "Test form",
+            "item": [
+              {
+                "type": "GROUP",
+                "link_id": "group_1",
+                "text": "Test group",
+                "item": [
+                  {
+                    "link_id": "your_name",
+                    "type": "STRING",
+                    "text": "Your Name",
+                    "mapping": {"custom_field_key": "your_name"}
+                  },
+                  {
+                    "type": "GEOLOCATION",
+                    "link_id": "geolocation",
+                    "text": "Geolocation",
+                    "mapping": {
+                      "field_name": "coordinates",
+                      "record_type": "GEOLOCATION"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        JSON
+        create(:hmis_external_form_definition, definition: form_json)
+      end
+      let(:coordinates) { { 'latitude' => 40.812497, 'longitude' => -77.882926 }.to_json }
+      let!(:submission) do
+        data = {
+          'your_name' => 'value',
+          'Geolocation.coordinates' => coordinates,
+        }
+        create(:hmis_external_form_submission, raw_data: data, definition: definition)
+      end
+
+      it 'reviews without creating a client, enrollment or location' do
+        expect do
+          response, result = post_graphql(input) { mutation }
+          expect(response.status).to eq(200), result.inspect
+          expect(result.dig('data', 'updateExternalFormSubmission', 'externalFormSubmission', 'status')).to eq('reviewed')
+        end.to change(Hmis::Hud::CustomDataElement, :count).by(1).
+          and not_change(Hmis::Hud::Client, :count).
+          and not_change(Hmis::Hud::Enrollment, :count).
+          and not_change(ClientLocationHistory::Location, :count)
+      end
+
+      it 'keeps the submitted coordinates in the submission values' do
+        response, result = post_graphql(input) { mutation }
+        expect(response.status).to eq(200), result.inspect
+
+        returned_values = result.dig('data', 'updateExternalFormSubmission', 'externalFormSubmission', 'values')
+        expect(returned_values['Geolocation.coordinates']).to eq(coordinates)
+        expect(submission.reload.raw_data['Geolocation.coordinates']).to eq(coordinates)
+      end
+    end
+
     context 'when the form definition accepts client/enrollment information' do
       let!(:definition) { create(:hmis_external_form_definition_updates_client) }
       let!(:input) do
