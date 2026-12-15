@@ -87,7 +87,7 @@ RSpec.feature 'CE Unit Management', type: :system do
     expect(units.map(&:unit_type)).to all(eq(sro_type))
     expect(units.map(&:unit_group)).to all(eq(unit_group))
 
-    with_user_impersonated(provider.id) do
+    in_session_as(provider) do
       visit "/projects/#{target_project.id}/units"
       click_link 'Manage Unit Group SROs'
       expect(page).to have_content('Displaying 2 of 2 units') # wait for the table to load before selecting rows
@@ -120,6 +120,8 @@ RSpec.feature 'CE Unit Management', type: :system do
     end
 
     # Admin can see the waitlist
+    click_button "Action menu for SRO - #{units.first.id}"
+    mui_click_menu_item('View Unit')
     click_link 'Eligible Clients'
     expect(page).to have_content('Eligible clients are still being calculated for this unit. Please check back later.')
 

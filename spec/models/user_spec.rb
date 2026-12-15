@@ -282,6 +282,42 @@ RSpec.describe User, type: :model do
     end
   end
 
+  describe '#rotate_unique_session_id!', :devise_only do
+    def stored_tokens
+      User.where(id: user.id).pick(:unique_session_id, :hmis_unique_session_id)
+    end
+
+    before { user.update_columns(unique_session_id: 'warehouse-current', hmis_unique_session_id: 'hmis-current') }
+
+    it 'replaces the warehouse token and leaves the HMIS token alone when given the current warehouse token' do
+      returned = user.rotate_unique_session_id!(from: 'warehouse-current')
+
+      warehouse_token, hmis_token = stored_tokens
+      aggregate_failures do
+        expect(warehouse_token).not_to be_in([nil, 'warehouse-current'])
+        expect(returned).to eq(warehouse_token)
+        expect(hmis_token).to eq('hmis-current')
+      end
+    end
+
+    it 'leaves both tokens alone and returns nil when given a token a newer sign-in replaced' do
+      returned = user.rotate_unique_session_id!(from: 'warehouse-displaced')
+
+      aggregate_failures do
+        expect(returned).to be_nil
+        expect(stored_tokens).to eq(['warehouse-current', 'hmis-current'])
+      end
+    end
+
+    it 'leaves an empty token column empty when the session holds no token' do
+      user.update_columns(unique_session_id: nil)
+
+      user.rotate_unique_session_id!(from: nil)
+
+      expect(stored_tokens).to eq([nil, 'hmis-current'])
+    end
+  end
+
   # Regression coverage for CVE-2026-32700: confirmation_token/unconfirmed_email desync.
   # The app previously carried a monkey patch (DeviseUserPatch) working around this on
   # Devise 4; Devise 5.0.4 fixes it natively, so the patch was removed. This spec confirms

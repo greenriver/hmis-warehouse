@@ -58,6 +58,30 @@ RSpec.describe Hmis::User, type: :model do
     end
   end
 
+  describe '#rotate_unique_session_id!', :devise_only do
+    def stored_tokens
+      User.where(id: hmis_user.id).pick(:unique_session_id, :hmis_unique_session_id)
+    end
+
+    before { User.where(id: hmis_user.id).update_all(unique_session_id: 'warehouse-current', hmis_unique_session_id: 'hmis-current') }
+
+    it 'replaces the HMIS token and leaves the warehouse token alone when given the current HMIS token' do
+      hmis_user.rotate_unique_session_id!(from: 'hmis-current')
+
+      warehouse_token, hmis_token = stored_tokens
+      aggregate_failures do
+        expect(warehouse_token).to eq('warehouse-current')
+        expect(hmis_token).not_to be_in([nil, 'hmis-current'])
+      end
+    end
+
+    it 'leaves both tokens alone when given a token a newer sign-in replaced' do
+      hmis_user.rotate_unique_session_id!(from: 'hmis-displaced')
+
+      expect(stored_tokens).to eq(['warehouse-current', 'hmis-current'])
+    end
+  end
+
   describe '.with_hmis_access_in_data_source' do
     let!(:ds2) { create(:hmis_data_source) }
 
