@@ -107,8 +107,8 @@ When a project closes, every enrollment still open on it should be exited on the
 - **Who can run it:** `HmisProjectPolicy#can_exit_closed_project_enrollments?`, which requires both `can_edit_project_details` and `can_edit_enrollments` at the project. The frontend reads it from `ProjectAccess.canExitClosedProjectEnrollments`.
 - **Which projects:** only a project whose operating end date is on or before today (`Hmis::ClosedProjectEnrollmentsExiter.project_closed?`). For any other project, the mutation returns a validation error.
 - **What it records:** for each household, `Hmis::EnrollmentExitCreator` exits every open member on the operating end date with Destination "No exit interview completed", creates the exit assessment, and releases units. The exits are attributed to the user who ran it. `Exit.auto_exited` is left blank, so these exits aren't marked as Auto-Exit.
-- **Skipped households:** a household is left open when any member meets a reason in `Hmis::ClosedProjectEnrollmentsExiter::SKIP_REASONS`. The mutation returns each skipped household's ID, short ID, and reason, but no client names. Unlike Auto-Exit, it never moves the exit date. A member who entered after the end date, or on it in a project that doesn't allow same-day exits, causes the household to be skipped.
-- **Enrollments with no HouseholdID:** an open enrollment whose HouseholdID is null or blank is skipped on its own, because the rest of its household can't be found. The app always generates a HouseholdID, but imported data may lack one when the `FixBlankHouseholdIds` import cleanup isn't enabled for the data source. For these rows the skipped entry has no household ID and carries the enrollment's `id` instead.
+- **Skipped households:** a household is left open when any member meets a reason in `Hmis::ClosedProjectEnrollmentsExiter::SKIP_REASONS`. The mutation returns one entry for each open, complete enrollment in a skipped household, with the enrollment's `id`, its client's `id`, and the household's reason, but no client names. Incomplete enrollments aren't listed. The frontend uses the two ids to link each entry to its enrollment. Unlike Auto-Exit, it never moves the exit date. A member who entered after the end date, or on it in a project that doesn't allow same-day exits, causes the household to be skipped.
+- **Enrollments with no HouseholdID:** an open enrollment whose HouseholdID is null or blank is skipped on its own, because the rest of its household can't be found. The app always generates a HouseholdID, but imported data may lack one when the `FixBlankHouseholdIds` import cleanup isn't enabled for the data source.
 - **Failures and reruns:** each household is exited in its own transaction. If a household's exit fails validation (`ActiveRecord::RecordInvalid`), the error goes to Sentry, the household is skipped, and the run continues. Any other error stops the run, but households already exited stay exited. A rerun is safe, because exited households are no longer open.
 - **One run at a time:** a run holds a per-project advisory lock. A second run on the same project while the first is going exits nothing and returns an error. This lock is separate from the `Hmis::AutoExitJob` lock.
 - **Runs in the request:** the exit runs inside the GraphQL request, not in a background job.
@@ -121,9 +121,11 @@ A user with permission to edit both the project's details and its enrollments ca
 
 Every open member of each household is exited on the project's operating end date, with Destination "No exit interview completed" and an exit assessment. Any assigned unit is released. The exit is recorded as made by the user who ran it, not by Auto-Exit.
 
-An enrollment with no Household ID is left open and listed by its enrollment ID. This can happen with imported data.
+An enrollment with no Household ID is left open and listed. This can happen with imported data.
 
-A household is left open, and listed with the reason, if any member:
+A household is left open if any member meets one of the reasons below. Each of the household's open enrollments is then listed by its Enrollment ID, with the reason and a link to the enrollment. An incomplete enrollment isn't listed itself, but the other enrollments in its household are.
+
+The reasons are that a member:
 
 - has an incomplete enrollment (for example, an intake that hasn't been submitted yet)
 - entered the project after its operating end date
@@ -131,4 +133,4 @@ A household is left open, and listed with the reason, if any member:
 - has an enrollment that is the source or target of an active Coordinated Entry referral
 - has an exit that couldn't be saved
 
-Fix the listed households by hand, or resolve the reason and run the exit again. Running it again only affects households that are still open.
+Fix the listed enrollments by hand, or resolve the reason and run the exit again. Running it again only affects households that are still open.
