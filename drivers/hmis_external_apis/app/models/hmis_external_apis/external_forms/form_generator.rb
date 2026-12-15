@@ -159,6 +159,9 @@ module HmisExternalApis::ExternalForms
       when 'INPUT_GROUP'
         # A required INPUT_GROUP needs at least one checkbox checked. external_forms.js finds it by the data attribute.
         required = node['required'] == true
+        # external_forms.js passes a group with no checkboxes, so a required group must have one to enforce
+        raise "required INPUT_GROUP has no BOOLEAN items in #{node.inspect}" if required && !contains_boolean_item?(node)
+
         fieldset_data = required ? { required_checkbox_group: true } : nil
         render_form_group(node: node) do
           render_form_fieldset(legend: node['text'], required: required, data: fieldset_data) do
@@ -171,6 +174,13 @@ module HmisExternalApis::ExternalForms
         render_section(title: node['text']) do |_section|
           context.safe_join(contents, "\n")
         end
+      end
+    end
+
+    # Searches nested items too, matching external_forms.js, which finds the group's checkboxes at any depth
+    def contains_boolean_item?(node)
+      node['item'].to_a.any? do |child|
+        child['type'] == 'BOOLEAN' || contains_boolean_item?(child)
       end
     end
 

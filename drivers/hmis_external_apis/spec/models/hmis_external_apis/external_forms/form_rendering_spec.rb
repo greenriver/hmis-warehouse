@@ -767,6 +767,18 @@ RSpec.describe 'External form rendering', type: :model do
       expect(textarea_index).to be < feedback_index
     end
 
+    it 'raises on a required INPUT_GROUP with no BOOLEAN items (FormGenerator)' do
+      input_group = {
+        'type' => 'GROUP',
+        'component' => 'INPUT_GROUP',
+        'link_id' => 'text_only_group',
+        'text' => 'Text only group',
+        'required' => true,
+        'item' => [string_item('group_text')],
+      }
+      expect { publish_items(input_group) }.to raise_error(/required INPUT_GROUP has no BOOLEAN items/)
+    end
+
     it 'raises on required: true on a GROUP that is not an INPUT_GROUP (DefinitionValidator schema check)' do
       [{ 'component' => 'HORIZONTAL_GROUP' }, {}].each do |component_attrs|
         group = {
