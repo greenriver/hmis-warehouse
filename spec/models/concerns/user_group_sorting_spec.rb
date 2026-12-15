@@ -21,11 +21,13 @@ RSpec.describe UserGroupSorting, type: :model do
     let(:described_model) { older.class }
 
     it 'orders by name' do
-      expect(sorted('name')).to eq([newer, older])
+      older.update_columns(name: 'Apple')
+
+      expect(sorted('name')).to eq([older, newer])
     end
 
     it 'orders by newest created first' do
-      older.update_columns(name: 'Apple')
+      older.update_columns(name: 'Apple', updated_at: 1.day.ago)
 
       expect(sorted('recently_added')).to eq([newer, older])
     end

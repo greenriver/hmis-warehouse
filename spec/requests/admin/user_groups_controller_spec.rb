@@ -81,8 +81,39 @@ RSpec.describe Admin::UserGroupsController, type: :request do
       expect(page.at_css('form:has(input[name="q"]) input[type="hidden"][name="sort"]')['value']).to eq('recently_added')
     end
 
-    it 'lists users by last name then first name on the edit form' do
+    it 'leaves system and source-backed groups out of every sort' do
+      create(:user_group, name: 'Sortable System', system: true)
+      create(:user_group, name: 'Sortable Sourced', source: create(:user))
+
+      UserGroupSorting::SORT_OPTIONS.each_key do |sort|
+        get admin_user_groups_path(sort: sort)
+
+        expect(listed_groups).to contain_exactly('Sortable Apple', 'Sortable Mango', 'Sortable Zebra')
+      end
+    end
+
+    it 'keeps sort links on this site and drops unrelated params' do
+      get admin_user_groups_path, params: { q: 'Sortable', host: 'other.example', protocol: 'ftp' }
+
+      expect(page.css('.dropdown-menu a.dropdown-item').map { |link| link['href'] }).to contain_exactly(
+        start_with("#{admin_user_groups_path}?"),
+        start_with("#{admin_user_groups_path}?"),
+        start_with("#{admin_user_groups_path}?"),
+      )
+    end
+
+    it 'shows markup in the search term as text' do
+      term = '"><b id="from-search">x</b>'
+
+      get admin_user_groups_path, params: { q: term }
+
+      expect(page.at_css('input[name="q"]')['value']).to eq(term)
+      expect(page.css('#from-search')).to be_empty
+    end
+
+    it 'lists active users by last name then first name on the edit form' do
       create(:user, first_name: 'Aaron', last_name: 'Pickerzed')
+      create(:user, first_name: 'Inactive', last_name: 'Pickerable', active: false)
       create(:user, first_name: 'Zoe', last_name: 'Pickerable')
       create(:user, first_name: 'Mia', last_name: 'Pickerable')
 
@@ -93,12 +124,12 @@ RSpec.describe Admin::UserGroupsController, type: :request do
     end
   end
 
-  it 'does not list groups to a user who cannot edit users' do
+  it 'does not list groups to a user whose role cannot edit users' do
+    admin.legacy_roles << create(:role, can_view_clients: true)
     sign_in admin
 
     get admin_user_groups_path(sort: 'recently_added')
 
-    expect(response).to have_http_status(:redirect)
-    expect(response.body).not_to include('Sortable')
+    expect(response).to redirect_to(root_path)
   end
 end

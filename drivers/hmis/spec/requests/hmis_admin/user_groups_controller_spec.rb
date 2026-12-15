@@ -82,8 +82,28 @@ RSpec.describe HmisAdmin::UserGroupsController, type: :request do
       expect(page.at_css('form:has(input[name="q"]) input[type="hidden"][name="sort"]')['value']).to eq('recently_added')
     end
 
-    it 'lists users by last name then first name on the edit form' do
+    it 'keeps sort links on this site and drops unrelated params' do
+      get hmis_admin_user_groups_path, params: { q: 'Sortable', host: 'other.example', protocol: 'ftp' }
+
+      expect(page.css('.dropdown-menu a.dropdown-item').map { |link| link['href'] }).to contain_exactly(
+        start_with("#{hmis_admin_user_groups_path}?"),
+        start_with("#{hmis_admin_user_groups_path}?"),
+        start_with("#{hmis_admin_user_groups_path}?"),
+      )
+    end
+
+    it 'shows markup in the search term as text' do
+      term = '"><b id="from-search">x</b>'
+
+      get hmis_admin_user_groups_path, params: { q: term }
+
+      expect(page.at_css('input[name="q"]')['value']).to eq(term)
+      expect(page.css('#from-search')).to be_empty
+    end
+
+    it 'lists active users by last name then first name on the edit form' do
       create(:user, first_name: 'Aaron', last_name: 'Pickerzed')
+      create(:user, first_name: 'Inactive', last_name: 'Pickerable', active: false)
       create(:user, first_name: 'Zoe', last_name: 'Pickerable')
       create(:user, first_name: 'Mia', last_name: 'Pickerable')
 
@@ -94,12 +114,12 @@ RSpec.describe HmisAdmin::UserGroupsController, type: :request do
     end
   end
 
-  it 'does not list groups to a user who is not an HMIS administrator' do
+  it 'does not list groups to an HMIS user who is not an administrator' do
+    create_access_control(Hmis::User.find(admin.id), [], without_permission: :can_administer_hmis)
     sign_in admin
 
     get hmis_admin_user_groups_path(sort: 'recently_added')
 
-    expect(response).to have_http_status(:redirect)
-    expect(response.body).not_to include('Sortable')
+    expect(response).to redirect_to(root_path)
   end
 end
