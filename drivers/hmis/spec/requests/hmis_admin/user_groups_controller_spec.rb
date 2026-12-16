@@ -112,6 +112,81 @@ RSpec.describe HmisAdmin::UserGroupsController, type: :request do
       names = page.css('select[name="user_group[user_ids][]"] option').map { |option| option.text.squish }
       expect(names.grep(/Picker/)).to eq(['Mia Pickerable', 'Zoe Pickerable', 'Aaron Pickerzed'])
     end
+
+    describe 'membership' do
+      let!(:member) { Hmis::User.find(create(:user).id) }
+      let!(:active_user) { Hmis::User.find(create(:user).id) }
+      let!(:inactive_user) { Hmis::User.find(create(:user, active: false).id) }
+
+      before { apple.add(member) }
+
+      def update_members(group, user_ids)
+        patch hmis_admin_user_group_path(group), params: { user_group: { name: group.name, user_ids: user_ids } }
+      end
+
+      it 'adds only active, non-system users to an existing group' do
+        update_members(apple, ['', member.id, active_user.id, inactive_user.id, User.system_user.id])
+
+        expect(apple.reload.users).to contain_exactly(member, active_user)
+      end
+
+      it 'adds only active, non-system users to a new group' do
+        post hmis_admin_user_groups_path, params: { user_group: { name: 'New Group', user_ids: ['', active_user.id, inactive_user.id, User.system_user.id] } }
+
+        expect(Hmis::UserGroup.find_by!(name: 'New Group').users).to contain_exactly(active_user)
+      end
+
+      it 'keeps inactive members when the form is saved as rendered' do
+        apple.add(inactive_user)
+        get edit_hmis_admin_user_group_path(apple)
+        options = page.css('select[name="user_group[user_ids][]"] option[selected]')
+        selected = options.map { |option| option['value'] }
+        expect(options.map { |option| option.text.strip }).to include(a_string_ending_with('(inactive)')).once
+
+        update_members(apple, ['', *selected])
+
+        expect(apple.reload.users).to contain_exactly(member, inactive_user)
+      end
+
+      it 'removes members that are no longer selected' do
+        apple.add(inactive_user)
+
+        update_members(apple, ['', member.id])
+
+        expect(apple.reload.users).to contain_exactly(member)
+      end
+
+      it 'changes only the name when no users are submitted' do
+        patch hmis_admin_user_group_path(apple), params: { user_group: { name: 'Renamed' } }
+
+        expect(apple.reload.name).to eq('Renamed')
+        expect(apple.users).to contain_exactly(member)
+      end
+
+      it 'changes membership only through the group form' do
+        user = create(:user)
+
+        post "/hmis_admin/user_groups/#{apple.id}/users", params: { user_members: { user_ids: [user.id] } }
+
+        expect(response).to have_http_status(:not_found)
+        expect(apple.reload.users).to contain_exactly(member)
+      end
+    end
+
+    it 'does not delete a group that has members' do
+      apple.add(create(:user))
+
+      delete hmis_admin_user_group_path(apple)
+
+      expect(Hmis::UserGroup.find_by(id: apple.id)).to eq(apple)
+      expect(flash[:alert]).to eq('Remove all users before deleting this group')
+    end
+
+    it 'deletes a group with no members' do
+      delete hmis_admin_user_group_path(apple)
+
+      expect(Hmis::UserGroup.find_by(id: apple.id)).to be_nil
+    end
   end
 
   it 'does not list groups to an HMIS user who is not an administrator' do
