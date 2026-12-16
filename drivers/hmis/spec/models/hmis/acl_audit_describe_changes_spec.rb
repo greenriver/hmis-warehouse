@@ -37,6 +37,41 @@ RSpec.describe 'HMIS ACL describe_changes', type: :model do
     end
   end
 
+  describe 'Hmis::UserGroupMember history' do
+    around(:example) { |ex| PaperTrailHelper.with_paper_trail { ex.run } }
+
+    let!(:user_group) { create(:hmis_user_group) }
+    let!(:hmis_user) { create(:hmis_user) }
+    let(:history) { Audit::Versions.new(user_group, excluded_fields: ['updated_at'], referenced_models: [{ class: Hmis::UserGroupMember, association: :user_group_members }]) }
+
+    def descriptions
+      history.wrap_display_versions(history.version_array).select { |item| item.item_type == 'Hmis::UserGroupMember' }.sort_by { |item| item.version.id }.flat_map(&:changes)
+    end
+
+    it 'describes a member who is removed and added back' do
+      user_group.add(hmis_user)
+      user_group.remove(hmis_user)
+      user_group.add(hmis_user)
+
+      expect(descriptions).to eq(
+        [
+          "Added user \"#{hmis_user.name}\" to group",
+          "Removed user \"#{hmis_user.name}\" from group",
+          "Added user \"#{hmis_user.name}\" back to group",
+        ],
+      )
+    end
+
+    it 'still names the user after the member is removed again' do
+      user_group.add(hmis_user)
+      user_group.remove(hmis_user)
+      user_group.add(hmis_user)
+      user_group.remove(hmis_user)
+
+      expect(descriptions.last(2)).to eq(["Added user \"#{hmis_user.name}\" back to group", "Removed user \"#{hmis_user.name}\" from group"])
+    end
+  end
+
   describe Hmis::AccessControl do
     let!(:role1) { create(:hmis_role, name: 'Read Only') }
     let!(:role2) { create(:hmis_role, name: 'Full Access') }

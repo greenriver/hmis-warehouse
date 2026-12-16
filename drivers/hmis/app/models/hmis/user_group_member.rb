@@ -23,6 +23,8 @@ class Hmis::UserGroupMember < ApplicationRecord
     else
       version.object_changes
     end
+    return ["Added user \"#{readded_user_name(version)}\" back to group"] if readded?(version, object_changes)
+
     user_id = object_changes&.dig('user_id', 1) || object_changes&.dig('user_id', 0)
     user_name = if user_id
       Hmis::User.with_deleted.find_by(id: user_id)&.name || "User ID #{user_id}"
@@ -38,5 +40,15 @@ class Hmis::UserGroupMember < ApplicationRecord
     else
       ['Modified user group membership']
     end
+  end
+
+  def self.readded?(version, object_changes)
+    version.event == 'update' && object_changes.is_a?(Hash) && object_changes.key?('deleted_at') && object_changes['deleted_at'].last.nil?
+  end
+
+  # The row may have been removed again since, so it is loaded with deleted rows
+  def self.readded_user_name(version)
+    user_id = with_deleted.find_by(id: version.item_id)&.user_id
+    Hmis::User.with_deleted.find_by(id: user_id)&.name || (user_id ? "User ID #{user_id}" : 'Unknown User')
   end
 end
