@@ -71,5 +71,4 @@ class Hmis::UserGroup < ApplicationRecord
       user_group_members.create!(user_id: user.id)
     end
   end
-
 end
