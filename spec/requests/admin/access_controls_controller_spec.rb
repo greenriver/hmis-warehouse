@@ -224,6 +224,7 @@ RSpec.describe Admin::AccessControlsController, type: :request do
     let(:plain_role) { create(:role, name: 'Viewer', can_view_clients: true) }
     let(:group) { create(:user_group).tap { |user_group| user_group.add(create(:user)) } }
     let(:empty_group) { create(:user_group) }
+
     def response_page
       Nokogiri::HTML(response.body)
     end
@@ -271,6 +272,15 @@ RSpec.describe Admin::AccessControlsController, type: :request do
       grant(role: admin_role, user_group: group)
 
       expect(AccessControl.where(user_group_id: group.id).pluck(:role_id)).to eq([admin_role.id])
+    end
+
+    it 'asks for the password when the only member of the group is inactive', :devise_only do
+      inactive_group = create(:user_group).tap { |user_group| user_group.add(create(:user, active: false)) }
+
+      grant(role: admin_role, user_group: inactive_group)
+
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(AccessControl.where(user_group_id: inactive_group.id)).to be_empty
     end
 
     it 'needs no password for a group with no members' do
@@ -367,12 +377,13 @@ RSpec.describe Admin::AccessControlsController, type: :request do
           end
         end
 
-        {
-          user_group_id: -> { create(:user_group, name: 'Stored System Group', system: true) },
-          role_id: -> { create(:role, name: 'Stored System Role', system: true) },
-          collection_id: -> { create(:collection, user_id: create(:user).id) },
-        }.each do |attribute, build_value|
-          it "keeps a stored #{attribute} when another field changes" do
+        [
+          ['system user_group_id', :user_group_id, -> { create(:user_group, name: 'Stored System Group', system: true) }],
+          ['source-backed user_group_id', :user_group_id, -> { create(:user_group, name: 'Stored Sourced Group', source: create(:user)) }],
+          ['role_id', :role_id, -> { create(:role, name: 'Stored System Role', system: true) }],
+          ['collection_id', :collection_id, -> { create(:collection, user_id: create(:user).id) }],
+        ].each do |label, attribute, build_value|
+          it "keeps a stored #{label} when another field changes" do
             stored = instance_exec(&build_value)
             access_control = create(:access_control, role: plain_role, collection: project_collection, user_group: empty_group)
             access_control.update_columns(attribute => stored.id)
@@ -400,19 +411,23 @@ RSpec.describe Admin::AccessControlsController, type: :request do
       end
 
       describe 'an empty group the group page cannot edit', :devise_only do
-        let!(:access_control) { create(:access_control, role: plain_role, collection: project_collection, user_group: system_group) }
+        { 'system' => :system_group, 'source-backed' => :sourced_group }.each do |kind, group_name|
+          context "when it is a #{kind} group" do
+            let!(:access_control) { create(:access_control, role: plain_role, collection: project_collection, user_group: public_send(group_name)) }
 
-        it 'needs the password to switch to an administrative role' do
-          patch admin_access_control_path(access_control), params: { access_control: { role_id: admin_role.id } }
+            it 'needs the password to switch to an administrative role' do
+              patch admin_access_control_path(access_control), params: { access_control: { role_id: admin_role.id } }
 
-          expect(response).to have_http_status(:unprocessable_content)
-          expect(access_control.reload.role).to eq(plain_role)
-        end
+              expect(response).to have_http_status(:unprocessable_content)
+              expect(access_control.reload.role).to eq(plain_role)
+            end
 
-        it 'switches to an administrative role with the correct password' do
-          patch admin_access_control_path(access_control), params: { access_control: { role_id: admin_role.id, confirmation_password: password } }
+            it 'switches to an administrative role with the correct password' do
+              patch admin_access_control_path(access_control), params: { access_control: { role_id: admin_role.id, confirmation_password: password } }
 
-          expect(access_control.reload.role).to eq(admin_role)
+              expect(access_control.reload.role).to eq(admin_role)
+            end
+          end
         end
       end
 

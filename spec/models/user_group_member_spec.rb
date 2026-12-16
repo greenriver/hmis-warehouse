@@ -59,6 +59,16 @@ RSpec.describe UserGroupMember, type: :model do
         )
       end
 
+      it 'names a user who has since been deleted' do
+        name = user.name
+        user_group.add(user)
+        user_group.remove(user)
+        user_group.add(user)
+        user.update_column(:deleted_at, Time.current)
+
+        expect(descriptions.last).to eq("Added user \"#{name}\" back to group")
+      end
+
       it 'is still described with the user after the member is removed again' do
         user_group.add(user)
         user_group.remove(user)

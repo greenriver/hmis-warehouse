@@ -175,6 +175,15 @@ RSpec.describe Admin::UserGroupsController, type: :request do
         expect(UserGroup.find_by!(name: 'New Group').users).to be_empty
       end
 
+      it 'changes no membership when saving the group fails' do
+        allow_any_instance_of(UserGroup).to receive(:update!).and_raise(ActiveRecord::RecordInvalid)
+
+        update_members(apple, ['', active_user.id])
+
+        expect(response).to have_http_status(:unprocessable_content)
+        expect(apple.reload.users).to contain_exactly(member)
+      end
+
       it 'changes only the name when no users are submitted' do
         patch admin_user_group_path(apple), params: { user_group: { name: 'Renamed' } }
 
@@ -208,6 +217,32 @@ RSpec.describe Admin::UserGroupsController, type: :request do
           expect(selected).to contain_exactly(member.id, new_user.id)
           expect(page.at_css('input[type="password"][name="user_group[confirmation_password]"]')).to be_present
         end
+      end
+
+      it 'asks for the password when a previously removed member is added again', :devise_only do
+        apple.add(new_user)
+        apple.remove(new_user)
+
+        update_group(user_ids: [member.id, new_user.id])
+
+        expect(response).to have_http_status(:unprocessable_content)
+        expect(apple.reload.users).to contain_exactly(member)
+      end
+
+      it 'asks for the password when the access control\'s collection has been deleted', :devise_only do
+        apple.access_controls.each { |access_control| access_control.collection.destroy }
+
+        update_group(user_ids: [member.id, new_user.id])
+
+        expect(response).to have_http_status(:unprocessable_content)
+        expect(apple.reload.users).to contain_exactly(member)
+      end
+
+      it 'renames the group and keeps its members without a password when no user is added' do
+        update_group(user_ids: [member.id], name: 'Renamed')
+
+        expect(apple.reload.name).to eq('Renamed')
+        expect(apple.users).to contain_exactly(member)
       end
 
       it 'keeps the typed name in the form and the saved name in the heading when refused', :devise_only do
@@ -281,6 +316,14 @@ RSpec.describe Admin::UserGroupsController, type: :request do
           update_group(user_ids: [member.id, new_user.id], confirmation_password: target_password)
 
           expect(apple.reload.users).to contain_exactly(member)
+        end
+
+        it 'logs a refused password against the signed-in admin' do
+          allow(Rails.logger).to receive(:warn).and_call_original
+
+          update_group(user_ids: [member.id, new_user.id], confirmation_password: target_password)
+
+          expect(Rails.logger).to have_received(:warn).with(a_string_including("user_id=#{admin.id} controller=")).once
         end
 
         it 'accepts the signed-in admin\'s password' do

@@ -261,7 +261,7 @@ RSpec.describe Admin::UsersController, type: :request do
       [account.permission_context, account.user_group_ids.sort, account.legacy_role_ids.sort]
     end
 
-    def inert_page_text
+    def warning_text
       Nokogiri::HTML(response.body).at_css('.alert-warning').text.squish
     end
 
@@ -272,7 +272,7 @@ RSpec.describe Admin::UsersController, type: :request do
         post confirm_admin_user_path(target), params: { user: submitted }
 
         expect(response).to render_template(:confirm)
-        expect(inert_page_text).to include(role_name)
+        expect(warning_text).to include(role_name)
         expect(stored_state(target)).to eq(state_before)
       end
 
@@ -310,8 +310,18 @@ RSpec.describe Admin::UsersController, type: :request do
       it 'names the access control, not a role, because the role comes from a group' do
         post confirm_admin_user_path(target), params: { user: submitted }
 
-        expect(inert_page_text).to include('By assigning the access control containing the role')
+        expect(warning_text).to include('By assigning the access control containing the role')
       end
+    end
+
+    context 'when copying groups from a user in a system group that grants an administrative role' do
+      let(:system_group) { group_with_role(admin_grant_role).tap { |group| group.update!(system: true) } }
+      let(:target) { create(:acl_user) }
+      let(:source) { create(:acl_user).tap { |account| system_group.add(account) } }
+      let(:submitted) { { copy_form_id: source.id } }
+      let(:role_name) { 'Client Editor' }
+
+      include_examples 'a save that asks for the password'
     end
 
     context 'when copying groups that grant nothing administrative' do
@@ -380,6 +390,15 @@ RSpec.describe Admin::UsersController, type: :request do
       end
     end
 
+    context 'when a role-based user in a system group that grants an administrative role switches to ACLs' do
+      let(:system_group) { group_with_role(admin_grant_role).tap { |group| group.update!(system: true) } }
+      let(:target) { create(:user).tap { |account| system_group.add(account) } }
+      let(:submitted) { { permission_context: 'acls' } }
+      let(:role_name) { 'Client Editor' }
+
+      include_examples 'a save that asks for the password'
+    end
+
     context 'when a role-based user switches to ACLs while copying an administrative group' do
       let(:target) { create(:user) }
       let(:source) { create(:acl_user).tap { |account| admin_group.add(account) } }
@@ -406,8 +425,8 @@ RSpec.describe Admin::UsersController, type: :request do
       it 'names the role, not an access control, because the role is a legacy role' do
         post confirm_admin_user_path(target), params: { user: submitted }
 
-        expect(inert_page_text).to include('By assigning the role Client Editor')
-        expect(inert_page_text).not_to include('access control')
+        expect(warning_text).to include('By assigning the role Client Editor')
+        expect(warning_text).not_to include('access control')
       end
 
       it 'switches with the correct password and keeps the stored role', :devise_only do
@@ -430,6 +449,14 @@ RSpec.describe Admin::UsersController, type: :request do
       context "when an ACL user is given permission_context #{context_value.inspect} and an administrative legacy role" do
         let(:target) { create(:acl_user) }
         let(:submitted) { { permission_context: context_value, legacy_role_ids: [admin_grant_role.id] } }
+        let(:role_name) { 'Client Editor' }
+
+        include_examples 'a save that asks for the password'
+      end
+
+      context "when an ACL user with a stored administrative legacy role is given only permission_context #{context_value.inspect}" do
+        let(:target) { create(:acl_user).tap { |account| account.legacy_roles << admin_grant_role } }
+        let(:submitted) { { permission_context: context_value } }
         let(:role_name) { 'Client Editor' }
 
         include_examples 'a save that asks for the password'
@@ -461,6 +488,14 @@ RSpec.describe Admin::UsersController, type: :request do
     context 'when an ACL user is given an administrative legacy role that has no effect for them' do
       let(:target) { create(:acl_user) }
       let(:submitted) { { legacy_role_ids: [admin_grant_role.id] } }
+      let(:role_name) { 'Client Editor' }
+
+      include_examples 'a save that asks for the password'
+    end
+
+    context 'when an ACL user holds a super-admin role only as a legacy role' do
+      let(:target) { create(:acl_user).tap { |account| account.legacy_roles << super_role } }
+      let(:submitted) { { user_group_ids: [admin_group.id] } }
       let(:role_name) { 'Client Editor' }
 
       include_examples 'a save that asks for the password'

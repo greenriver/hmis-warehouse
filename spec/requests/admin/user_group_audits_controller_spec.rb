@@ -31,6 +31,15 @@ RSpec.describe Admin::UserGroupAuditsController, type: :request do
     end
   end
 
+  it 'exports an editor whose name starts with a formula character as text' do
+    editor = create(:user, first_name: '=1+1', last_name: 'Editor')
+    group = PaperTrail.request(whodunnit: editor.id.to_s) { create(:user_group, name: 'Shelter Staff') }
+
+    get export_admin_user_group_audit_path(group, format: :csv)
+
+    expect(CSV.parse(response.body, headers: true).map { |row| row['Editor'] }.uniq).to eq(["'=1+1 Editor"])
+  end
+
   it 'exports an ordinary group name unchanged' do
     expect(exported_names(create(:user_group, name: 'Shelter - Staff = A'))).to eq(['Shelter - Staff = A'])
   end
