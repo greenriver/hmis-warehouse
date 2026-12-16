@@ -19,6 +19,13 @@
 # job's class advisory lock. Postgres releases session advisory locks when the connection
 # dies, so a healthy run of any length holds the lock and is never considered dead.
 #
+# Known limitation: if a live run's DB session is dropped (e.g. an RDS reboot), Rails silently
+# reconnects and re-runs retryable queries, so the run carries on without the lock. After
+# GRACE_PERIOD the hourly probe can reclaim its row, and the two runs each schedule a next
+# batch, leaving a duplicate chain. This is rare and accepted: the extra run only repeats work,
+# and the duplicate chain ends the first time two runs overlap, because `with_lock` does not
+# wait and the run that fails to take the lock exits without rescheduling.
+#
 # See docs/features/hmis/ce-processing.md
 #
 module Hmis::Ce::SelfSchedulingJob
@@ -98,8 +105,9 @@ module Hmis::Ce::SelfSchedulingJob
     end
 
     def report_reclaim(row)
-      message = "#{name}: reclaimed delayed job #{row.id} left locked by a dead worker"
-      Rails.logger.warn("[#{name}] #{message} (locked_by: #{row.locked_by}, locked_at: #{row.locked_at})")
+      # Keep the row id out of the message so Sentry groups every reclaim of this job into one issue
+      message = "#{name}: reclaimed delayed job left locked by a dead worker"
+      Rails.logger.warn("[#{name}] #{message} (id: #{row.id}, locked_by: #{row.locked_by}, locked_at: #{row.locked_at})")
       Sentry.capture_message(
         message,
         level: :warning,

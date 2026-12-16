@@ -83,7 +83,10 @@ RSpec.shared_examples 'a self-scheduling job with hourly recovery' do |wait_time
       travel_to now do
         row = create_dj_row(locked_at: 10.minutes.ago, locked_by: dead_worker)
         expect(Sentry).to receive(:capture_message).
-          with(/reclaimed delayed job #{row.id}/, hash_including(level: :warning))
+          with(
+            "#{described_class.name}: reclaimed delayed job left locked by a dead worker",
+            hash_including(level: :warning, extra: hash_including(delayed_job_id: row.id)),
+          )
 
         expect { described_class.ensure_running(wait_time: wait_time) }.
           not_to have_enqueued_job(described_class)

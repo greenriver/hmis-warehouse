@@ -95,7 +95,7 @@ RSpec.describe Hmis::Ce::ProcessClientsJob, type: :job do
   end
 
   describe 'maintenance task alerting' do
-    it 'alerts when no run completes for 3 hours' do
+    it 'sets a 3 hour completion alert threshold' do
       described_class.perform_now
 
       task_table = GrdaWarehouse::Tasks::SystemMaintenanceTask.arel_table
