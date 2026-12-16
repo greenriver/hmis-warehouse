@@ -9,8 +9,10 @@
 module Admin
   class UserGroupsController < ApplicationController
     include Admin::Concerns::AdminPasswordConfirmation
+    include Admin::Concerns::AdminRoleGrantLock
 
     before_action :require_can_edit_users!
+    around_action :with_admin_role_grant_lock, only: [:update]
     before_action :set_group, only: [:edit, :update, :destroy]
 
     def index

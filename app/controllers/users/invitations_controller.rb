@@ -7,7 +7,9 @@
 # frozen_string_literal: true
 
 class Users::InvitationsController < Devise::InvitationsController
+  include Admin::Concerns::AdminRoleGrantLock
   prepend_before_action :require_can_edit_users!, only: [:new, :create, :confirm]
+  around_action :with_admin_role_grant_lock, only: [:confirm, :create]
   include ViewableEntities # TODO: START_ACL remove when ACL transition complete
 
   # GET /resource/invitation/new

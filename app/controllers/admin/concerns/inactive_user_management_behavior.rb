@@ -14,7 +14,9 @@ module Admin
 
       included do
         include ViewableEntities # TODO: START_ACL remove when ACL transition complete
+        include ::Admin::Concerns::AdminRoleGrantLock
         before_action :require_can_edit_users!
+        around_action :with_admin_role_grant_lock, only: [:reactivate]
       end
 
       def index

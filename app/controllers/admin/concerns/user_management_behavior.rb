@@ -18,8 +18,10 @@ module Admin
 
       included do
         include ViewableEntities # TODO: START_ACL remove when ACL transition complete
+        include ::Admin::Concerns::AdminRoleGrantLock
 
         before_action :require_can_edit_users!, except: [:stop_impersonating]
+        around_action :with_admin_role_grant_lock, only: [:confirm, :update]
         before_action :set_user, only: [:edit, :unlock, :confirm, :update, :destroy, :impersonate, :un_expire, :expire_password]
         before_action :require_can_impersonate_users!, only: [:impersonate]
         after_action :log_user, only: [:show, :edit, :update, :destroy, :unlock, :un_expire, :expire_password]
