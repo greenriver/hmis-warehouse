@@ -44,7 +44,7 @@ RSpec.describe HudApr::Generators::Apr::Fy2026::QuestionSeven, type: :model, exc
     report
   end
 
-  it 'runs the night-by-night service check and the PIT bed-night lookup under REPEATABLE READ' do
+  it 'runs the night-by-night service check and both bed-night lookups under REPEATABLE READ' do
     project = create_project(project_type: HudHelper.util('2026').project_type_number_from_code(:es_nbn).first)
     client = create_client_with_warehouse_link
     enrollment = create_enrollment(client: client, project: project, entry_date: Date.new(2025, 12, 1))
@@ -53,19 +53,22 @@ RSpec.describe HudApr::Generators::Apr::Fy2026::QuestionSeven, type: :model, exc
 
     report = build_report([project.id])
     question = described_class.new(HudApr::Generators::Apr::Fy2026::Generator.new(report), report)
-    isolation_levels = []
-    # The service check runs in both the household pass and the report client pass; the PIT lookup
-    # runs only in the latter, so recording both covers each wrapper
-    [:with_active_service, :pit_bed_nights_for].each do |method_name|
+    isolation_levels = Hash.new { |levels, method_name| levels[method_name] = Set.new }
+    # The service check runs in both the household pass and the report client pass; the bed-night
+    # lookups run only in the latter, so recording all three covers each wrapper
+    [:with_active_service, :pit_bed_nights_for, :bed_night_totals_for].each do |method_name|
       allow(question).to receive(method_name).and_wrap_original do |original, enrollments|
-        isolation_levels << GrdaWarehouseBase.connection.select_value("SELECT current_setting('transaction_isolation')")
+        isolation_levels[method_name] << GrdaWarehouseBase.connection.select_value("SELECT current_setting('transaction_isolation')")
         original.call(enrollments)
       end
     end
 
     question.run_question!
 
-    expect(isolation_levels).to be_present
-    expect(isolation_levels.uniq).to eq(['repeatable read'])
+    expect(isolation_levels).to eq(
+      with_active_service: Set['repeatable read'],
+      pit_bed_nights_for: Set['repeatable read'],
+      bed_night_totals_for: Set['repeatable read'],
+    )
   end
 end
