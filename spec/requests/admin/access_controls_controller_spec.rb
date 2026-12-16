@@ -277,6 +277,30 @@ RSpec.describe Admin::AccessControlsController, type: :request do
       expect(Rails.logger).not_to have_received(:warn).with(a_string_including("\n"))
     end
 
+    context 'while impersonating', :devise_only do
+      let(:target_password) { Digest::SHA256.hexdigest('target-password-0000') }
+      let(:target) { create(:acl_user, password: target_password, password_confirmation: target_password) }
+
+      before do
+        setup_access_control(admin, create(:role, can_impersonate_users: true), create(:collection, name: 'Impersonation Collection'))
+        setup_access_control(target, create(:role, can_edit_users: true), create(:collection, name: 'Target Collection'))
+        post impersonate_admin_user_path(admin, become_id: target.id)
+      end
+
+      it 'refuses the impersonated user\'s password' do
+        grant(role: admin_role, user_group: group, confirmation_password: target_password)
+
+        expect(response).to have_http_status(:unprocessable_content)
+        expect(AccessControl.where(user_group_id: group.id)).to be_empty
+      end
+
+      it 'accepts the signed-in admin\'s password' do
+        grant(role: admin_role, user_group: group, confirmation_password: password)
+
+        expect(AccessControl.where(user_group_id: group.id).pluck(:role_id)).to eq([admin_role.id])
+      end
+    end
+
     it 'creates the access control without a password when sign-in is external', :jwt_only do
       grant(role: admin_role, user_group: group)
 
