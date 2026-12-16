@@ -13,9 +13,10 @@ require_relative '../../../../../../spec/shared_contexts/hud_enrollment_builders
 # APR-family report runs. The rebuild replaces the enrollment's rows with new ones (new ids), so a
 # report that evaluates the client afterwards must still count them.
 #
-# The race is forced at the point where it hurts most: after an earlier batch has been evaluated
-# and immediately before the client's own batch is evaluated in the pass that builds report
-# clients. Q7b covers both the night-by-night service check and the PIT bed-night check.
+# The race is forced at two points in the pass that builds report clients: immediately before the
+# client's own batch is evaluated, after an earlier batch has been, and after the client's batch is
+# loaded but before the client is written. Q7b covers both the night-by-night service check and the
+# PIT bed-night check.
 #
 # Transactional: the report and the rebuild are sequential in one session.
 RSpec.describe HudApr::Generators::Apr::Fy2026::QuestionSeven, type: :model, exclude_fixpoints: true do

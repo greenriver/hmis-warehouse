@@ -73,6 +73,18 @@ RSpec.describe HudApr::Generators::Apr::Fy2026::QuestionTwentyTwo, type: :model,
     expect(saved_bed_nights).to eq([[entry_date, 3]])
   end
 
+  it 'counts only bed night services' do
+    entry_date = Date.new(2025, 11, 1)
+    enrollment = enroll(entry_date: entry_date, nights: [Date.new(2025, 11, 2)])
+    rebuild_service_history
+    bed_night = entry_row_for(enrollment).service_history_services.find_by!(date: Date.new(2025, 11, 2))
+    GrdaWarehouse::ServiceHistoryService.create!(
+      bed_night.attributes.except('id').merge('date' => Date.new(2025, 11, 3), 'service_type' => 141),
+    )
+
+    expect(saved_bed_nights).to eq([[entry_date, 1]])
+  end
+
   it 'counts the same nights around the report end date as ServiceHistoryEnrollment#bed_nights' do
     entry_date = Date.new(2026, 9, 1)
     enrollment = enroll(
