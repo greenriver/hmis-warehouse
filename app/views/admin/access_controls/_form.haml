@@ -3,4 +3,6 @@
   .col-6
     = f.input :role_id, as: :select_two, label_method: :name, collection: Role.editable
     = f.input :collection_id, as: :select_two, label_method: :name, collection: Collection.general
-    = f.input :user_group_id, as: :select_two, label_method: :name, collection: UserGroup.not_system
+    = f.input :user_group_id, as: :select_two, label_method: :name, collection: UserGroup.not_system.without_source_entity
+    - if @admin_role_name
+      = f.input :confirmation_password, as: :password, required: false, label: 'Confirm your password to grant administrative privileges', input_html: { autocomplete: 'current-password' }
