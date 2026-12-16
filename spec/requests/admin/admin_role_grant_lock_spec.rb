@@ -12,7 +12,7 @@ require 'rails_helper'
 RSpec.describe 'Saving administrative roles one request at a time', :devise_only, type: :request do
   self.use_transactional_tests = false
 
-  models = [UserGroupMember, AccessControl, UserGroup, Role, Collection, AccessGroup, Delayed::Job, ActivityLog, GrdaWarehouse::Config, User]
+  models = [UserGroupMember, AccessControl, UserGroup, Role, Collection, AccessGroup, Delayed::Job, ActivityLog, GrdaWarehouse::Config, LoginActivity, AccessGroupMember, User]
 
   around do |example|
     last_ids = models.index_with { |model| model.unscoped.maximum(:id) || 0 }
@@ -71,6 +71,38 @@ RSpec.describe 'Saving administrative roles one request at a time', :devise_only
     [attaching, other].compact.each(&:join)
   end
 
+  # Joins every thread even when an earlier join raises, and stops any that are still running.
+  def join_all(first, *rest)
+    first&.join(15)
+  ensure
+    first&.kill if first&.alive?
+    join_all(*rest) if rest.any?
+  end
+
+  # Holds the role grant lock on its own connection, sends the request, and yields while the request is waiting.
+  # The lock is released after the block, and the request's response is returned once it completes.
+  def request_while_lock_held(verb, path, params)
+    held = Queue.new
+    release = Queue.new
+    holder = Thread.new do
+      UserGroup.with_advisory_lock!(Admin::Concerns::AdminRoleGrantLock::ADMIN_ROLE_GRANT_LOCK_NAME, timeout_seconds: 5) do
+        held << true
+        release.pop(timeout: 20)
+      end
+    end
+    requester = nil
+    expect(held.pop(timeout: 10)).to be(true)
+    requester = request_in_thread(verb, path, params)
+    expect(requester.join(0.5)).to be_nil
+    yield
+    release << true
+    expect(requester.join(15)).to eq(requester)
+    requester.value
+  ensure
+    release << true
+    join_all(holder, requester)
+  end
+
   def administrative_member_ids
     UserGroupMember.where(user_group_id: AccessControl.where(role: administrative_role).select(:user_group_id)).pluck(:user_id)
   end
@@ -117,15 +149,40 @@ RSpec.describe 'Saving administrative roles one request at a time', :devise_only
     expect(administrative_member_ids).to be_empty
   end
 
-  describe 'reactivating a user' do
-    let(:inactive) { create(:user, active: false) }
+  describe 'waiting for the lock' do
+    it 'creates an access control only after the lock is released' do
+      other_group = create(:user_group)
+      params = { access_control: { role_id: ordinary_role.id, collection_id: collection.id, user_group_id: other_group.id } }
 
-    it 'reactivates the user and releases the lock for the next request' do
-      patch reactivate_admin_inactive_user_path(inactive)
+      response = request_while_lock_held(:post, admin_access_controls_path, params) do
+        expect(AccessControl.where(user_group_id: other_group.id)).to be_empty
+      end
+
+      expect(response).to have_http_status(:found)
+      expect(AccessControl.where(user_group_id: other_group.id).pluck(:role_id)).to eq([ordinary_role.id])
+    end
+
+    it 'creates the invited user only after the lock is released' do
+      email = 'waiting-invitee@greenriver.com'
+      params = { user: { first_name: 'New', last_name: 'User', email: email, agency_id: 1, permission_context: 'acls', skip_invitation: 1 } }
+
+      response = request_while_lock_held(:post, confirm_users_invitations_path, params) do
+        expect(User.where(email: email)).to be_empty
+      end
+
+      expect(response).to have_http_status(:found)
+      expect(User.where(email: email).count).to eq(1)
+    end
+
+    it 'reactivates the user only after the lock is released' do
+      inactive = create(:user, active: false)
+
+      response = request_while_lock_held(:patch, reactivate_admin_inactive_user_path(inactive), {}) do
+        expect(inactive.reload.active).to be(false)
+      end
+
+      expect(response).to have_http_status(:found)
       expect(inactive.reload.active).to be(true)
-
-      response = attach_role_while(:patch, admin_user_group_path(empty_group), { user_group: { name: empty_group.name, user_ids: [target.id] } })
-      expect(response).to have_http_status(:unprocessable_content)
     end
   end
 end

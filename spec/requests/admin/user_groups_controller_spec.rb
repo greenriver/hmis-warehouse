@@ -254,6 +254,7 @@ RSpec.describe Admin::UserGroupsController, type: :request do
           ActiveSupport::Notifications.unsubscribe(subscriber)
         end
 
+        expect(response).to redirect_to(edit_admin_user_group_path(apple))
         expect(activated).to be(true)
         expect(apple.reload.users).to contain_exactly(member)
       end
