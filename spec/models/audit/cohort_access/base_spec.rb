@@ -42,6 +42,17 @@ RSpec.describe Audit::CohortAccess::Base do
     end
   end
 
+  describe '#to_csv with a formula-like affected user name' do
+    let(:user) { create(:user, first_name: '=SUM(A1)', last_name: 'Tester') }
+    let(:rows) { CSV.parse(audit.to_csv) }
+
+    it 'exports the name as text and leaves the note and header rows unchanged' do
+      expect(rows.first).to eq(['# ' + Audit::CohortAccess::Base::PERMISSIONS_NOTE])
+      expect(rows.second).to eq(['Changed At', 'Editor', 'Path', 'Affected User', 'Event', 'Effect', 'Changes'])
+      expect(rows.drop(2).map { |row| row[3] }.uniq).to eq(["'=SUM(A1) Tester"])
+    end
+  end
+
   describe '#current_access' do
     it 'returns user_accesses with path labels for each active user' do
       ua = audit.current_access.user_accesses.find { |a| a.user.id == user.id }
