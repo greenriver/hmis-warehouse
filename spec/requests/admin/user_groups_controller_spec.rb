@@ -290,6 +290,60 @@ RSpec.describe Admin::UserGroupsController, type: :request do
 
       expect(apple.reload.users).to contain_exactly(new_user)
     end
+
+    describe 'groups the list leaves out' do
+      let!(:system_group) { create(:user_group, name: 'System', system: true) }
+      let!(:sourced_group) { create(:user_group, name: 'Sourced', source: create(:user)) }
+
+      it 'does not open, change, or delete them' do
+        [system_group, sourced_group].each do |group|
+          sign_in admin
+          get edit_admin_user_group_path(group)
+          expect(response).to have_http_status(:not_found)
+
+          sign_in admin
+          patch admin_user_group_path(group), params: { user_group: { name: 'Renamed', user_ids: ['', create(:user).id] } }
+          expect(response).to have_http_status(:not_found)
+
+          sign_in admin
+          delete admin_user_group_path(group)
+          expect(response).to have_http_status(:not_found)
+        end
+
+        expect(UserGroup.where(id: [system_group.id, sourced_group.id]).pluck(:name)).to contain_exactly('System', 'Sourced')
+        expect(UserGroupMember.where(user_group_id: [system_group.id, sourced_group.id])).to be_empty
+      end
+
+      it 'shows a system group on the user edit page as text and links an ordinary group' do
+        viewed = create(:acl_user)
+        [system_group, apple].each do |group|
+          group.add(viewed)
+          create(:access_control, user_group: group, role: create(:role, can_view_clients: true), collection: create(:collection))
+        end
+
+        get edit_admin_user_path(viewed)
+
+        cell = ->(name) { page.css('table td:first-child').find { |td| td.text.squish == name } }
+        expect(cell.call('System')).to be_present
+        expect(cell.call('System').at_css('a')).to be_nil
+        expect(cell.call('Sortable Apple').at_css('a')['href']).to eq(edit_admin_user_group_path(apple))
+      end
+    end
+
+    it 'does not delete a group that has members' do
+      apple.add(create(:user))
+
+      delete admin_user_group_path(apple)
+
+      expect(UserGroup.find_by(id: apple.id)).to eq(apple)
+      expect(flash[:alert]).to eq('Remove all users before deleting this group')
+    end
+
+    it 'deletes a group with no members' do
+      delete admin_user_group_path(apple)
+
+      expect(UserGroup.find_by(id: apple.id)).to be_nil
+    end
   end
 
   it 'does not list groups to a user whose role cannot edit users' do

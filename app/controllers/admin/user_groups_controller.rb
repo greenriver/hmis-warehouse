@@ -15,7 +15,7 @@ module Admin
 
     def index
       @sort = params[:sort].presence_in(UserGroupSorting::SORT_OPTIONS.keys) || UserGroupSorting::DEFAULT_SORT
-      @groups = user_group_scope.without_source_entity.sort_by_option(@sort)
+      @groups = user_group_scope.sort_by_option(@sort)
       @groups = @groups.text_search(params[:q]) if params[:q].present?
       @pagy, @groups = pagy(@groups)
     end
@@ -65,12 +65,18 @@ module Admin
     end
 
     def destroy
+      if @group.users.exists?
+        flash[:alert] = 'Remove all users before deleting this group'
+        redirect_to admin_user_groups_path
+        return
+      end
+
       @group.destroy
       respond_with(@group, location: admin_user_groups_path)
     end
 
     private def user_group_scope
-      UserGroup.not_system
+      UserGroup.not_system.without_source_entity
     end
 
     private def user_options
@@ -103,7 +109,7 @@ module Admin
     end
 
     private def set_group
-      @group = UserGroup.find(params[:id].to_i)
+      @group = user_group_scope.find(params[:id].to_i)
     end
   end
 end
