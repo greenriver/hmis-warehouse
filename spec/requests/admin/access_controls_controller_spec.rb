@@ -359,6 +359,47 @@ RSpec.describe Admin::AccessControlsController, type: :request do
         expect(access_control.reload.user_group).to eq(empty_group)
       end
 
+      describe 'editing an access control that already uses them' do
+
+        def form_params(access_control)
+          get edit_admin_access_control_path(access_control)
+          response_page.css('select[name^="access_control["]').to_h do |select|
+            [select['name'][/\[(\w+)\]/, 1], select.at_css('option[selected]')&.[]('value')]
+          end
+        end
+
+        {
+          user_group_id: -> { create(:user_group, name: 'Stored System Group', system: true) },
+          role_id: -> { create(:role, name: 'Stored System Role', system: true) },
+          collection_id: -> { create(:collection, user_id: create(:user).id) },
+        }.each do |attribute, build_value|
+          it "keeps a stored #{attribute} when another field changes" do
+            stored = instance_exec(&build_value)
+            access_control = create(:access_control, role: plain_role, collection: project_collection, user_group: empty_group)
+            access_control.update_columns(attribute => stored.id)
+
+            changed = attribute == :collection_id ? { 'role_id' => create(:role, name: 'Other Role').id } : { 'collection_id' => other_collection.id }
+            patch admin_access_control_path(access_control), params: { access_control: form_params(access_control).merge(changed) }
+
+            access_control.reload
+            expect(access_control.public_send(attribute)).to eq(stored.id)
+            expect(access_control.public_send(changed.keys.first)).to eq(changed.values.first)
+          end
+        end
+
+        it 'does not offer a source-backed group on the new or edit form' do
+          sourced_group
+          access_control = create(:access_control, role: plain_role, collection: project_collection, user_group: empty_group)
+
+          [new_admin_access_control_path, edit_admin_access_control_path(access_control)].each do |path|
+            get path
+            offered = response_page.css('select[name="access_control[user_group_id]"] option').map { |option| option['value'] }
+            expect(offered).to include(empty_group.id.to_s)
+            expect(offered).not_to include(sourced_group.id.to_s)
+          end
+        end
+      end
+
       it 'creates nothing for a system role' do
         post admin_access_controls_path, params: { access_control: { role_id: create(:role, system: true).id, collection_id: project_collection.id, user_group_id: empty_group.id } }
 

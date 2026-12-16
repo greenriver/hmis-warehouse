@@ -103,6 +103,13 @@ class Admin::AccessControlsController < ApplicationController
     }
   end
 
+  # The saved value stays selectable, so the edit form can be submitted without changing it
+  helper_method def picker_options(attribute)
+    offered = offered_values[attribute]
+    offered.or(offered.klass.where(id: @access_control.attribute_in_database(attribute)))
+  end
+  private :picker_options
+
   # Only changed values are checked, so an access control that already uses a value the form no longer offers can be saved
   private def unoffered_attributes
     offered_values.filter_map do |attribute, scope|
