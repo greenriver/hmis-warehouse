@@ -62,6 +62,16 @@ RSpec.describe 'HMIS ACL describe_changes', type: :model do
       )
     end
 
+    it 'names a user who has since been deleted' do
+      name = hmis_user.name
+      user_group.add(hmis_user)
+      user_group.remove(hmis_user)
+      user_group.add(hmis_user)
+      hmis_user.update_column(:deleted_at, Time.current)
+
+      expect(descriptions.last).to eq("Added user \"#{name}\" back to group")
+    end
+
     it 'still names the user after the member is removed again' do
       user_group.add(hmis_user)
       user_group.remove(hmis_user)

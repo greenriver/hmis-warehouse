@@ -165,6 +165,15 @@ RSpec.describe HmisAdmin::UserGroupsController, type: :request do
         expect(Hmis::UserGroup.find_by!(name: 'New Group').users).to be_empty
       end
 
+      it 'changes no membership when saving the group fails' do
+        allow_any_instance_of(Hmis::UserGroup).to receive(:update!).and_raise(ActiveRecord::RecordInvalid)
+
+        update_members(apple, ['', active_user.id])
+
+        expect(response).to have_http_status(:unprocessable_content)
+        expect(apple.reload.users).to contain_exactly(member)
+      end
+
       it 'changes only the name when no users are submitted' do
         patch hmis_admin_user_group_path(apple), params: { user_group: { name: 'Renamed' } }
 
