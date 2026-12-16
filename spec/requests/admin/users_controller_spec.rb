@@ -542,6 +542,24 @@ RSpec.describe Admin::UsersController, type: :request do
         expect(target.reload.first_name).to eq('Renamed')
       end
 
+      it 'saves an ACL user without a password when the stored legacy role is submitted again', :devise_only do
+        target = create(:acl_user).tap { |account| account.legacy_roles << admin_grant_role }
+
+        patch admin_user_path(target), params: { user: { first_name: 'Renamed', legacy_role_ids: [admin_grant_role.id] } }
+
+        expect(target.reload.first_name).to eq('Renamed')
+        expect(target.legacy_roles).to contain_exactly(admin_grant_role)
+      end
+
+      it 'switches to role-based without a password when ordinary legacy roles replace the stored administrative one', :devise_only do
+        target = create(:acl_user).tap { |account| account.legacy_roles << admin_grant_role }
+
+        patch admin_user_path(target), params: { user: { permission_context: 'role_based', legacy_role_ids: [plain_role.id] } }
+
+        expect(target.reload.permission_context).to eq('role_based')
+        expect(target.legacy_roles).to contain_exactly(plain_role)
+      end
+
       it 'saves a role-based user without a password when the legacy role is unchanged' do
         target = create(:user).tap { |account| account.legacy_roles << admin_grant_role }
 

@@ -262,6 +262,34 @@ RSpec.describe Admin::AccessControlsController, type: :request do
       expect(response.body).not_to include(typed)
     end
 
+    describe 'ids sent with surrounding spaces', :devise_only do
+      def grant_padded(role:, user_group:, **extra)
+        post admin_access_controls_path, params: { access_control: { role_id: " #{role.id} ", collection_id: " #{project_collection.id} ", user_group_id: " #{user_group.id} ", **extra } }
+      end
+
+      it 'asks for the password like the plain ids' do
+        grant_padded(role: admin_role, user_group: group)
+
+        expect(response).to have_http_status(:unprocessable_content)
+        expect(AccessControl.where(user_group_id: group.id)).to be_empty
+      end
+
+      it 'creates the access control with the correct password' do
+        grant_padded(role: admin_role, user_group: group, confirmation_password: password)
+
+        expect(AccessControl.where(user_group_id: group.id).pluck(:role_id)).to eq([admin_role.id])
+      end
+
+      it 'refuses a group the form does not offer' do
+        system_group = create(:user_group, system: true)
+
+        grant_padded(role: plain_role, user_group: system_group)
+
+        expect(response).to have_http_status(:unprocessable_content)
+        expect(AccessControl.where(user_group_id: system_group.id)).to be_empty
+      end
+    end
+
     it 'creates the access control with the correct password', :devise_only do
       grant(role: admin_role, user_group: group, confirmation_password: password)
 

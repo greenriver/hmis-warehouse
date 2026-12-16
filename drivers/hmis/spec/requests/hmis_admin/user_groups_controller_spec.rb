@@ -165,6 +165,15 @@ RSpec.describe HmisAdmin::UserGroupsController, type: :request do
         expect(Hmis::UserGroup.find_by!(name: 'New Group').users).to be_empty
       end
 
+      it 'leaves members alone when user_ids is a hash' do
+        patch hmis_admin_user_group_path(apple), params: { user_group: { name: 'Renamed', user_ids: { '0' => active_user.id.to_s } } }
+        expect(apple.reload.name).to eq('Renamed')
+        expect(apple.users).to contain_exactly(member)
+
+        post hmis_admin_user_groups_path, params: { user_group: { name: 'New Group', user_ids: { '0' => active_user.id.to_s } } }
+        expect(Hmis::UserGroup.find_by!(name: 'New Group').users).to be_empty
+      end
+
       it 'changes no membership when saving the group fails' do
         allow_any_instance_of(Hmis::UserGroup).to receive(:update!).and_raise(ActiveRecord::RecordInvalid)
 
@@ -181,13 +190,17 @@ RSpec.describe HmisAdmin::UserGroupsController, type: :request do
         expect(apple.users).to contain_exactly(member)
       end
 
-      it 'changes membership only through the group form' do
-        user = create(:user)
+      [:post, :patch, :put, :delete].each do |verb|
+        it "changes membership only through the group form, not on #{verb.to_s.upcase}" do
+          user = create(:user)
+          path = "/hmis_admin/user_groups/#{apple.id}/users"
+          path += "/#{member.id}" unless verb == :post
 
-        post "/hmis_admin/user_groups/#{apple.id}/users", params: { user_members: { user_ids: [user.id] } }
+          public_send(verb, path, params: { user_members: { user_ids: [user.id] } })
 
-        expect(response).to have_http_status(:not_found)
-        expect(apple.reload.users).to contain_exactly(member)
+          expect(response).to have_http_status(:not_found)
+          expect(apple.reload.users).to contain_exactly(member)
+        end
       end
     end
 

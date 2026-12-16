@@ -175,6 +175,15 @@ RSpec.describe Admin::UserGroupsController, type: :request do
         expect(UserGroup.find_by!(name: 'New Group').users).to be_empty
       end
 
+      it 'leaves members alone when user_ids is a hash' do
+        patch admin_user_group_path(apple), params: { user_group: { name: 'Renamed', user_ids: { '0' => active_user.id.to_s } } }
+        expect(apple.reload.name).to eq('Renamed')
+        expect(apple.users).to contain_exactly(member)
+
+        post admin_user_groups_path, params: { user_group: { name: 'New Group', user_ids: { '0' => active_user.id.to_s } } }
+        expect(UserGroup.find_by!(name: 'New Group').users).to be_empty
+      end
+
       it 'changes no membership when saving the group fails' do
         allow_any_instance_of(UserGroup).to receive(:update!).and_raise(ActiveRecord::RecordInvalid)
 
@@ -351,6 +360,20 @@ RSpec.describe Admin::UserGroupsController, type: :request do
           update_group(user_ids: [member.id, new_user.id], confirmation_password: password)
 
           expect(apple.reload.users).to contain_exactly(member, new_user)
+        end
+
+        context 'when the impersonated user signs in through an external provider' do
+          before do
+            create(:oauth_identity, user: target)
+            allow(ENV).to receive(:[]).and_call_original
+            allow(ENV).to receive(:[]).with('OKTA_DOMAIN').and_return('idp.example.test')
+          end
+
+          it 'shows the password field for the signed-in admin' do
+            get edit_admin_user_group_path(apple)
+
+            expect(page.at_css('input[type="password"][name="user_group[confirmation_password]"]')).to be_present
+          end
         end
       end
     end
