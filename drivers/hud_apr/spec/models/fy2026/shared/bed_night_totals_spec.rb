@@ -79,7 +79,10 @@ RSpec.describe HudApr::Generators::Apr::Fy2026::QuestionTwentyTwo, type: :model,
     rebuild_service_history
     bed_night = entry_row_for(enrollment).service_history_services.find_by!(date: Date.new(2025, 11, 2))
     GrdaWarehouse::ServiceHistoryService.create!(
-      bed_night.attributes.except('id').merge('date' => Date.new(2025, 11, 3), 'service_type' => 141),
+      bed_night.attributes.except('id').merge(
+        'date' => Date.new(2025, 11, 3),
+        'service_type' => HudHelper.util('2026').record_type('PATH Service', true),
+      ),
     )
 
     expect(saved_bed_nights).to eq([[entry_date, 1]])
