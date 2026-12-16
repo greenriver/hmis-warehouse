@@ -271,10 +271,20 @@ RSpec.describe Admin::AccessControlsController, type: :request do
     it 'logs a refused password on a single line when the id carries a line break', :devise_only do
       allow(Rails.logger).to receive(:warn).and_call_original
 
-      post "#{admin_access_controls_path}?id=7%0Aforged", params: { access_control: { role_id: admin_role.id, collection_id: project_collection.id, user_group_id: group.id, confirmation_password: 'wrong' } }
+      post "#{admin_access_controls_path}?id=7%0Asecond-line", params: { access_control: { role_id: admin_role.id, collection_id: project_collection.id, user_group_id: group.id, confirmation_password: 'wrong' } }
 
       expect(Rails.logger).to have_received(:warn).with(a_string_including('password confirmation failed', 'record_id=7')).once
       expect(Rails.logger).not_to have_received(:warn).with(a_string_including("\n"))
+    end
+
+    it 'logs a refused password and refuses the save when the id is a list', :devise_only do
+      allow(Rails.logger).to receive(:warn).and_call_original
+
+      post "#{admin_access_controls_path}?id[]=7&id[]=8", params: { access_control: { role_id: admin_role.id, collection_id: project_collection.id, user_group_id: group.id, confirmation_password: 'wrong' } }
+
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(Rails.logger).to have_received(:warn).with(a_string_including('password confirmation failed', 'record_id=0')).once
+      expect(AccessControl.where(user_group_id: group.id)).to be_empty
     end
 
     context 'while impersonating', :devise_only do
