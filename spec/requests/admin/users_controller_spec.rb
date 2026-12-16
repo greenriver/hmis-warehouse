@@ -475,6 +475,21 @@ RSpec.describe Admin::UsersController, type: :request do
       include_examples 'a save that asks for the password'
     end
 
+    context 'when the confirm page is shown again after a wrong password', :devise_only do
+      let(:target) { create(:acl_user) }
+      let(:typed) { 'typed-distinctive-value' }
+
+      it 'leaves the typed password out of the page and keeps the other fields' do
+        patch admin_user_path(target), params: { user: { first_name: 'Carried', user_group_ids: [admin_group.id], confirmation_password: typed } }
+
+        page = Nokogiri::HTML(response.body)
+        expect(response).to render_template(:confirm)
+        expect(response.body).not_to include(typed)
+        expect(page.at_css('input[type="hidden"][name="user[first_name]"]')['value']).to eq('Carried')
+        expect(page.at_css('input[type="hidden"][name="user[user_group_ids][]"]')['value']).to eq(admin_group.id.to_s)
+      end
+    end
+
     context 'when the user already holds the administrative role' do
       it 'saves an ACL user without a password when the group is unchanged' do
         target = create(:acl_user).tap { |account| admin_group.add(account) }

@@ -20,7 +20,7 @@
 
     = f.hidden_field "safari_username", value: "nil"
 
-    - request.POST[:user].each do | key, value |
+    - request.POST[:user].except('confirmation_password').each do | key, value |
       - if value.is_a? Array
         - value.each do |item|
           = f.hidden_field key, multiple: true, value: item

@@ -147,6 +147,18 @@ RSpec.describe 'Users::InvitationsController', :devise_only, type: :request do
           expect(response).to render_template(:confirm)
         end
 
+        it 'leaves the typed password out of the confirm page and keeps the other fields' do
+          typed = 'typed-distinctive-value'
+
+          post confirm_users_invitations_path, params: acl_invite_params(user_group_ids: [admin_group.id], confirmation_password: typed)
+
+          page = Nokogiri::HTML(response.body)
+          expect(response).to render_template(:confirm)
+          expect(response.body).not_to include(typed)
+          expect(page.at_css('input[type="hidden"][name="user[first_name]"]')['value']).to eq('John')
+          expect(page.at_css('input[type="hidden"][name="user[user_group_ids][]"]')['value']).to eq(admin_group.id.to_s)
+        end
+
         it 'does not grant administrative groups with an incorrect password' do
           post user_invitation_path, params: acl_invite_params(copy_form_id: admin_user.id, confirmation_password: 'wrong')
 
