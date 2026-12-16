@@ -97,7 +97,7 @@ module Admin
 
       def update
         if adding_admin? && current_user.confirm_password_for_admin_actions? && !current_user.valid_password?(confirmation_params[:confirmation_password])
-          flash[:error] = 'User not updated. Incorrect password'
+          flash.now[:error] = 'User not updated. Incorrect password'
           render :confirm
           return
         end
@@ -145,7 +145,7 @@ module Admin
             after_profile_update
           end
         rescue ActiveRecord::ActiveRecordError
-          flash[:error] = 'Please review the form problems below'
+          flash.now[:error] = 'Please review the form problems below'
           render :edit
           return
         end

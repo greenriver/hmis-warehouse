@@ -72,6 +72,19 @@ RSpec.describe Admin::UsersController, type: :request do
     before do
       sign_in admin_user
     end
+    context 'when the save is rejected', :devise_only do
+      let(:target) { create(:acl_user) }
+
+      it 'shows the form problems message on the edit page only' do
+        patch admin_user_path(target), params: { user: { email: '' } }
+        expect(response).to render_template(:edit)
+        expect(response.body).to include('Please review the form problems below')
+
+        get admin_users_path
+        expect(response.body).not_to include('Please review the form problems below')
+      end
+    end
+
     context 'when the admin turns off 2FA for a user who has it', :devise_only do
       let!(:user_2fa) { create(:user_2fa) }
       let!(:device) do
@@ -275,6 +288,14 @@ RSpec.describe Admin::UsersController, type: :request do
         expect(response).to render_template(:confirm)
         expect(warning_text).to include(role_name)
         expect(stored_state(target)).to eq(state_before)
+      end
+
+      it 'shows the refusal on the confirm page only', :devise_only do
+        patch admin_user_path(target), params: { user: submitted.merge(confirmation_password: 'wrong') }
+        expect(response.body).to include('User not updated. Incorrect password')
+
+        get admin_users_path
+        expect(response.body).not_to include('User not updated. Incorrect password')
       end
 
       [{}, { confirmation_password: 'wrong' }].each do |extra|

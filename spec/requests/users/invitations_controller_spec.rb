@@ -166,6 +166,14 @@ RSpec.describe 'Users::InvitationsController', :devise_only, type: :request do
           expect(flash[:error]).to eq('User not updated. Incorrect password')
         end
 
+        it 'shows the refusal on the confirm page only' do
+          post user_invitation_path, params: acl_invite_params(copy_form_id: admin_user.id, confirmation_password: 'wrong')
+          expect(response.body).to include('User not updated. Incorrect password')
+
+          get new_user_invitation_path
+          expect(response.body).not_to include('User not updated. Incorrect password')
+        end
+
         it 'grants administrative groups once the password is confirmed' do
           post user_invitation_path, params: acl_invite_params(copy_form_id: admin_user.id, confirmation_password: password)
 
