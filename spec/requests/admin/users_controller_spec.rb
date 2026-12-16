@@ -245,6 +245,7 @@ RSpec.describe Admin::UsersController, type: :request do
     let(:password) { Digest::SHA256.hexdigest('abcd1234abcd1234') }
     let(:collection) { no_data_source_collection }
     let(:admin_grant_role) { create(:role, name: 'Client Editor', can_edit_clients: true) }
+    let(:role_name) { admin_grant_role.name }
     let(:plain_role) { create(:role, name: 'Viewer', can_view_clients: true) }
     let(:super_role) { create(:role, name: 'Super Admin', can_edit_users: true) }
     let(:admin_group) { group_with_role(admin_grant_role) }
@@ -291,7 +292,6 @@ RSpec.describe Admin::UsersController, type: :request do
       let(:target) { create(:acl_user) }
       let(:source) { create(:acl_user).tap { |account| admin_group.add(account) } }
       let(:submitted) { { copy_form_id: source.id } }
-      let(:role_name) { 'Client Editor' }
 
       include_examples 'a save that asks for the password'
 
@@ -319,7 +319,6 @@ RSpec.describe Admin::UsersController, type: :request do
       let(:target) { create(:acl_user) }
       let(:source) { create(:acl_user).tap { |account| system_group.add(account) } }
       let(:submitted) { { copy_form_id: source.id } }
-      let(:role_name) { 'Client Editor' }
 
       include_examples 'a save that asks for the password'
     end
@@ -350,7 +349,6 @@ RSpec.describe Admin::UsersController, type: :request do
     context 'when an ACL user is given an administrative group' do
       let(:target) { create(:acl_user) }
       let(:submitted) { { user_group_ids: [admin_group.id] } }
-      let(:role_name) { 'Client Editor' }
 
       include_examples 'a save that asks for the password'
 
@@ -370,7 +368,6 @@ RSpec.describe Admin::UsersController, type: :request do
     context 'when a role-based user in an administrative group switches to ACLs' do
       let(:target) { create(:user).tap { |account| admin_group.add(account) } }
       let(:submitted) { { permission_context: 'acls' } }
-      let(:role_name) { 'Client Editor' }
 
       include_examples 'a save that asks for the password'
 
@@ -394,7 +391,6 @@ RSpec.describe Admin::UsersController, type: :request do
       let(:system_group) { group_with_role(admin_grant_role).tap { |group| group.update!(system: true) } }
       let(:target) { create(:user).tap { |account| system_group.add(account) } }
       let(:submitted) { { permission_context: 'acls' } }
-      let(:role_name) { 'Client Editor' }
 
       include_examples 'a save that asks for the password'
     end
@@ -403,7 +399,6 @@ RSpec.describe Admin::UsersController, type: :request do
       let(:target) { create(:user) }
       let(:source) { create(:acl_user).tap { |account| admin_group.add(account) } }
       let(:submitted) { { permission_context: 'acls', copy_form_id: source.id } }
-      let(:role_name) { 'Client Editor' }
 
       include_examples 'a save that asks for the password'
 
@@ -418,7 +413,6 @@ RSpec.describe Admin::UsersController, type: :request do
     context 'when an ACL user with a stored administrative legacy role switches to role-based' do
       let(:target) { create(:acl_user).tap { |account| account.legacy_roles << admin_grant_role } }
       let(:submitted) { { permission_context: 'role_based' } }
-      let(:role_name) { 'Client Editor' }
 
       include_examples 'a save that asks for the password'
 
@@ -449,7 +443,6 @@ RSpec.describe Admin::UsersController, type: :request do
       context "when an ACL user is given permission_context #{context_value.inspect} and an administrative legacy role" do
         let(:target) { create(:acl_user) }
         let(:submitted) { { permission_context: context_value, legacy_role_ids: [admin_grant_role.id] } }
-        let(:role_name) { 'Client Editor' }
 
         include_examples 'a save that asks for the password'
       end
@@ -457,7 +450,6 @@ RSpec.describe Admin::UsersController, type: :request do
       context "when an ACL user with a stored administrative legacy role is given only permission_context #{context_value.inspect}" do
         let(:target) { create(:acl_user).tap { |account| account.legacy_roles << admin_grant_role } }
         let(:submitted) { { permission_context: context_value } }
-        let(:role_name) { 'Client Editor' }
 
         include_examples 'a save that asks for the password'
       end
@@ -466,7 +458,6 @@ RSpec.describe Admin::UsersController, type: :request do
     context 'when a role-based user is given an administrative legacy role' do
       let(:target) { create(:user) }
       let(:submitted) { { legacy_role_ids: [admin_grant_role.id] } }
-      let(:role_name) { 'Client Editor' }
 
       include_examples 'a save that asks for the password'
 
@@ -480,7 +471,6 @@ RSpec.describe Admin::UsersController, type: :request do
     context 'when a role-based user is given an administrative group that has no effect for them' do
       let(:target) { create(:user) }
       let(:submitted) { { user_group_ids: [admin_group.id] } }
-      let(:role_name) { 'Client Editor' }
 
       include_examples 'a save that asks for the password'
     end
@@ -488,7 +478,6 @@ RSpec.describe Admin::UsersController, type: :request do
     context 'when an ACL user is given an administrative legacy role that has no effect for them' do
       let(:target) { create(:acl_user) }
       let(:submitted) { { legacy_role_ids: [admin_grant_role.id] } }
-      let(:role_name) { 'Client Editor' }
 
       include_examples 'a save that asks for the password'
     end
@@ -496,7 +485,6 @@ RSpec.describe Admin::UsersController, type: :request do
     context 'when an ACL user holds a super-admin role only as a legacy role' do
       let(:target) { create(:acl_user).tap { |account| account.legacy_roles << super_role } }
       let(:submitted) { { user_group_ids: [admin_group.id] } }
-      let(:role_name) { 'Client Editor' }
 
       include_examples 'a save that asks for the password'
     end
@@ -505,7 +493,6 @@ RSpec.describe Admin::UsersController, type: :request do
       let(:super_group) { group_with_role(super_role) }
       let(:target) { create(:user).tap { |account| super_group.add(account) } }
       let(:submitted) { { legacy_role_ids: [admin_grant_role.id] } }
-      let(:role_name) { 'Client Editor' }
 
       include_examples 'a save that asks for the password'
     end
