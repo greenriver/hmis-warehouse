@@ -238,6 +238,26 @@ RSpec.describe Admin::UserGroupsController, type: :request do
         expect(apple.reload.users).to contain_exactly(member)
       end
 
+      it 'adds only the users the password check covered', :devise_only do
+        late_active = create(:user, active: false)
+        activated = false
+        subscriber = ActiveSupport::Notifications.subscribe('sql.active_record') do |*, payload|
+          next if activated || !payload[:sql].include?('"users"') || !payload[:sql].include?('LIMIT')
+
+          activated = true
+          User.where(id: late_active.id).update_all(active: true)
+        end
+
+        begin
+          update_group(user_ids: [member.id, late_active.id])
+        ensure
+          ActiveSupport::Notifications.unsubscribe(subscriber)
+        end
+
+        expect(activated).to be(true)
+        expect(apple.reload.users).to contain_exactly(member)
+      end
+
       it 'renames the group and keeps its members without a password when no user is added' do
         update_group(user_ids: [member.id], name: 'Renamed')
 

@@ -41,7 +41,7 @@ module Admin
       users_to_add = []
       users_to_remove = []
       unless user_ids.nil?
-        users_to_add = offered_users(user_ids - @group.user_ids)
+        users_to_add = offered_users(user_ids - @group.user_ids).to_a
         users_to_remove = @group.users.where.not(id: user_ids).to_a
       end
 
