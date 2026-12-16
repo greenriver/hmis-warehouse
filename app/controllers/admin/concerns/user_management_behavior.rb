@@ -464,7 +464,7 @@ module Admin
       end
       # END_ACL
 
-      # One copy of the params for the whole check; it runs before anything is written
+      # Memoized, so use it only before update writes anything; user_params adds the user's stored system groups
       private def check_params
         @check_params ||= user_params
       end
