@@ -360,7 +360,6 @@ RSpec.describe Admin::AccessControlsController, type: :request do
       end
 
       describe 'editing an access control that already uses them' do
-
         def form_params(access_control)
           get edit_admin_access_control_path(access_control)
           response_page.css('select[name^="access_control["]').to_h do |select|

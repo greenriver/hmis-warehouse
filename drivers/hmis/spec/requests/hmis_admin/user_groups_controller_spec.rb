@@ -156,6 +156,15 @@ RSpec.describe HmisAdmin::UserGroupsController, type: :request do
         expect(apple.reload.users).to contain_exactly(member)
       end
 
+      it 'leaves members alone when user_ids is not a list' do
+        patch hmis_admin_user_group_path(apple), params: { user_group: { name: 'Renamed', user_ids: active_user.id.to_s } }
+        expect(apple.reload.name).to eq('Renamed')
+        expect(apple.users).to contain_exactly(member)
+
+        post hmis_admin_user_groups_path, params: { user_group: { name: 'New Group', user_ids: active_user.id.to_s } }
+        expect(Hmis::UserGroup.find_by!(name: 'New Group').users).to be_empty
+      end
+
       it 'changes only the name when no users are submitted' do
         patch hmis_admin_user_group_path(apple), params: { user_group: { name: 'Renamed' } }
 

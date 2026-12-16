@@ -91,7 +91,7 @@ class HmisAdmin::UserGroupsController < ApplicationController
   private def submitted_user_ids
     return nil unless params[:user_group]&.key?(:user_ids)
 
-    user_group_params[:user_ids].reject(&:blank?).map(&:to_i)
+    user_group_params[:user_ids]&.reject(&:blank?)&.map(&:to_i)
   end
 
   private def set_user_group

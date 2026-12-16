@@ -60,6 +60,7 @@ class Hmis::UserGroup < ApplicationRecord
   def self.options_for_select
     order(name: :asc).pluck(:name, :id)
   end
+
   # Restoring through paper_trail.update_columns records a version; Paranoia's restore does not
   private def add_member(user)
     return if user_group_members.exists?(user_id: user.id)

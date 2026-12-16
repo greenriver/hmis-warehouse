@@ -87,7 +87,7 @@ module Admin
     helper_method :user_options
 
     private def admin_role_name
-      @group.access_controls.filter_map(&:role).find(&:administrative?)&.role_name
+      @group.access_controls.includes(:role).filter_map(&:role).find(&:administrative?)&.role_name
     end
     helper_method :admin_role_name
 
@@ -98,7 +98,7 @@ module Admin
     private def submitted_user_ids
       return nil unless params[:user_group]&.key?(:user_ids)
 
-      group_params[:user_ids].reject(&:blank?).map(&:to_i)
+      group_params[:user_ids]&.reject(&:blank?)&.map(&:to_i)
     end
 
     private def group_params
