@@ -241,6 +241,281 @@ RSpec.describe Admin::UsersController, type: :request do
     end
   end
 
+  describe 'granting an administrative role' do
+    let(:password) { Digest::SHA256.hexdigest('abcd1234abcd1234') }
+    let(:collection) { no_data_source_collection }
+    let(:admin_grant_role) { create(:role, name: 'Client Editor', can_edit_clients: true) }
+    let(:plain_role) { create(:role, name: 'Viewer', can_view_clients: true) }
+    let(:super_role) { create(:role, name: 'Super Admin', can_edit_users: true) }
+    let(:admin_group) { group_with_role(admin_grant_role) }
+    let(:plain_group) { group_with_role(plain_role) }
+
+    before { sign_in admin_user }
+
+    def group_with_role(role)
+      create(:user_group).tap { |group| create(:access_control, role: role, collection: collection, user_group: group) }
+    end
+
+    def stored_state(account)
+      account.reload
+      [account.permission_context, account.user_group_ids.sort, account.legacy_role_ids.sort]
+    end
+
+    def inert_page_text
+      Nokogiri::HTML(response.body).at_css('.alert-warning').text.squish
+    end
+
+    shared_examples 'a save that asks for the password' do
+      let!(:state_before) { stored_state(target) }
+
+      it 'shows the confirm page on confirm and saves nothing' do
+        post confirm_admin_user_path(target), params: { user: submitted }
+
+        expect(response).to render_template(:confirm)
+        expect(inert_page_text).to include(role_name)
+        expect(stored_state(target)).to eq(state_before)
+      end
+
+      [{}, { confirmation_password: 'wrong' }].each do |extra|
+        it "saves nothing on update given #{extra.presence || 'no password'}", :devise_only do
+          patch admin_user_path(target), params: { user: submitted.merge(extra) }
+
+          expect(response).to render_template(:confirm)
+          expect(flash[:error]).to eq('User not updated. Incorrect password')
+          expect(stored_state(target)).to eq(state_before)
+        end
+      end
+    end
+
+    context 'when copying groups from a user in an administrative group' do
+      let(:target) { create(:acl_user) }
+      let(:source) { create(:acl_user).tap { |account| admin_group.add(account) } }
+      let(:submitted) { { copy_form_id: source.id } }
+      let(:role_name) { 'Client Editor' }
+
+      include_examples 'a save that asks for the password'
+
+      it 'copies the groups with the correct password', :devise_only do
+        patch admin_user_path(target), params: { user: submitted.merge(confirmation_password: password) }
+
+        expect(target.reload.user_groups).to contain_exactly(admin_group)
+      end
+
+      it 'copies the groups without a password when sign-in is external', :jwt_only do
+        patch admin_user_path(target), params: { user: submitted }
+
+        expect(target.reload.user_groups).to contain_exactly(admin_group)
+      end
+
+      it 'names the access control, not a role, because the role comes from a group' do
+        post confirm_admin_user_path(target), params: { user: submitted }
+
+        expect(inert_page_text).to include('By assigning the access control containing the role')
+      end
+    end
+
+    context 'when copying groups that grant nothing administrative' do
+      let(:target) { create(:acl_user) }
+      let(:source) { create(:acl_user).tap { |account| plain_group.add(account) } }
+
+      it 'copies without a password' do
+        patch admin_user_path(target), params: { user: { copy_form_id: source.id } }
+
+        expect(target.reload.user_groups).to contain_exactly(plain_group)
+      end
+    end
+
+    context 'when the user already has a super-admin role in effect' do
+      let(:super_group) { group_with_role(super_role) }
+      let(:target) { create(:acl_user).tap { |account| super_group.add(account) } }
+      let(:source) { create(:acl_user).tap { |account| admin_group.add(account) } }
+
+      it 'copies without a password' do
+        patch admin_user_path(target), params: { user: { copy_form_id: source.id, user_group_ids: [super_group.id] } }
+
+        expect(target.reload.user_groups).to contain_exactly(super_group, admin_group)
+      end
+    end
+
+    context 'when an ACL user is given an administrative group' do
+      let(:target) { create(:acl_user) }
+      let(:submitted) { { user_group_ids: [admin_group.id] } }
+      let(:role_name) { 'Client Editor' }
+
+      include_examples 'a save that asks for the password'
+
+      it 'adds the group with the correct password', :devise_only do
+        patch admin_user_path(target), params: { user: submitted.merge(confirmation_password: password) }
+
+        expect(target.reload.user_groups).to contain_exactly(admin_group)
+      end
+
+      it 'adds a group that grants nothing administrative without a password' do
+        patch admin_user_path(target), params: { user: { user_group_ids: [plain_group.id] } }
+
+        expect(target.reload.user_groups).to contain_exactly(plain_group)
+      end
+    end
+
+    context 'when a role-based user in an administrative group switches to ACLs' do
+      let(:target) { create(:user).tap { |account| admin_group.add(account) } }
+      let(:submitted) { { permission_context: 'acls' } }
+      let(:role_name) { 'Client Editor' }
+
+      include_examples 'a save that asks for the password'
+
+      it 'switches with the correct password', :devise_only do
+        patch admin_user_path(target), params: { user: submitted.merge(confirmation_password: password) }
+
+        expect(target.reload.permission_context).to eq('acls')
+        expect(target.user_groups).to contain_exactly(admin_group)
+      end
+
+      it 'switches a user whose groups grant nothing administrative without a password' do
+        other = create(:user).tap { |account| plain_group.add(account) }
+
+        patch admin_user_path(other), params: { user: submitted }
+
+        expect(other.reload.permission_context).to eq('acls')
+      end
+    end
+
+    context 'when a role-based user switches to ACLs while copying an administrative group' do
+      let(:target) { create(:user) }
+      let(:source) { create(:acl_user).tap { |account| admin_group.add(account) } }
+      let(:submitted) { { permission_context: 'acls', copy_form_id: source.id } }
+      let(:role_name) { 'Client Editor' }
+
+      include_examples 'a save that asks for the password'
+
+      it 'switches and copies with the correct password', :devise_only do
+        patch admin_user_path(target), params: { user: submitted.merge(confirmation_password: password) }
+
+        expect(target.reload.permission_context).to eq('acls')
+        expect(target.user_groups).to contain_exactly(admin_group)
+      end
+    end
+
+    context 'when an ACL user with a stored administrative legacy role switches to role-based' do
+      let(:target) { create(:acl_user).tap { |account| account.legacy_roles << admin_grant_role } }
+      let(:submitted) { { permission_context: 'role_based' } }
+      let(:role_name) { 'Client Editor' }
+
+      include_examples 'a save that asks for the password'
+
+      it 'names the role, not an access control, because the role is a legacy role' do
+        post confirm_admin_user_path(target), params: { user: submitted }
+
+        expect(inert_page_text).to include('By assigning the role Client Editor')
+        expect(inert_page_text).not_to include('access control')
+      end
+
+      it 'switches with the correct password and keeps the stored role', :devise_only do
+        patch admin_user_path(target), params: { user: submitted.merge(confirmation_password: password) }
+
+        expect(target.reload.permission_context).to eq('role_based')
+        expect(target.legacy_roles).to contain_exactly(admin_grant_role)
+      end
+
+      it 'switches without a password when the stored role is not administrative' do
+        other = create(:acl_user).tap { |account| account.legacy_roles << plain_role }
+
+        patch admin_user_path(other), params: { user: submitted }
+
+        expect(other.reload.permission_context).to eq('role_based')
+      end
+    end
+
+    ['other', ''].each do |context_value|
+      context "when an ACL user is given permission_context #{context_value.inspect} and an administrative legacy role" do
+        let(:target) { create(:acl_user) }
+        let(:submitted) { { permission_context: context_value, legacy_role_ids: [admin_grant_role.id] } }
+        let(:role_name) { 'Client Editor' }
+
+        include_examples 'a save that asks for the password'
+      end
+    end
+
+    context 'when a role-based user is given an administrative legacy role' do
+      let(:target) { create(:user) }
+      let(:submitted) { { legacy_role_ids: [admin_grant_role.id] } }
+      let(:role_name) { 'Client Editor' }
+
+      include_examples 'a save that asks for the password'
+
+      it 'adds the role with the correct password', :devise_only do
+        patch admin_user_path(target), params: { user: submitted.merge(confirmation_password: password) }
+
+        expect(target.reload.legacy_roles).to contain_exactly(admin_grant_role)
+      end
+    end
+
+    context 'when a role-based user is given an administrative group that has no effect for them' do
+      let(:target) { create(:user) }
+      let(:submitted) { { user_group_ids: [admin_group.id] } }
+      let(:role_name) { 'Client Editor' }
+
+      include_examples 'a save that asks for the password'
+    end
+
+    context 'when an ACL user is given an administrative legacy role that has no effect for them' do
+      let(:target) { create(:acl_user) }
+      let(:submitted) { { legacy_role_ids: [admin_grant_role.id] } }
+      let(:role_name) { 'Client Editor' }
+
+      include_examples 'a save that asks for the password'
+    end
+
+    context 'when a role-based user holds a super-admin role only through a group' do
+      let(:super_group) { group_with_role(super_role) }
+      let(:target) { create(:user).tap { |account| super_group.add(account) } }
+      let(:submitted) { { legacy_role_ids: [admin_grant_role.id] } }
+      let(:role_name) { 'Client Editor' }
+
+      include_examples 'a save that asks for the password'
+    end
+
+    context 'when the user already holds the administrative role' do
+      it 'saves an ACL user without a password when the group is unchanged' do
+        target = create(:acl_user).tap { |account| admin_group.add(account) }
+
+        patch admin_user_path(target), params: { user: { first_name: 'Renamed', user_group_ids: [admin_group.id] } }
+
+        expect(target.reload.first_name).to eq('Renamed')
+      end
+
+      it 'saves a role-based user without a password when the legacy role is unchanged' do
+        target = create(:user).tap { |account| account.legacy_roles << admin_grant_role }
+
+        patch admin_user_path(target), params: { user: { first_name: 'Renamed', legacy_role_ids: [admin_grant_role.id] } }
+
+        expect(target.reload.first_name).to eq('Renamed')
+      end
+    end
+
+    context 'when the copy source has been deactivated' do
+      let(:target) { create(:acl_user) }
+      let(:source) { create(:acl_user).tap { |account| admin_group.add(account) } }
+      let!(:state_before) { stored_state(target) }
+
+      before { source.update_column(:active, false) }
+
+      [:confirm, :update].each do |action|
+        it "re-renders the form and saves nothing on #{action}" do
+          if action == :confirm
+            post confirm_admin_user_path(target), params: { user: { copy_form_id: source.id } }
+          else
+            patch admin_user_path(target), params: { user: { copy_form_id: source.id } }
+          end
+
+          expect(response).to have_http_status(:ok)
+          expect(response).to render_template(:edit)
+          expect(stored_state(target)).to eq(state_before)
+        end
+      end
+    end
+  end
+
   describe 'User Search' do
     before do
       sign_in admin_user
