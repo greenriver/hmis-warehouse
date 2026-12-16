@@ -40,7 +40,7 @@ module HmisDataQualityTool
       'hmis_enrollment_id' => 'HMIS Enrollment ID',
       'data_source' => 'Data Source',
       'project' => 'Project',
-      'outside_report' => 'Outside Report',
+      'in_report' => 'Project Included in Report?',
       'id' => 'Warehouse Enrollment ID',
     }.freeze
     # Identifier columns are written as Excel text so leading zeros survive.
@@ -87,10 +87,14 @@ module HmisDataQualityTool
     end
 
     # Overlap detail entries across all overlap columns, with string keys
-    def overlap_entries
-      OVERLAP_DETAIL_COLUMNS.flat_map do |column|
+    def overlap_entries(columns: OVERLAP_DETAIL_COLUMNS)
+      columns.flat_map do |column|
         Array.wrap(public_send(column)).flatten.map { |en| en.transform_keys(&:to_s) }
       end
+    end
+
+    def overlaps_outside_report?(columns)
+      overlap_entries(columns: columns & OVERLAP_DETAIL_COLUMNS).any? { |en| en['outside_report'] }
     end
 
     # Swaps each project_id for the name the viewing user may see and adds the enrollment's identifiers.
@@ -106,9 +110,9 @@ module HmisDataQualityTool
 
     def self.resolve_overlap_entry(entry, lookup)
       project_id = entry.delete('project_id')
-      outside = entry['outside_report'].present?
+      outside = entry.delete('outside_report').present?
       entry['project'] = lookup[:project_names].fetch(project_id, REDACTED_PROJECT_NAME) if project_id
-      entry['outside_report'] = outside ? 'Yes' : 'No'
+      entry['in_report'] = outside ? 'No' : 'Yes'
 
       identifiers_visible = project_id ? lookup[:real_name_project_ids].include?(project_id) : !outside
       identifiers = lookup[:identifiers].fetch(entry['id'], {})

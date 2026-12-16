@@ -82,11 +82,11 @@ RSpec.describe HmisDataQualityTool::Report, type: :model do
           end
 
           def displayed_outside_entry(user)
-            displayed_pair(user).detect { |en| en['outside_report'] == 'Yes' }
+            displayed_pair(user).detect { |en| en['in_report'] == 'No' }
           end
 
           def displayed_inside_entry(user)
-            displayed_pair(user).detect { |en| en['outside_report'] == 'No' }
+            displayed_pair(user).detect { |en| en['in_report'] == 'Yes' }
           end
 
           def limited_user
@@ -146,16 +146,17 @@ RSpec.describe HmisDataQualityTool::Report, type: :model do
             expect(outside).not_to have_key('project_id')
           end
 
-          it 'normalizes outside_report to Yes for the outside entry and No for the inside entry' do
-            expect(displayed_pair(user_with_client_access).map { |en| en['outside_report'] }).to contain_exactly('Yes', 'No')
+          it 'shows in_report as No for the outside entry and Yes for the inside entry, in place of outside_report' do
+            expect(displayed_pair(user_with_client_access).map { |en| en['in_report'] }).to contain_exactly('Yes', 'No')
+            expect(displayed_pair(user_with_client_access).flat_map(&:keys)).not_to include('outside_report')
             expect(displayed_outside_entry(user_with_client_access)['id']).to eq(@outside_enrollment.id)
             expect(displayed_inside_entry(user_with_client_access)['id']).to eq(@inside_enrollment.id)
           end
 
           it 'redacts the outside and in-report entries when no lookup is supplied' do
             details = item.download_value(:overlapping_entry_exit_details, pii_policy: pii_policy, overlap_lookup: nil)
-            outside = details.first.detect { |en| en['outside_report'] == 'Yes' }
-            inside = details.first.detect { |en| en['outside_report'] == 'No' }
+            outside = details.first.detect { |en| en['in_report'] == 'No' }
+            inside = details.first.detect { |en| en['in_report'] == 'Yes' }
 
             expect(outside).to include('project' => '(Project Name Redacted)', 'personal_id' => '(Redacted)')
             expect(inside).to include('project' => '(Project Name Redacted)', 'personal_id' => '(Redacted)')
@@ -336,8 +337,8 @@ RSpec.describe HmisDataQualityTool::Report, type: :model do
         pii_policy = user_with_client_access.reporting_policy_for_project(project_id: report_project.id, client_id: item.destination_client_id_for_pii)
         lookup = @report.overlap_details_lookup(items: [item], user: user_with_client_access)
         pair = item.download_value(:overlapping_entry_exit_details, pii_policy: pii_policy, overlap_lookup: lookup).first
-        outside = pair.detect { |en| en['outside_report'] == 'Yes' }
-        inside = pair.detect { |en| en['outside_report'] == 'No' }
+        outside = pair.detect { |en| en['in_report'] == 'No' }
+        inside = pair.detect { |en| en['in_report'] == 'Yes' }
 
         expect(@other_source_client.PersonalID).not_to eq(client.PersonalID)
         expect(outside).to include('personal_id' => @other_source_client.PersonalID, 'hmis_enrollment_id' => @other_enrollment.EnrollmentID, 'data_source' => 'Other Source')

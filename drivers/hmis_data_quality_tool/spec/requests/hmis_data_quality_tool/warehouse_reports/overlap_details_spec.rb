@@ -104,17 +104,28 @@ RSpec.describe 'HmisDataQualityTool::WarehouseReports::ReportsController#items o
       expect(detail_cells).to include(client.PersonalID, second_source_client.PersonalID, psh_project.ProjectName)
     end
 
-    it 'shows the outside enrollment as an outside-report row' do
-      rows = items_page.all('td table tr').map { |tr| tr.all('td').map(&:text) }
-      outside_row = rows.detect { |cells| cells.include?(second_source_client.PersonalID) }
+    it 'marks whether each enrollment\'s project is included in the report' do
+      included = detail_rows(items_page).to_h { |row| row.values_at('HMIS Personal ID', 'Project Included in Report?') }
 
-      expect(outside_row).to include('Yes', second_source_client.PersonalID)
+      expect(included).to eq(client.PersonalID => 'Yes', second_source_client.PersonalID => 'No')
+    end
+
+    it 'explains rows for projects not included in the report' do
+      expect(items_page).to have_text('Overlaps can involve projects that weren\'t selected for this report.')
+    end
+
+    it 'omits the explanation when every listed project is included in the report' do
+      @report = setup_report([psh_project.id, outside_psh_project.id])
+      page = items_page
+
+      expect(detail_rows(page).map { |row| row['Project Included in Report?'] }).to eq(['Yes', 'Yes'])
+      expect(page).not_to have_text('weren\'t selected for this report')
     end
 
     it 'redacts the outside enrollment project name and identifiers for a user limited to the report project' do
       sign_in limited_user
       page = items_page
-      outside_row = detail_rows(page).detect { |row| row['Outside Report'] == 'Yes' }
+      outside_row = detail_rows(page).detect { |row| row['Project Included in Report?'] == 'No' }
 
       expect(outside_row).to include('Project' => '(Project Name Redacted)')
       expect(outside_row.values_at('HMIS Personal ID', 'HMIS Enrollment ID', 'Data Source')).to eq(['(Redacted)'] * 3)
@@ -194,7 +205,7 @@ RSpec.describe 'HmisDataQualityTool::WarehouseReports::ReportsController#items o
       expect(header).to eq(
         [
           'Warehouse Client ID', 'Overlap Pair', 'Entry Date', 'Move-in Date', 'Exit Date', 'HMIS Personal ID',
-          'HMIS Enrollment ID', 'Data Source', 'Project', 'Outside Report', 'Warehouse Enrollment ID'
+          'HMIS Enrollment ID', 'Data Source', 'Project', 'Project Included in Report?', 'Warehouse Enrollment ID'
         ],
       )
     end
@@ -207,7 +218,7 @@ RSpec.describe 'HmisDataQualityTool::WarehouseReports::ReportsController#items o
       expect(records.map { |record| record['Warehouse Client ID'].to_s }).to all(eq(client.destination_client.id.to_s))
       expect(records.map { |record| record['Overlap Pair'] }).to all(eq(1))
       expect(by_personal_id.keys).to contain_exactly(client.PersonalID.to_s, second_source_client.PersonalID.to_s)
-      expect(by_personal_id[second_source_client.PersonalID.to_s]['Outside Report']).to eq('Yes')
+      expect(by_personal_id[second_source_client.PersonalID.to_s]['Project Included in Report?']).to eq('No')
       expect(by_personal_id[client.PersonalID.to_s]['Project']).to eq(psh_project.ProjectName)
     end
 
@@ -258,7 +269,7 @@ RSpec.describe 'HmisDataQualityTool::WarehouseReports::ReportsController#items o
 
       book = workbook
       cells = book.sheets.flat_map { |name| rows_of(book, name).flatten.compact.map(&:to_s) }
-      outside_record = detail_records(book).detect { |record| record['Outside Report'] == 'Yes' }
+      outside_record = detail_records(book).detect { |record| record['Project Included in Report?'] == 'No' }
 
       expect(cells).not_to include('OUTSIDE-PID', 'OUTSIDE-EID', outside_data_source.name, outside_psh_project.ProjectName)
       expect(outside_record).to include('Project' => '(Project Name Redacted)')

@@ -20,6 +20,11 @@
     .none-found No records found.
   - else
     - headers = if @result.slug.present? then @result.item_class.constantize.detail_headers_for(@result.slug, @report, export: false) else @result.detail_columns end
+    - if @overlap_lookup && @items.any? { |item| item.overlaps_outside_report?(headers.keys) }
+      .alert.alert-info
+        Overlaps can involve projects that weren't selected for this report.
+        Those enrollments are marked "No" under "Project Included in Report?".
+        Project names, HMIS IDs, and data sources are redacted for projects you don't have access to.
     .card.overflow-x-scroll{style: "height: 800px"}
       %table.table.table-sm.table-bordered.table-fixed.datatable{ style: 'margin-top: 0 !important;'}
         %thead.table-dark
