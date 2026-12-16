@@ -173,6 +173,123 @@ RSpec.describe Admin::UserGroupsController, type: :request do
         expect(apple.users).to contain_exactly(member)
       end
     end
+
+    describe 'a group that grants an administrative role' do
+      let(:password) { Digest::SHA256.hexdigest('abcd1234abcd1234') }
+      let!(:member) { create(:user) }
+      let!(:new_user) { create(:user) }
+
+      before do
+        apple.add(member)
+        create(:access_control, user_group: apple, role: create(:role, name: 'Granted Admin', can_edit_users: true), collection: create(:collection))
+      end
+
+      def update_group(user_ids:, name: apple.name, **extra)
+        patch admin_user_group_path(apple), params: { user_group: { name: name, user_ids: ['', *user_ids], **extra } }
+      end
+
+      [{}, { confirmation_password: 'wrong' }].each do |extra|
+        it "changes nothing when users are added with #{extra.presence || 'no password'}", :devise_only do
+          update_group(user_ids: [member.id, new_user.id], name: 'Renamed', **extra)
+
+          expect(response).to have_http_status(:unprocessable_content)
+          expect(apple.reload.name).to eq('Sortable Apple')
+          expect(apple.users).to contain_exactly(member)
+          selected = page.css('select[name="user_group[user_ids][]"] option[selected]').map { |option| option['value'].to_i }
+          expect(selected).to contain_exactly(member.id, new_user.id)
+          expect(page.at_css('input[type="password"][name="user_group[confirmation_password]"]')).to be_present
+        end
+      end
+
+      it 'keeps the typed name in the form and the saved name in the heading when refused', :devise_only do
+        update_group(user_ids: [member.id, new_user.id], name: 'Renamed')
+
+        expect(page.at_css('input[name="user_group[name]"]')['value']).to eq('Renamed')
+        expect(page.at_css('h1').text.squish).to eq('Edit User Group Sortable Apple')
+      end
+
+      it 'does not repeat a refused password in the page', :devise_only do
+        typed = 'typed-distinctive-value'
+
+        update_group(user_ids: [member.id, new_user.id], confirmation_password: typed)
+
+        expect(page.at_css('input[type="password"][name="user_group[confirmation_password]"]')['value']).to be_nil
+        expect(response.body).not_to include(typed)
+      end
+
+      it 'adds users with the correct password', :devise_only do
+        update_group(user_ids: [member.id, new_user.id], confirmation_password: password)
+
+        expect(apple.reload.users).to contain_exactly(member, new_user)
+      end
+
+      it 'renames the group and removes users without a password' do
+        update_group(user_ids: [], name: 'Renamed')
+
+        expect(apple.reload.name).to eq('Renamed')
+        expect(apple.users).to be_empty
+      end
+
+      it 'adds users without a password when sign-in is external', :jwt_only do
+        update_group(user_ids: [member.id, new_user.id])
+
+        expect(apple.reload.users).to contain_exactly(member, new_user)
+      end
+
+      it 'logs a refused password without its value and logs nothing for a missing one', :devise_only do
+        allow(Rails.logger).to receive(:warn).and_call_original
+
+        update_group(user_ids: [member.id, new_user.id])
+        expect(Rails.logger).not_to have_received(:warn).with(a_string_including('password confirmation failed'))
+
+        update_group(user_ids: [member.id, new_user.id], confirmation_password: 'typed-distinctive-value')
+        expect(Rails.logger).to have_received(:warn).with(a_string_including('password confirmation failed', admin.id.to_s, apple.id.to_s)).once
+        expect(Rails.logger).not_to have_received(:warn).with(a_string_including('typed-distinctive-value'))
+      end
+
+      it 'opens and accepts new users without a password when the only role was deleted' do
+        apple.access_controls.each { |access_control| access_control.role.destroy }
+
+        get edit_admin_user_group_path(apple)
+        expect(response).to have_http_status(:ok)
+        expect(page.at_css('input[type="password"]')).to be_nil
+
+        update_group(user_ids: [member.id, new_user.id])
+        expect(apple.reload.users).to contain_exactly(member, new_user)
+      end
+
+      context 'while impersonating', :devise_only do
+        let(:target_password) { Digest::SHA256.hexdigest('target-password-0000') }
+        let(:target) { create(:user, password: target_password, password_confirmation: target_password) }
+
+        before do
+          admin.legacy_roles << create(:admin_role, can_impersonate_users: true)
+          target.legacy_roles << create(:admin_role)
+          post impersonate_admin_user_path(admin, become_id: target.id)
+        end
+
+        it 'refuses the impersonated user\'s password' do
+          update_group(user_ids: [member.id, new_user.id], confirmation_password: target_password)
+
+          expect(apple.reload.users).to contain_exactly(member)
+        end
+
+        it 'accepts the signed-in admin\'s password' do
+          update_group(user_ids: [member.id, new_user.id], confirmation_password: password)
+
+          expect(apple.reload.users).to contain_exactly(member, new_user)
+        end
+      end
+    end
+
+    it 'adds users to a group with no administrative role without a password' do
+      new_user = create(:user)
+      create(:access_control, user_group: apple, role: create(:role, can_view_clients: true), collection: create(:collection))
+
+      patch admin_user_group_path(apple), params: { user_group: { name: apple.name, user_ids: ['', new_user.id] } }
+
+      expect(apple.reload.users).to contain_exactly(new_user)
+    end
   end
 
   it 'does not list groups to a user whose role cannot edit users' do

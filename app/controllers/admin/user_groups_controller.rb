@@ -8,6 +8,8 @@
 
 module Admin
   class UserGroupsController < ApplicationController
+    include Admin::Concerns::AdminPasswordConfirmation
+
     before_action :require_can_edit_users!
     before_action :set_group, only: [:edit, :update, :destroy]
 
@@ -43,6 +45,14 @@ module Admin
         users_to_remove = @group.users.where.not(id: user_ids).to_a
       end
 
+      if users_to_add.any? && admin_role_name && !admin_password_confirmed?(params.dig(:user_group, :confirmation_password))
+        @selected_user_ids = user_ids
+        @group.assign_attributes(group_params.except(:user_ids))
+        flash.now[:error] = 'User group not updated. Incorrect password'
+        render :edit, status: :unprocessable_content
+        return
+      end
+
       UserGroup.transaction do
         @group.add(users_to_add)
         @group.remove(users_to_remove)
@@ -69,6 +79,11 @@ module Admin
         order(:last_name, :first_name)
     end
     helper_method :user_options
+
+    private def admin_role_name
+      @group.access_controls.filter_map(&:role).find(&:administrative?)&.role_name
+    end
+    helper_method :admin_role_name
 
     private def offered_users(user_ids)
       user_options.where(id: user_ids)
