@@ -54,9 +54,9 @@ class Users::InvitationsController < Devise::InvitationsController
   end
 
   private def invite_and_find_or_create_user
-    # if a deleted account matches the email, restore it so devise's invitable will find it
-    email = invite_params[:email]
-    User.with_deleted.find_by_email(email)&.restore
+    # if only a deleted account matches the email, restore it so devise's invitable will find it
+    account = existing_account
+    account.restore if account&.deleted?
 
     # will find or create a user record
     user = User.invite!(invite_params.except(:legacy_role_ids), current_user) do |u|
@@ -75,6 +75,29 @@ class Users::InvitationsController < Devise::InvitationsController
 
     return user
   end
+
+  # The account the invitation will use. Normalizes the email as Devise does, and prefers a live account.
+  private def existing_account
+    email = invite_params[:email].to_s.strip.downcase
+    User.find_by(email: email) || User.only_deleted.where(email: email).order(:id).last
+  end
+
+  # TODO: START_ACL remove when ACL transition complete
+  # An administrative role already stored on the account that the invitation would put into effect
+  private def stored_admin_role_to_confirm
+    account = existing_account
+    return unless account
+
+    acls = invite_params.key?(:permission_context) ? invite_params[:permission_context] == 'acls' : account.using_acls?
+    # A submitted list replaces the stored one and is checked separately
+    return if invite_params.key?(acls ? :user_group_ids : :legacy_role_ids)
+
+    stored = acls ? account.roles : account.legacy_roles
+    in_effect_now = account.using_acls? ? account.roles : account.legacy_roles
+    in_effect_now_ids = account.deleted? ? [] : in_effect_now.pluck(:id)
+    Role.where(id: stored.pluck(:id) - in_effect_now_ids).detect(&:administrative?)
+  end
+  # END_ACL
 
   private def copy_user_groups(user:)
     return unless user
@@ -192,6 +215,10 @@ class Users::InvitationsController < Devise::InvitationsController
           @admin_role_name = role.name.humanize
           adming_admin = true
         end
+      end
+      if !adming_admin && (role = stored_admin_role_to_confirm)
+        @admin_role_name = role.role_name
+        adming_admin = true
       end
       # END_ACL
       adming_admin
