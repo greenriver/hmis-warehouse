@@ -94,7 +94,8 @@ module HmisDataQualityTool
     end
 
     # Swaps each project_id for the name the viewing user may see and adds the enrollment's identifiers.
-    # Identifiers follow the project name's redaction, decided by the stored project_id, and fail closed:
+    # Identifiers are redacted along with the project name, decided by the stored project_id, but stay
+    # visible when the name is only masked as confidential. Redaction fails closed:
     # an entry outside the report with no project_id is redacted. Entries without a project_id that are
     # in the report were stored with a name and keep their identifiers.
     def self.resolve_overlap_details(details, lookup)

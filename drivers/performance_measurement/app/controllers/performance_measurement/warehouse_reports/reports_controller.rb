@@ -96,7 +96,7 @@ module PerformanceMeasurement::WarehouseReports
     def clients
       @key = params[:key].to_sym
       respond_to do |format|
-        format.html {}
+        format.html { preload_bed_detail_projects }
         format.xlsx do
           filename = "#{@report.detail_title_for(@key).tr(' ', '-').tr(',', '')}-#{Date.current.to_fs(:db)}.xlsx"
           headers['Content-Disposition'] = "attachment; filename=#{filename}"
@@ -209,6 +209,12 @@ module PerformanceMeasurement::WarehouseReports
       end
     end
     helper_method :formatted_cell
+
+    private def preload_bed_detail_projects
+      columns = @report.detail_headers(key: @key).keys.select { |k| k.include?('bed_details') }
+      clients = @report.clients_for_question(@key, :reporting, project_id: params[:project_id])
+      bed_detail_rows.preload(clients.flat_map { |client| columns.map { |column| client[column] } })
+    end
 
     private def bed_detail_rows
       @bed_detail_rows ||= PerformanceMeasurement::BedDetailRows.new(user: current_user)

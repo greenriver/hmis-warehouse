@@ -123,10 +123,13 @@ module HmisDataQualityTool::WarehouseReports
       current_user.policy_context.preload_project_dependencies(all_project_ids)
       current_user.policy_context.preload_client_dependencies(@items.map(&:destination_client_id_for_pii))
       @overlap_lookup = @report.overlap_details_lookup(items: @items, user: current_user) if overlap_detail_columns?
+      @project_names = @report.project_names_for(items: @items, user: current_user)
 
       respond_to do |format|
         format.html {}
         format.xlsx do
+          next head(:not_found) if @result.nil?
+
           title = "#{@result.category} #{@result.title}"
           filename = "#{sanitized_name(title)}-#{Date.current.to_fs(:db)}.xlsx"
           headers['Content-Type'] = GrdaWarehouse::DocumentExport::EXCEL_MIME_TYPE

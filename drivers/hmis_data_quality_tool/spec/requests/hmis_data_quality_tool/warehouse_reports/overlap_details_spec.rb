@@ -129,6 +129,12 @@ RSpec.describe 'HmisDataQualityTool::WarehouseReports::ReportsController#items o
       expect(response).to have_http_status(:ok)
     end
 
+    it 'returns not found for the Excel download' do
+      get items_hmis_data_quality_tool_warehouse_reports_report_path(@report, key: 'Not A Section', format: :xlsx)
+
+      expect(response).to have_http_status(:not_found)
+    end
+
     it 'does not create a report cell for the unknown key' do
       expect do
         get items_hmis_data_quality_tool_warehouse_reports_report_path(@report, key: 'Not A Section')

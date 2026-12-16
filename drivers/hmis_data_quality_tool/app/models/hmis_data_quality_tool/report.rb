@@ -257,9 +257,19 @@ module HmisDataQualityTool
       end
     end
 
+    # {project_id => name}, as the viewing user may see it, for items that display a project name.
+    # Deleted projects are included so reports run before a deletion still show their names.
+    def project_names_for(items:, user:)
+      return {} unless items.first&.class&.detail_headers&.key?(:project_name)
+
+      project_ids = items.map(&:project_id).compact.uniq
+      user.policy_context.preload_project_dependencies(project_ids)
+      GrdaWarehouse::Hud::Project.with_deleted.where(id: project_ids).to_h { |project| [project.id, project.name(user)] }
+    end
+
     # Everything needed to display overlap details for the viewing user:
     # - project_names: {project_id => name}, redacted where the user may not see the project
-    # - real_name_project_ids: projects whose name (and so enrollment identifiers) the user may see
+    # - real_name_project_ids: projects whose enrollment identifiers the user may see
     # - identifiers: {enrollment id => {personal_id:, hmis_enrollment_id:, data_source:}}
     # Projects outside the report are redacted unless the user can report on them.
     def overlap_details_lookup(items:, user:)
@@ -289,9 +299,9 @@ module HmisDataQualityTool
       GrdaWarehouse::Hud::Project.where(id: project_ids.to_a).to_a
     end
 
-    # The one place that decides which projects the user sees real names for: existing projects in the
-    # report, plus projects outside it that the user can report on. Project names and enrollment
-    # identifiers both follow this set.
+    # The one place that decides which projects are redacted: all except existing projects in the report
+    # and projects outside it that the user can report on. A confidential project in this set has its
+    # name masked by Project#name, but its enrollment identifiers and data source are still shown.
     private def real_name_project_ids(projects, in_report_ids:, outside_ids:, user:)
       existing_ids = projects.map(&:id).to_set
       reportable_ids = if outside_ids.empty?

@@ -73,14 +73,20 @@ module HmisDataQualityTool::DqConcern
       end
     end
 
-    def download_value(key, pii_policy:, overlap_lookup: nil)
+    def download_value(key, pii_policy:, overlap_lookup: nil, project_names: nil)
       translator = self.class.detail_headers[key][:translator]
       value = transform_value(key, public_send(key), pii_policy)
+      value = resolve_project_name(project_names) if key.to_sym == :project_name
       value = resolve_overlap_details(key, value, overlap_lookup)
       return translator.call(value) if translator.present?
       return value == true ? 'Yes' : 'No' if value.in?([true, false])
 
       value
+    end
+
+    # The stored project_name reflects the access of the user who ran the report, so it is never displayed.
+    def resolve_project_name(project_names)
+      (project_names || {}).fetch(project_id, HmisDataQualityTool::Client::REDACTED_PROJECT_NAME)
     end
 
     # Item classes whose details reference projects outside the report redefine this

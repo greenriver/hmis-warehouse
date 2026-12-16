@@ -31,12 +31,19 @@ RSpec.describe PerformanceMeasurement::WarehouseReports::ReportsController, type
     end
 
     context 'with bed details' do
-      let(:user) { create(:user) }
+      let(:user) { create(:acl_user) }
+      let(:role_permissions) { { can_view_projects: true, can_view_assigned_reports: true } }
+      let(:collection) { create(:collection) }
       let!(:open_project) { create(:hud_project, ProjectName: 'Open Shelter') }
       let!(:confidential_project) { create(:hud_project, ProjectName: 'Hidden Shelter', confidential: true) }
       let(:details) { [{ open_project.id.to_s => 1500 }, { confidential_project.id.to_s => 7 }, { '0' => 3 }] }
 
-      before { sign_in user }
+      before do
+        Collection.maintain_system_groups
+        collection.set_viewables({ projects: [open_project.id, confidential_project.id] })
+        setup_access_control(user, create(:role, **role_permissions), collection)
+        sign_in user
+      end
 
       it 'lists projects under Project and Days headers by the name the viewer may see' do
         html = controller.view_context.formatted_cell(details, 'reporting_days_in_es_bed_details')
@@ -52,14 +59,7 @@ RSpec.describe PerformanceMeasurement::WarehouseReports::ReportsController, type
       end
 
       context 'when the viewer may see confidential project names' do
-        let(:user) { create(:acl_user) }
-        let(:collection) { create(:collection) }
-
-        before do
-          Collection.maintain_system_groups
-          collection.set_viewables({ projects: [open_project.id, confidential_project.id] })
-          setup_access_control(user, create(:role, can_view_projects: true, can_view_confidential_project_names: true), collection)
-        end
+        let(:role_permissions) { super().merge(can_view_confidential_project_names: true) }
 
         it 'shows the confidential project by its real name' do
           html = controller.view_context.formatted_cell(details, 'reporting_days_in_es_bed_details')
