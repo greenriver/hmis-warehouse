@@ -297,7 +297,7 @@ module HmisDataQualityTool
       in_report_ids = report_item.enrollments.map(&:id).to_set
       overlaps = overlapping_entry_exit(enrollments: overlap_enrollments, report: report, in_report_ids: in_report_ids)
       report_item.overlapping_entry_exit = overlaps.count
-      report_item.overlapping_entry_exit_details = overlaps.uniq
+      report_item.overlapping_entry_exit_details = overlaps
       overlaps, overlapping_nights = overlapping_nbn(enrollments: overlap_enrollments, report: report, in_report_ids: in_report_ids)
       report_item.overlapping_nbn = overlapping_nights.count
       report_item.overlapping_nbn_details = overlaps
@@ -307,7 +307,7 @@ module HmisDataQualityTool
       report_item.overlapping_pre_move_in_details = overlaps
       overlaps = overlapping_post_move_in(enrollments: overlap_enrollments, report: report, in_report_ids: in_report_ids)
       report_item.overlapping_post_move_in = overlaps.count
-      report_item.overlapping_post_move_in_details = overlaps.uniq
+      report_item.overlapping_post_move_in_details = overlaps
       report_item.ch_at_most_recent_entry = report_item.enrollments&.max_by(&:EntryDate)&.chronically_homeless_at_start?
       report_item.ch_at_any_entry = report_item.enrollments.map(&:chronically_homeless_at_start?)&.any?
       report_item
@@ -400,46 +400,31 @@ module HmisDataQualityTool
       [overlaps, overlapping_nights]
     end
 
-    # Bed nights recorded within the enrollment for night-by-night shelters, otherwise every night of the stay.
+    # Nights within the report period: bed nights recorded within the enrollment for night-by-night shelters, otherwise every night of the stay.
     def self.homeless_nights(enrollment, report:)
       return nights_stayed(enrollment, from: enrollment.EntryDate, report: report) unless enrollment.project.bed_night_tracking?
 
+      first_date = [enrollment.EntryDate, report.filter.start].max
       last_date = [enrollment.exit&.ExitDate, report.filter.end].compact.min
-      enrollment.services.where(RecordType: 200, DateProvided: enrollment.EntryDate..last_date).pluck(:DateProvided)
+      enrollment.services.where(RecordType: 200, DateProvided: first_date..last_date).pluck(:DateProvided)
     end
 
-    # A client sleeps in the project on the start date but not on the exit date.
+    # Nights within the report period. A client sleeps in the project on the start date but not on the exit date.
     def self.nights_stayed(enrollment, from:, report:)
-      exit_date = enrollment.exit&.ExitDate
-      last_night = [exit_date&.yesterday, report.filter.end].compact.min
-      (from..last_night).to_a
+      first_night = [from, report.filter.start].max
+      last_night = [enrollment.exit&.ExitDate&.yesterday, report.filter.end].compact.min
+      (first_night..last_night).to_a
     end
 
     # compare each enrollment to every other one and see if there are overlaps
     def self.ranges_overlap(enrollments:, report:, in_report_ids:, start_date_method: :EntryDate)
-      overlaps = Set.new
-      enrollments.product(enrollments).each do |batch|
-        batch.each do |en|
-          start_date = en.send(start_date_method)
-          # We may be checking move-in dates and may not have one.
-          next unless start_date.present?
+      # We may be checking move-in dates and may not have one.
+      nights_by_enrollment = enrollments.select { |en| en.send(start_date_method).present? }.
+        index_with { |en| nights_stayed(en, from: en.send(start_date_method), report: report) }
 
-          end_date = en.exit&.ExitDate || report.filter.end
-          batch.each do |en2|
-            next if en.id == en2.id
-
-            start_date2 = en2.send(start_date_method)
-            # We may be checking move-in dates and may not have one.
-            next unless start_date2.present?
-
-            end_date2 = en2.exit&.ExitDate || report.filter.end
-            # three dots because starting on the end date is allowed, sorted by id so we can distinct later
-            pair = overlap_pair(en, en2, in_report_ids: in_report_ids)
-            overlaps << pair if pair && (start_date...end_date).overlaps?(start_date2...end_date2)
-          end
-        end
+      nights_by_enrollment.to_a.combination(2).filter_map do |(en, nights), (en2, nights2)|
+        overlap_pair(en, en2, in_report_ids: in_report_ids) if nights.intersect?(nights2)
       end
-      overlaps
     end
 
     # A pair is only reported when at least one enrollment is in the report's projects;
