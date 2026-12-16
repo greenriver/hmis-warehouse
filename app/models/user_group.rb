@@ -47,6 +47,11 @@ class UserGroup < ApplicationRecord
     where(source_id: nil)
   end
 
+  # System and source-backed groups are not managed through the admin group pages
+  def admin_editable?
+    !system? && source_id.nil?
+  end
+
   def self.system_user_group
     group = find_by(name: 'System User Group', system: true)
     return group if group.present?

@@ -314,9 +314,9 @@ RSpec.describe Admin::UserGroupsController, type: :request do
         expect(UserGroupMember.where(user_group_id: [system_group.id, sourced_group.id])).to be_empty
       end
 
-      it 'shows a system group on the user edit page as text and links an ordinary group' do
+      it 'shows system and source-backed groups on the user edit page as text and links an ordinary group' do
         viewed = create(:acl_user)
-        [system_group, apple].each do |group|
+        [system_group, sourced_group, apple].each do |group|
           group.add(viewed)
           create(:access_control, user_group: group, role: create(:role, can_view_clients: true), collection: create(:collection))
         end
@@ -324,8 +324,8 @@ RSpec.describe Admin::UserGroupsController, type: :request do
         get edit_admin_user_path(viewed)
 
         cell = ->(name) { page.css('table td:first-child').find { |td| td.text.squish == name } }
-        expect(cell.call('System')).to be_present
         expect(cell.call('System').at_css('a')).to be_nil
+        expect(cell.call('Sourced').at_css('a')).to be_nil
         expect(cell.call('Sortable Apple').at_css('a')['href']).to eq(edit_admin_user_group_path(apple))
       end
     end

@@ -56,6 +56,22 @@ RSpec.describe Admin::AccessControlsController, type: :request do
     expect(select['data-collection-path']).to eq(project_options_admin_access_controls_path(selected_project_ids: [project.id]))
   end
 
+  it 'links only user groups that the group edit page can open' do
+    role = create(:role, can_view_clients: true)
+    {
+      'Linked Group' => create(:user_group, name: 'Linked Group'),
+      'System Group' => create(:user_group, name: 'System Group', system: true),
+      'Sourced Group' => create(:user_group, name: 'Sourced Group', source: create(:user)),
+    }.each_value { |group| create(:access_control, user_group: group, role: role, collection: project_collection) }
+
+    get admin_access_controls_path
+
+    cell = ->(name) { Nokogiri::HTML(response.body).css('table tbody tr td:first-child').find { |td| td.text.squish == name } }
+    expect(cell.call('System Group').at_css('a')).to be_nil
+    expect(cell.call('Sourced Group').at_css('a')).to be_nil
+    expect(cell.call('Linked Group').at_css('a')['href']).to eq(edit_admin_user_group_path(UserGroup.find_by!(name: 'Linked Group')))
+  end
+
   describe 'project options' do
     def options
       Nokogiri::HTML(response.body).css('option')
