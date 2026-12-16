@@ -400,6 +400,23 @@ RSpec.describe Admin::AccessControlsController, type: :request do
         end
       end
 
+      describe 'an empty group the group page cannot edit', :devise_only do
+        let!(:access_control) { create(:access_control, role: plain_role, collection: project_collection, user_group: system_group) }
+
+        it 'needs the password to switch to an administrative role' do
+          patch admin_access_control_path(access_control), params: { access_control: { role_id: admin_role.id } }
+
+          expect(response).to have_http_status(:unprocessable_content)
+          expect(access_control.reload.role).to eq(plain_role)
+        end
+
+        it 'switches to an administrative role with the correct password' do
+          patch admin_access_control_path(access_control), params: { access_control: { role_id: admin_role.id, confirmation_password: password } }
+
+          expect(access_control.reload.role).to eq(admin_role)
+        end
+      end
+
       it 'creates nothing for a system role' do
         post admin_access_controls_path, params: { access_control: { role_id: create(:role, system: true).id, collection_id: project_collection.id, user_group_id: empty_group.id } }
 

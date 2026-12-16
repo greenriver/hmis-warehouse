@@ -88,11 +88,14 @@ class Admin::AccessControlsController < ApplicationController
     end
   end
 
-  # An access control that gives users an administrative role needs a password when the group already has members
+  # An access control that gives users an administrative role needs a password when the group already has members.
+  # Members of groups the group page cannot edit are added elsewhere, so those groups always need it.
   private def grants_admin_role?
     return false unless @access_control.role_id_changed? || @access_control.user_group_id_changed?
+    return false unless @access_control.role&.administrative?
 
-    @access_control.role&.administrative? && @access_control.user_group&.users&.exists?
+    user_group = @access_control.user_group
+    user_group.present? && (!user_group.admin_editable? || user_group.users.exists?)
   end
 
   private def offered_values
