@@ -12,11 +12,13 @@ RSpec.describe DocumentExportsController, 'HMIS access controls audit export', t
   let(:export_type) { 'GrdaWarehouse::DocumentExports::HmisAccessControlsAuditExport' }
   let!(:data_source) { create(:hmis_data_source) }
   let(:hmis_admin) { create(:acl_user) }
+  let(:other_hmis_admin) { create(:acl_user) }
   let(:audit_only_user) { create(:acl_user) }
 
   before do
     allow(HmisEnforcement).to receive(:hmis_enabled?).and_return(true)
     create_access_control(Hmis::User.find(hmis_admin.id), [])
+    create_access_control(Hmis::User.find(other_hmis_admin.id), [])
     setup_access_control(audit_only_user, create(:role, can_audit_users: true), create(:collection))
   end
 
@@ -51,6 +53,34 @@ RSpec.describe DocumentExportsController, 'HMIS access controls audit export', t
 
       expect(response).to have_http_status(:ok)
       expect(response.body).to eq('xlsx-bytes')
+    end
+
+    it 'lets the owner poll and download a completed export' do
+      export = completed_export_for(hmis_admin)
+
+      get document_export_path(export)
+      expect(response).to have_http_status(:ok)
+      expect(response.parsed_body['status']).to eq(DocumentExportBehavior::COMPLETED_STATUS)
+
+      get download_document_export_path(export)
+      expect(response).to have_http_status(:ok)
+      expect(response.body).to eq('xlsx-bytes')
+    end
+
+    it 'returns not found when polling another HMIS admin\'s export' do
+      export = completed_export_for(other_hmis_admin)
+
+      get document_export_path(export)
+
+      expect(response).to have_http_status(:not_found)
+    end
+
+    it 'returns not found when downloading another HMIS admin\'s export' do
+      export = completed_export_for(other_hmis_admin)
+
+      get download_document_export_path(export)
+
+      expect(response).to have_http_status(:not_found)
     end
   end
 
