@@ -36,7 +36,7 @@ module GrdaWarehouse::DocumentExports
           histories = build_histories
           histories.each_with_index do |history, header_index|
             csv_data = generate_audit_csv(history.version_array, history, include_headers: header_index == 0)
-            CSV.parse(csv_data).each_with_index do |row, line_index|
+            CSV.parse(csv_data, row_sep: "\n").each_with_index do |row, line_index|
               if header_index == 0 && line_index == 0
                 sheet.add_row(row, style: title)
               else
