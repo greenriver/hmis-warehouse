@@ -298,12 +298,12 @@ module HmisDataQualityTool
       overlaps = overlapping_entry_exit(enrollments: overlap_enrollments, report: report, in_report_ids: in_report_ids)
       report_item.overlapping_entry_exit = overlaps.count
       report_item.overlapping_entry_exit_details = overlaps.uniq
-      overlaps = overlapping_nbn(enrollments: overlap_enrollments, report: report, in_report_ids: in_report_ids)
-      report_item.overlapping_nbn = overlaps.count
+      overlaps, overlapping_nights = overlapping_nbn(enrollments: overlap_enrollments, report: report, in_report_ids: in_report_ids)
+      report_item.overlapping_nbn = overlapping_nights.count
       report_item.overlapping_nbn_details = overlaps
       # NOTE: this is incorrectly named, this is homeless overlapping PH post move-in
-      overlaps = overlapping_homeless_post_move_in(enrollments: overlap_enrollments, report: report, in_report_ids: in_report_ids)
-      report_item.overlapping_pre_move_in = overlaps.count
+      overlaps, overlapping_nights = overlapping_homeless_post_move_in(enrollments: overlap_enrollments, report: report, in_report_ids: in_report_ids)
+      report_item.overlapping_pre_move_in = overlapping_nights.count
       report_item.overlapping_pre_move_in_details = overlaps
       overlaps = overlapping_post_move_in(enrollments: overlap_enrollments, report: report, in_report_ids: in_report_ids)
       report_item.overlapping_post_move_in = overlaps.count
@@ -336,20 +336,17 @@ module HmisDataQualityTool
       ranges_overlap(enrollments: involved_enrollments, report: report, in_report_ids: in_report_ids, start_date_method: :MoveInDate)
     end
 
-    # Unique set of enrollments that overlap based on service records
+    # @return [Array] the overlapping pairs, and the distinct nights on which any of them overlap
     def self.overlapping_nbn(enrollments:, report:, in_report_ids:)
-      nbn_enrollments = enrollments.select do |en|
-        en.project&.es_nbn?
-      end
-      return [] if nbn_enrollments.blank?
-
       involved_enrollments = enrollments.select do |en|
         en.project&.es? || en.project&.sh? || en.project&.th?
       end
-      return [] if involved_enrollments.blank?
+      nbn_enrollments = involved_enrollments.select { |en| en.project.es_nbn? }
+      return [[], []] if nbn_enrollments.blank? || involved_enrollments.one?
 
+      nights_by_id = involved_enrollments.to_h { |en| [en.id, homeless_nights(en, report: report)] }
       overlaps = Set.new
-      # see if there are any dates of service within the other homeless enrollments
+      overlapping_nights = Set.new
       nbn_enrollments.each do |nbn_en|
         involved_enrollments.each do |en|
           next if nbn_en.id == en.id
@@ -357,25 +354,22 @@ module HmisDataQualityTool
           pair = overlap_pair(nbn_en, en, in_report_ids: in_report_ids)
           next unless pair
 
-          end_date = en.exit&.ExitDate || report.filter.end
-          services_in_range = if en.project&.es_nbn?
-            en_services = en.services.where(RecordType: 200, DateProvided: [en.EntryDate, end_date]).pluck(:DateProvided)
-            nbn_en.services.where(RecordType: 200, DateProvided: en_services).pluck(:DateProvided)
-          else
-            # The en enrollment is not a NBN enrollment, so we need to check for the NBN services overlapping the en enrollment date range
-            nbn_en.services.where(RecordType: 200, DateProvided: en.EntryDate..end_date).pluck(:DateProvided)
-          end
-          overlaps << pair if services_in_range.any?
+          nights = nights_by_id[nbn_en.id] & nights_by_id[en.id]
+          next if nights.empty?
+
+          overlaps << pair
+          overlapping_nights.merge(nights)
         end
       end
-      overlaps
+      [overlaps, overlapping_nights]
     end
 
+    # @return [Array] the overlapping pairs, and the distinct nights on which any of them overlap
     def self.overlapping_homeless_post_move_in(enrollments:, report:, in_report_ids:)
       homeless_enrollments = enrollments.select do |en|
         en.project&.es? || en.project&.sh? || en.project&.th?
       end
-      return [] if homeless_enrollments.blank?
+      return [[], []] if homeless_enrollments.blank?
 
       # moved-in PH enrollments and Pay for Success projects
       involved_enrollments = enrollments.select do |en|
@@ -383,9 +377,10 @@ module HmisDataQualityTool
          (en.project&.other? && en.project.pay_for_success?)) &&
           en.MoveInDate.present?
       end
-      return [] if involved_enrollments.blank?
+      return [[], []] if involved_enrollments.blank?
 
       overlaps = Set.new
+      overlapping_nights = Set.new
       homeless_enrollments.each do |h_en|
         pairs = involved_enrollments.filter_map do |en|
           pair = overlap_pair(h_en, en, in_report_ids: in_report_ids)
@@ -393,18 +388,31 @@ module HmisDataQualityTool
         end
         next if pairs.empty?
 
-        homeless_end_date = [h_en.exit&.ExitDate, report.filter.end].compact.min
-        homeless_dates = if h_en.project&.es? && h_en.project.bed_night_tracking?
-          h_en.services.where(RecordType: 200, DateProvided: [h_en.EntryDate, homeless_end_date]).pluck(:DateProvided)
-        else
-          h_en.EntryDate...homeless_end_date
-        end
+        nights_homeless = homeless_nights(h_en, report: report)
         pairs.each do |en, pair|
-          housed_dates = en.EntryDate..[en.exit&.ExitDate, report.filter.end].compact.min
-          overlaps << pair if (homeless_dates.to_a & housed_dates.to_a).any?
+          nights = nights_homeless & nights_stayed(en, from: en.MoveInDate, report: report)
+          next if nights.empty?
+
+          overlaps << pair
+          overlapping_nights.merge(nights)
         end
       end
-      overlaps
+      [overlaps, overlapping_nights]
+    end
+
+    # Bed nights recorded within the enrollment for night-by-night shelters, otherwise every night of the stay.
+    def self.homeless_nights(enrollment, report:)
+      return nights_stayed(enrollment, from: enrollment.EntryDate, report: report) unless enrollment.project.bed_night_tracking?
+
+      last_date = [enrollment.exit&.ExitDate, report.filter.end].compact.min
+      enrollment.services.where(RecordType: 200, DateProvided: enrollment.EntryDate..last_date).pluck(:DateProvided)
+    end
+
+    # A client sleeps in the project on the start date but not on the exit date.
+    def self.nights_stayed(enrollment, from:, report:)
+      exit_date = enrollment.exit&.ExitDate
+      last_night = [exit_date&.yesterday, report.filter.end].compact.min
+      (from..last_night).to_a
     end
 
     # compare each enrollment to every other one and see if there are overlaps
@@ -655,7 +663,7 @@ module HmisDataQualityTool
         },
         overlapping_nbn_issues: {
           title: 'Overlapping Night-by-Night ES enrollments with other ES, SH, and TH',
-          description: 'Client\'s receiving more than two overlapping ES NbN services are included.',
+          description: 'Clients with any ES NbN bed night on the same date as a stay in another ES, SH, or TH enrollment are included.',
           required_for: 'All',
           count_once: true,
           detail_columns: [
@@ -670,13 +678,13 @@ module HmisDataQualityTool
           ],
           denominator: ->(_item) { true },
           limiter: ->(item) {
-            item.overlapping_nbn > 1
+            item.overlapping_nbn.positive?
           },
         },
         # NOTE: this is incorrectly named, this is homeless overlapping PH post move-in
         overlapping_pre_move_in_issues: {
           title: 'Overlapping Homeless Service After Move-in in PH',
-          description: 'Bed nights in ES, SH or TH must not overlap with days housed in RRH, PSH or OPH. Client\'s receiving more than two overlapping homeless nights are included.',
+          description: 'Bed nights in ES, SH or TH must not overlap with days housed in RRH, PSH or OPH. Clients with any overlapping homeless night are included.',
           required_for: 'Adults',
           count_once: true,
           detail_columns: [
@@ -693,7 +701,7 @@ module HmisDataQualityTool
           limiter: ->(item) {
             return false unless item.reporting_age.present? && item.reporting_age >= 18
 
-            item.overlapping_pre_move_in > 2
+            item.overlapping_pre_move_in.positive?
           },
         },
         overlapping_post_move_in_issues: {
