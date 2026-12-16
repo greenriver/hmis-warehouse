@@ -17,9 +17,7 @@ module Admin
         return true unless true_user.confirm_password_for_admin_actions?
         return true if true_user.valid_password?(password.to_s)
 
-        if password.present?
-          Rails.logger.warn("Admin password confirmation failed: user_id=#{true_user.id} controller=#{controller_name} record_id=#{params[:id]}")
-        end
+        Rails.logger.warn("Admin password confirmation failed: user_id=#{true_user.id} controller=#{controller_name} record_id=#{params[:id]}") if password.present?
         false
       end
     end
