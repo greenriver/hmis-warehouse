@@ -392,7 +392,6 @@ module Admin
         @adding_admin = administrative_role_to_confirm.present?
       end
 
-      # TODO: START_ACL remove when ACL transition complete
       private def administrative_role_to_confirm
         roles_now = @user.using_acls? ? @user.roles : @user.legacy_roles
         return if roles_now.map(&:has_super_admin_permissions?).any?
@@ -403,7 +402,9 @@ module Admin
         # Roles granted through a group are listed first so the confirm page names them that way
         [
           [true, (group_role_ids(effective_user_group_ids) - in_effect_now) | (group_role_ids(stored_user_group_ids) - held)],
+          # TODO: START_ACL remove when ACL transition complete
           [false, (effective_legacy_role_ids - in_effect_now) | (submitted_legacy_role_ids - held)],
+          # END_ACL
         ].each do |via_group, role_ids|
           role = Role.where(id: role_ids).detect(&:administrative?)
           next unless role
@@ -421,13 +422,6 @@ module Admin
         AccessControl.where(user_group_id: user_group_ids).joins(:role).distinct.pluck(Role.arel_table[:id])
       end
 
-      # Only the exact value 'acls' selects ACLs; any other stored value is role-based
-      private def acls_after_save?
-        return @user.using_acls? unless user_params.key?(:permission_context)
-
-        user_params[:permission_context] == 'acls'
-      end
-
       # Groups whose roles are in effect once the save is done
       private def effective_user_group_ids
         return [] unless acls_after_save?
@@ -442,25 +436,38 @@ module Admin
         changing_to_acls? ? [] : assigned_user_group_ids
       end
 
+      # An inactive or missing source is left for update to refuse
+      private def copy_source_user_group_ids
+        return [] if check_params[:copy_form_id].blank?
+
+        User.active.not_system.find_by(id: check_params[:copy_form_id].to_i)&.user_group_ids || []
+      end
+
+      # TODO: START_ACL remove when ACL transition complete
+      # Only the exact value 'acls' selects ACLs; any other stored value is role-based
+      private def acls_after_save?
+        return @user.using_acls? unless check_params.key?(:permission_context)
+
+        check_params[:permission_context] == 'acls'
+      end
+
       private def effective_legacy_role_ids
         return [] if acls_after_save?
-        return submitted_legacy_role_ids if user_params.key?(:legacy_role_ids)
+        return submitted_legacy_role_ids if check_params.key?(:legacy_role_ids)
 
         # update keeps the stored legacy roles when an ACL user switches and submits none
         @user.using_acls? ? @user.legacy_role_ids : []
       end
 
       private def submitted_legacy_role_ids
-        user_params[:legacy_role_ids]&.select(&:present?)&.map(&:to_i) || []
-      end
-
-      # An inactive or missing source is left for update to refuse
-      private def copy_source_user_group_ids
-        return [] if user_params[:copy_form_id].blank?
-
-        User.active.not_system.find_by(id: user_params[:copy_form_id].to_i)&.user_group_ids || []
+        check_params[:legacy_role_ids]&.select(&:present?)&.map(&:to_i) || []
       end
       # END_ACL
+
+      # One copy of the params for the whole check; it runs before anything is written
+      private def check_params
+        @check_params ||= user_params
+      end
 
       private def assigned_user_group_ids
         user_params[:user_group_ids]&.reject(&:blank?)&.map(&:to_i) || []
