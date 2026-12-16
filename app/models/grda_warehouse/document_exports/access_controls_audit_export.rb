@@ -37,8 +37,7 @@ module GrdaWarehouse::DocumentExports
           histories.each_with_index do |history, header_index|
             # Only get header info during the first history call
             csv_data = generate_audit_csv(history.version_array, history, include_headers: header_index == 0)
-            csv_data.lines.each_with_index do |line, line_index|
-              row = CSV.parse_line(line)
+            CSV.parse(csv_data).each_with_index do |row, line_index|
               # Apply header styling only to the first row of the first history
               if header_index == 0 && line_index == 0
                 sheet.add_row(row, style: title)
