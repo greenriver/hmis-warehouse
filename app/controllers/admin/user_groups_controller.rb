@@ -24,8 +24,10 @@ module Admin
 
     def create
       @group = user_group_scope.new
-      @group.update(group_params)
-      @group.save
+      @group.assign_attributes(group_params.except(:user_ids))
+      UserGroup.transaction do
+        @group.add(offered_users(submitted_user_ids)) if @group.save
+      end
       respond_with(@group, location: edit_admin_user_group_path(@group))
     end
 
@@ -33,12 +35,21 @@ module Admin
     end
 
     def update
-      users = User.where(id: group_params[:user_ids])
-      users_to_remove = @group.users - users
-      @group.add(users) # add with paper trail
-      @group.remove(users_to_remove) # destroy with paranoia
+      user_ids = submitted_user_ids
+      users_to_add = []
+      users_to_remove = []
+      unless user_ids.nil?
+        users_to_add = offered_users(user_ids - @group.user_ids)
+        users_to_remove = @group.users.where.not(id: user_ids).to_a
+      end
 
-      @group.update!(group_params.except(:user_ids)) # update name
+      UserGroup.transaction do
+        @group.add(users_to_add)
+        @group.remove(users_to_remove)
+        # Saving the name last clears the permission cache, even when the name is unchanged
+        @group.update!(group_params.except(:user_ids))
+      end
+      User.clear_cached_permissions
 
       respond_with(@group, location: edit_admin_user_group_path(@group))
     end
@@ -50,6 +61,23 @@ module Admin
 
     private def user_group_scope
       UserGroup.not_system
+    end
+
+    private def user_options
+      User.where(id: User.active.not_system.select(:id)).
+        or(User.where(id: @group.user_ids)).
+        order(:last_name, :first_name)
+    end
+    helper_method :user_options
+
+    private def offered_users(user_ids)
+      user_options.where(id: user_ids)
+    end
+
+    private def submitted_user_ids
+      return nil unless params[:user_group]&.key?(:user_ids)
+
+      group_params[:user_ids].reject(&:blank?).map(&:to_i)
     end
 
     private def group_params
