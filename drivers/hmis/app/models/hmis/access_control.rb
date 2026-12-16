@@ -24,7 +24,7 @@ class Hmis::AccessControl < ApplicationRecord
     "#{role&.name || 'missing role'} x #{access_group&.name || 'missing collection'} x #{user_group&.name || 'missing user group'}"
   end
 
-  alias name entity_name
+  alias_method :name, :entity_name
 
   def self.describe_changes(version, changes, excluded_fields = [])
     case version.event
