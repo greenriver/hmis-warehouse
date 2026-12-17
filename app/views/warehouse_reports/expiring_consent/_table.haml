@@ -1,0 +1,32 @@
+-# locals: (rows:, show_signed_on: false)
+.card.mb-6
+  %table.table.table-striped
+    %thead
+      %tr
+        %th Client
+        %th Expiration Date
+        - if show_signed_on
+          %th Signed On
+        %th Related Users
+
+    %tbody
+      - rows.each do |row|
+        - client = @clients[row.client_id]
+        - next unless client
+        - pii = client.pii_provider(user: current_user)
+        %tr
+          %td
+            = link_to_if can_view_clients?, pii.full_name, appropriate_client_path(client)
+          %td
+            = row.expires_on
+          - if show_signed_on
+            %td
+              - if row.signed_on
+                = row.signed_on
+              - else
+                = "Not recorded; uploaded #{row.uploaded_on}"
+          %td
+            - unless pii.redact_name?
+              - Array(@users[client.id]).each do |user|
+                = user.name_with_email
+                %br
