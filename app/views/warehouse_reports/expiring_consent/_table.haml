@@ -24,7 +24,7 @@
               - if row.signed_on
                 = row.signed_on
               - else
-                = "Not recorded; uploaded #{row.uploaded_on}"
+                = "Needs signed date (uploaded #{row.uploaded_on})"
           %td
             - unless pii.redact_name?
               - Array(@users[client.id]).each do |user|

@@ -115,7 +115,7 @@ RSpec.describe 'WarehouseReports::ExpiringConsentController', type: :request do
 
     get warehouse_reports_expiring_consent_index_path
 
-    expect(row_for(sections[:unconfirmed], client)['Signed On']).to eq("Not recorded; uploaded #{today - 1.month}")
+    expect(row_for(sections[:unconfirmed], client)['Signed On']).to eq("Needs signed date (uploaded #{today - 1.month})")
   end
 
   it 'lists active, non-confidential related users' do

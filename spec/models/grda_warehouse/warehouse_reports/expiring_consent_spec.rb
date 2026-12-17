@@ -279,6 +279,18 @@ RSpec.describe GrdaWarehouse::WarehouseReports::ExpiringConsent, type: :model do
     end
   end
 
+  context "with release_duration 'Two Years'" do
+    let(:release_duration) { 'Two Years' }
+
+    it 'lists forms by a two-year period in both sections' do
+      unconfirmed = consent_file(signed_on: today - 13.months)
+      expired = consent_file(signed_on: today - 25.months, confirmed: true)
+
+      expect(report.unconfirmed.map { |row| [row.client_id, row.expires_on] }).to eq([[unconfirmed.client_id, today - 13.months + 2.years]])
+      expect(report.expired.map { |row| [row.client_id, row.expires_on] }).to eq([[expired.client_id, today - 25.months + 2.years]])
+    end
+  end
+
   context 'with an unrecognized release_duration' do
     let(:release_duration) { 'One Year' }
 
