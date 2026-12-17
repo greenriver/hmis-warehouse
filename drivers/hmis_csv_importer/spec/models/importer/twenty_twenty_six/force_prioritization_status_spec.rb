@@ -9,6 +9,11 @@
 require 'rails_helper'
 
 RSpec.describe 'Force Assessment Prioritization Status', type: :model do
+  after(:all) do
+    HmisCsvImporter::Utility.clear!
+    GrdaWarehouse::Utility.clear!
+  end
+
   describe 'without cleanup' do
     before(:all) do
       clear

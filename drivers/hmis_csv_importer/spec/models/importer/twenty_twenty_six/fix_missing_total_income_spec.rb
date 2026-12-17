@@ -9,6 +9,11 @@
 require 'rails_helper'
 
 RSpec.describe 'Fix Missing Monthly Total Income', type: :model do
+  after(:all) do
+    HmisCsvImporter::Utility.clear!
+    GrdaWarehouse::Utility.clear!
+  end
+
   def income_benefit(id)
     GrdaWarehouse::Hud::IncomeBenefit.find_by(IncomeBenefitsID: id)
   end
