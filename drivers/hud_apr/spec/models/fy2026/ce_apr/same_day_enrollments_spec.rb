@@ -140,6 +140,18 @@ RSpec.describe HudApr::Generators::CeApr::Fy2026::QuestionTen, type: :model, exc
     end
   end
 
+  context 'when one enrollment has two assessments the same day' do
+    let!(:enrollment) { create_spanning_enrollment(project: project) }
+    let!(:lower_id_assessment) { create_ce_record(:hud_assessment, enrollment, AssessmentDate: assessment_date, AssessmentType: 1) }
+    let!(:higher_id_assessment) { create_ce_record(:hud_assessment, enrollment, AssessmentDate: assessment_date, AssessmentType: 2) }
+
+    it 'reports the assessment with the higher id' do
+      GrdaWarehouse::Tasks::ServiceHistory::Enrollment.find_each(&:rebuild_service_history!)
+
+      expect(run_report.pluck(:ce_assessment_type)).to eq([higher_id_assessment.AssessmentType])
+    end
+  end
+
   context 'when two enrollments are assessed the same day' do
     let!(:lower_id_enrollment) { create_spanning_enrollment(project: project) }
     let!(:later_entry_enrollment) { create_spanning_enrollment(project: other_project, entry_date: Date.new(2025, 11, 15)) }

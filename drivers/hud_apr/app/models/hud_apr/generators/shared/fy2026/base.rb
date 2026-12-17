@@ -871,7 +871,7 @@ module HudApr::Generators::Shared::Fy2026
     private def latest_ce_assessment(she_enrollment, hoh_enrollment)
       range = @report.start_date .. @report.end_date
       assessments = valid_ce_assessment(she_enrollment, range).presence || valid_ce_assessment(hoh_enrollment, range)
-      assessments.max_by(&:AssessmentDate)
+      assessments.max_by { |a| [a.AssessmentDate, a.id] }
     end
 
     private def valid_ce_assessment(she, range)
@@ -894,7 +894,7 @@ module HudApr::Generators::Shared::Fy2026
     private def first_ce_assessment_within_90_days_after_report_range(she_enrollment)
       range = @report.start_date .. @report.end_date + 90.days
       assessments = valid_ce_assessment(she_enrollment, range)
-      assessments.min_by(&:AssessmentDate)
+      assessments.min_by { |a| [a.AssessmentDate, a.id] }
     end
 
     # Returns the appropriate CE Event for the client
@@ -946,10 +946,10 @@ module HudApr::Generators::Shared::Fy2026
       events_from_project = potential_events.select do |event|
         event.enrollment.project.id == latest_ce_assessment.enrollment.project.id
       end
-      return events_from_project.max_by(&:EventDate) if events_from_project.present?
+      return events_from_project.max_by { |e| [e.EventDate, e.id] } if events_from_project.present?
 
       # 4. If, for a given client, none of the records found belong to the same [project id] (2.02.1) as the CE assessment from step 1, use the latest of those to report the client in the table above.
-      potential_events.max_by(&:EventDate)
+      potential_events.max_by { |e| [e.EventDate, e.id] }
     end
 
     private def apr_age_ranges
