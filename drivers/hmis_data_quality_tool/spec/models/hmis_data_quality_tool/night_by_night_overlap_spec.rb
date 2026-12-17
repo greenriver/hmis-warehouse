@@ -80,4 +80,11 @@ RSpec.describe HmisDataQualityTool::Report, 'overlapping night-by-night stays', 
 
     expect_overlap(pairs: 0)
   end
+
+  it 'ignores a bed night on the date the client exits the night-by-night shelter' do
+    stay(project: nbn_project, entry: '2022-12-01', exit: '2022-12-10', bed_nights: ['2022-12-10'])
+    stay(project: es_project, entry: '2022-12-10', exit: '2022-12-12')
+
+    expect_overlap(pairs: 0)
+  end
 end

@@ -94,6 +94,10 @@ module HmisDataQualityTool::DqConcern
       value
     end
 
+    def overlaps_outside_report?(_columns)
+      false
+    end
+
     # Returns the project_id to use for PII policy checks
     # For items with multiple projects (like Client), finds the first one the user has access to
     # Falls back to the first project_id if none are accessible

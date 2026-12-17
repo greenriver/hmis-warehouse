@@ -388,12 +388,12 @@ module HmisDataQualityTool
       overlaps
     end
 
-    # Nights within the report period: bed nights recorded within the enrollment for night-by-night shelters, otherwise every night of the stay.
+    # Nights within the report period: bed nights from entry until the night before exit for night-by-night shelters, otherwise every night of the stay.
     def self.homeless_nights(enrollment, report:)
       return nights_stayed(enrollment, from: enrollment.EntryDate, report: report) unless enrollment.project.bed_night_tracking?
 
       first_date = [enrollment.EntryDate, report.filter.start].max
-      last_date = [enrollment.exit&.ExitDate, report.filter.end].compact.min
+      last_date = [enrollment.exit&.ExitDate&.yesterday, report.filter.end].compact.min
       enrollment.services.where(RecordType: 200, DateProvided: first_date..last_date).pluck(:DateProvided)
     end
 
