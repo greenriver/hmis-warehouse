@@ -1,0 +1,121 @@
+###
+# Copyright Green River Data Group, Inc.
+#
+# License detail: https://github.com/greenriver/hmis-warehouse/blob/production/LICENSE.md
+###
+
+# frozen_string_literal: true
+
+# Reads consent files and ROI authorizations rather than the client's consent columns, which the
+# ROI rebuild clears whenever a client has no release.
+module GrdaWarehouse::WarehouseReports
+  class ExpiringConsent
+    Row = Data.define(:client_id, :signed_on, :uploaded_on, :expires_on)
+
+    EXPIRING_WINDOW = 30.days
+    EXPIRED_WINDOW = 180.days
+    RELEASE_DURATIONS = ['One Year', 'Two Years', 'Use Expiration Date', 'Indefinite'].freeze
+    FILE_COLUMNS = [:id, :client_id, :consent_form_signed_on, :expiration_date, :created_at].freeze
+
+    def initialize(date: Date.current)
+      @date = date
+      @release_duration = GrdaWarehouse::Hud::Client.release_duration
+      raise "Unknown Release Duration: #{@release_duration.inspect}" unless @release_duration.in?(RELEASE_DURATIONS)
+    end
+
+    # Unconfirmed consent forms that would grant consent today if confirmed, one per client.
+    # An unsigned form is dated by its upload.
+    def unconfirmed
+      @unconfirmed ||= begin
+        renewal_starts = active_full_rois.pluck(:destination_client_id, :starts_at).to_h
+        candidates = consent_files.unconfirmed.where(consent_revoked_at: nil).select(*FILE_COLUMNS).filter_map do |file|
+          effective_on = file.consent_form_signed_on || file.created_at.to_date
+          expires_on = file.expiration_date_from(effective_on)
+          next unless grantable?(file, expires_on)
+          next if renewal_starts.key?(file.client_id) && renewal_starts[file.client_id]&.>=(effective_on)
+
+          row = Row.new(client_id: file.client_id, signed_on: file.consent_form_signed_on, uploaded_on: file.created_at.to_date, expires_on: expires_on)
+          [effective_on, row]
+        end
+        sorted(candidates.group_by { |_, row| row.client_id }.values.map { |pairs| pairs.max_by(&:first).last })
+      end
+    end
+
+    def expiring
+      @expiring ||= sorted(
+        destination_rois.active(@date).
+          where(expires_at: @date...(@date + EXPIRING_WINDOW)).
+          pluck(:destination_client_id, :expires_at).
+          map { |client_id, expires_at| Row.new(client_id: client_id, signed_on: nil, uploaded_on: nil, expires_on: expires_at) },
+      )
+    end
+
+    # Clients whose latest confirmed consent expired within the window and who have no other release.
+    def expired
+      @expired ||= begin
+        return [] if @release_duration == 'Indefinite'
+
+        window_start = @date - EXPIRED_WINDOW
+        confirmed = consent_files.confirmed
+        excluded = released_client_ids
+        latest = confirmed.where(client_id: confirmed.where(expired_window_condition(window_start)).select(:client_id)).
+          select(*FILE_COLUMNS).
+          group_by(&:client_id).
+          transform_values { |files| files.filter_map(&:calculated_expiration_date).max }
+        rows = latest.filter_map do |client_id, expires_on|
+          next if expires_on.nil? || excluded.include?(client_id)
+          next unless expires_on >= window_start && expires_on < @date
+
+          Row.new(client_id: client_id, signed_on: nil, uploaded_on: nil, expires_on: expires_on)
+        end
+        sorted(rows)
+      end
+    end
+
+    def client_ids
+      (unconfirmed + expiring + expired).map(&:client_id).uniq
+    end
+
+    private def grantable?(file, expires_on)
+      # Use Expiration Date with no date: a signed form has no limit, and an unsigned one has nothing to date it.
+      return file.consent_form_signed_on.present? if @release_duration == 'Use Expiration Date' && expires_on.nil?
+
+      expires_on.nil? || expires_on >= @date
+    end
+
+    # Limits the file scan to clients with a file that could have expired inside the window.
+    private def expired_window_condition(window_start)
+      table = GrdaWarehouse::ClientFile.arel_table
+      if @release_duration == 'Use Expiration Date'
+        table[:expiration_date].gteq(window_start)
+      else
+        table[:consent_form_signed_on].gteq(window_start - GrdaWarehouse::Hud::Client.consent_validity_period)
+      end
+    end
+
+    # Under implied consent every client without a signed release holds an active partial ROI, so only
+    # full releases count.
+    private def released_client_ids
+      rois = GrdaWarehouse::ClientRoiAuthorization
+      active = GrdaWarehouse::Config.implied_consent? ? active_full_rois : rois.active(@date)
+      revoked = rois.where(status: rois::REVOKED_STATUS)
+      (active.pluck(:destination_client_id) + revoked.pluck(:destination_client_id)).to_set
+    end
+
+    private def active_full_rois
+      destination_rois.active(@date).where(status: GrdaWarehouse::ClientRoiAuthorization::FULL_STATUS)
+    end
+
+    private def destination_rois
+      GrdaWarehouse::ClientRoiAuthorization.joins(:destination_client).merge(GrdaWarehouse::Hud::Client.destination)
+    end
+
+    private def consent_files
+      GrdaWarehouse::ClientFile.consent_forms.where(client_id: GrdaWarehouse::Hud::Client.destination.select(:id))
+    end
+
+    private def sorted(rows)
+      rows.sort_by { |row| [row.expires_on ? 0 : 1, row.expires_on || Date.new(0), row.client_id] }
+    end
+  end
+end

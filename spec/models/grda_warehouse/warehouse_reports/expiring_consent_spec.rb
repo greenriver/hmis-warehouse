@@ -1,0 +1,203 @@
+###
+# Copyright Green River Data Group, Inc.
+#
+# License detail: https://github.com/greenriver/hmis-warehouse/blob/production/LICENSE.md
+###
+
+# frozen_string_literal: true
+
+require 'rails_helper'
+
+RSpec.describe GrdaWarehouse::WarehouseReports::ExpiringConsent, type: :model do
+  let(:tag) { create(:coc_roi_tag) }
+  let(:today) { Date.current }
+  let(:report) { described_class.new }
+  let(:roi_model) { 'explicit' }
+
+  # A non-leap date keeps `+ 1.year` math exact.
+  around { |example| travel_to(Date.new(2026, 6, 15)) { example.run } }
+  after { GrdaWarehouse::Config.invalidate_cache }
+  before do
+    GrdaWarehouse::Config.first_or_create.update!(release_duration: release_duration, roi_model: roi_model)
+    GrdaWarehouse::Config.invalidate_cache
+  end
+
+  # Callbacks would sync the client and rebuild its ROI; these examples set the ROI rows directly.
+  def consent_file(signed_on: nil, uploaded_on: today, confirmed: false, expires_on: nil, revoked_at: nil, client: create(:grda_warehouse_hud_client))
+    create(
+      :client_file,
+      client: client,
+      tags: [tag],
+      callbacks_skipped: true,
+      consent_form_signed_on: signed_on,
+      consent_form_confirmed: confirmed,
+      expiration_date: expires_on,
+      consent_revoked_at: revoked_at,
+      created_at: uploaded_on,
+    )
+  end
+
+  def roi(client, status: 'full', starts_at: today - 3.months, expires_at: today + 9.months)
+    create(:client_roi_authorization, destination_client: client, status: status, starts_at: starts_at, expires_at: expires_at)
+  end
+
+  def ids(rows) = rows.map(&:client_id)
+
+  context "with release_duration 'One Year'" do
+    let(:release_duration) { 'One Year' }
+
+    it 'counts unconfirmed forms signed on or after the start of the window' do
+      boundary = consent_file(signed_on: today - 1.year)
+      consent_file(signed_on: today - 1.year - 1.day)
+      consent_file(signed_on: today - 1.month, confirmed: true)
+      consent_file(signed_on: today - 1.month, revoked_at: today - 1.day)
+      consent_file(signed_on: today - 1.month, client: create(:grda_warehouse_hud_client, data_source: create(:source_data_source)))
+
+      expect(ids(report.unconfirmed)).to contain_exactly(boundary.client_id)
+    end
+
+    it 'dates unsigned forms by their upload date' do
+      recent = consent_file(uploaded_on: today - 1.month)
+      consent_file(uploaded_on: today - 1.year - 1.day)
+
+      expect(report.unconfirmed).to eq(
+        [
+          described_class::Row.new(client_id: recent.client_id, signed_on: nil, uploaded_on: today - 1.month, expires_on: today - 1.month + 1.year),
+        ],
+      )
+    end
+
+    it 'lists a renewal only when it is newer than the active release' do
+      newer = consent_file(signed_on: today - 1.month)
+      roi(newer.client)
+      same_day = consent_file(signed_on: today - 3.months)
+      roi(same_day.client)
+      unsigned = consent_file(uploaded_on: today - 1.month)
+      roi(unsigned.client)
+
+      expect(ids(report.unconfirmed)).to contain_exactly(newer.client_id, unsigned.client_id)
+    end
+
+    it 'uses the newest unconfirmed form for a client' do
+      client = create(:grda_warehouse_hud_client)
+      consent_file(client: client, signed_on: today - 2.months)
+      consent_file(client: client, signed_on: today - 1.month)
+
+      expect(report.unconfirmed.map(&:signed_on)).to eq([today - 1.month])
+    end
+
+    it 'lists active releases expiring in the next 30 days' do
+      today_roi = roi(create(:grda_warehouse_hud_client), expires_at: today)
+      last_day_roi = roi(create(:grda_warehouse_hud_client), expires_at: today + 29.days)
+      roi(create(:grda_warehouse_hud_client), expires_at: today + 30.days)
+      roi(create(:grda_warehouse_hud_client), expires_at: today - 1.day)
+      roi(create(:grda_warehouse_hud_client), status: 'revoked', expires_at: today + 5.days)
+
+      expect(report.expiring.map { |row| [row.client_id, row.expires_on] }).to eq(
+        [
+          [today_roi.destination_client_id, today],
+          [last_day_roi.destination_client_id, today + 29.days],
+        ],
+      )
+    end
+
+    it 'skips rows for deleted clients' do
+      deleted = consent_file(signed_on: today - 1.month).client
+      roi(deleted, starts_at: today - 1.year, expires_at: today + 5.days)
+      live = consent_file(signed_on: today - 1.month).client
+      roi(live, starts_at: today - 1.year, expires_at: today + 5.days)
+      # `destroy` deletes the ROI rows; a bulk soft delete such as a merge leaves them until the next rebuild.
+      deleted.update_column(GrdaWarehouse::Hud::Client.paranoia_column, Time.current)
+
+      expect(ids(report.expiring)).to eq([live.id])
+      expect(ids(report.unconfirmed)).to eq([live.id])
+    end
+
+    it 'lists consent that expired within the last 180 days' do
+      yesterday = consent_file(signed_on: today - 1.year - 1.day, confirmed: true)
+      boundary = consent_file(signed_on: today - 1.year - 180.days, confirmed: true)
+      consent_file(signed_on: today - 1.year - 181.days, confirmed: true)
+      renewed = consent_file(signed_on: today - 1.year - 1.day, confirmed: true).client
+      consent_file(client: renewed, signed_on: today - 1.month, confirmed: true)
+      released = consent_file(signed_on: today - 1.year - 1.day, confirmed: true).client
+      roi(released)
+
+      expect(report.expired.map { |row| [row.client_id, row.expires_on] }).to contain_exactly(
+        [yesterday.client_id, today - 1.day],
+        [boundary.client_id, today - 180.days],
+      )
+    end
+
+    it 'leaves out revoked clients and clients with another active release' do
+      revoked = consent_file(signed_on: today - 1.year - 1.day, confirmed: true).client
+      roi(revoked, status: 'revoked', starts_at: nil, expires_at: nil)
+      partial = consent_file(signed_on: today - 1.year - 1.day, confirmed: true).client
+      roi(partial, status: 'partial')
+      lapsed = consent_file(signed_on: today - 1.year - 1.day, confirmed: true).client
+
+      expect(ids(report.expired)).to contain_exactly(lapsed.id)
+    end
+
+    context 'with implied consent' do
+      let(:roi_model) { 'implicit' }
+
+      it 'lists a lapsed client whose only active release is implied consent' do
+        implied = consent_file(signed_on: today - 1.year - 1.day, confirmed: true).client
+        roi(implied, status: 'partial', starts_at: nil, expires_at: nil)
+
+        expect(ids(report.expired)).to contain_exactly(implied.id)
+      end
+    end
+
+    it 'combines client ids across sections' do
+      both = consent_file(signed_on: today - 1.month).client
+      roi(both, starts_at: today - 1.year, expires_at: today + 5.days)
+      lapsed = consent_file(signed_on: today - 1.year - 1.day, confirmed: true).client
+
+      expect(report.client_ids).to contain_exactly(both.id, lapsed.id)
+    end
+  end
+
+  context "with release_duration 'Use Expiration Date'" do
+    let(:release_duration) { 'Use Expiration Date' }
+
+    it 'counts unconfirmed forms by their expiration date' do
+      expires_today = consent_file(signed_on: today - 1.month, expires_on: today)
+      undated = consent_file(signed_on: today - 1.month)
+      unsigned = consent_file(uploaded_on: today - 1.month, expires_on: today + 10.days)
+      consent_file(signed_on: today - 1.month, expires_on: today - 1.day)
+      consent_file(uploaded_on: today - 1.month)
+
+      expect(ids(report.unconfirmed)).to contain_exactly(expires_today.client_id, undated.client_id, unsigned.client_id)
+    end
+
+    it 'lists consent that expired within the last 180 days by expiration date' do
+      yesterday = consent_file(signed_on: today - 1.year, expires_on: today - 1.day, confirmed: true)
+      consent_file(signed_on: today - 1.year, expires_on: today - 181.days, confirmed: true)
+      undated = build(
+        :client_file,
+        client: create(:grda_warehouse_hud_client),
+        tags: [tag],
+        callbacks_skipped: true,
+        consent_form_signed_on: today - 1.year,
+        consent_form_confirmed: true,
+      )
+      undated.tag_list = [tag.name]
+      undated.save!(validate: false)
+
+      expect(report.expired.map { |row| [row.client_id, row.expires_on] }).to eq([[yesterday.client_id, today - 1.day]])
+    end
+  end
+
+  context "with release_duration 'Indefinite'" do
+    let(:release_duration) { 'Indefinite' }
+
+    it 'counts every unconfirmed form and never expires consent' do
+      old = consent_file(uploaded_on: today - 10.years)
+      consent_file(signed_on: today - 10.years, confirmed: true)
+
+      expect(report.unconfirmed.map { |row| [row.client_id, row.expires_on] }).to eq([[old.client_id, nil]])
+      expect(report.expired).to eq([])
+    end
+  end
+end
