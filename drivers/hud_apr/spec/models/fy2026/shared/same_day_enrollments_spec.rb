@@ -53,37 +53,32 @@ RSpec.describe HudApr::Generators::Apr::Fy2026::QuestionSeven, type: :model, exc
   def results_across_rebuilds(enrollments)
     results = [yield(run_report)]
     enrollments.each do |enrollment|
+      row_ids_before = entry_row_ids
       rebuild(enrollment)
+      expect(entry_row_ids).not_to eq(row_ids_before)
       results << yield(run_report)
     end
     results
   end
 
   def entry_row_ids
-    GrdaWarehouse::ServiceHistoryEnrollment.entry.order(:id).pluck(:enrollment_group_id)
+    GrdaWarehouse::ServiceHistoryEnrollment.entry.order(:id).pluck(:id)
   end
 
   context 'when a client has two enrollments starting the same day' do
-    let!(:open_enrollment) { create_enrollment(client: client, project: project, entry_date: same_day) }
-    let!(:exited_enrollment) { create_enrollment(client: client, project: other_project, entry_date: same_day, exit_date: Date.new(2026, 1, 15)) }
+    let!(:lower_id_enrollment) do
+      create_enrollment(client: client, project: project, entry_date: same_day, exit_date: Date.new(2026, 1, 15), EnrollmentID: 'E2')
+    end
+    let!(:higher_id_enrollment) { create_enrollment(client: client, project: other_project, entry_date: same_day, EnrollmentID: 'E1') }
 
     before { build_all_service_history }
 
-    it 'reports the same enrollment after each enrollment is rebuilt' do
-      picks = results_across_rebuilds([exited_enrollment, open_enrollment]) do |apr_clients|
+    it 'reports the lowest enrollment id after each enrollment is rebuilt' do
+      picks = results_across_rebuilds([higher_id_enrollment, lower_id_enrollment]) do |apr_clients|
         apr_clients.pluck(:source_enrollment_id)
       end
 
-      expect(picks).to eq([[open_enrollment.id]] * 3)
-    end
-
-    it 'puts each rebuilt enrollment last in service history' do
-      order_after = [exited_enrollment, open_enrollment].map do |enrollment|
-        rebuild(enrollment)
-        entry_row_ids.last
-      end
-
-      expect(order_after).to eq([exited_enrollment.EnrollmentID, open_enrollment.EnrollmentID])
+      expect(picks).to eq([[lower_id_enrollment.id]] * 3)
     end
   end
 

@@ -140,19 +140,19 @@ RSpec.describe HudApr::Generators::Apr::Fy2026::QuestionTwentyTwo, type: :model,
     end
   end
 
-  context 'when a head of household exits before another head of household in the household moves in' do
-    let!(:other_head) { create_client_with_warehouse_link }
-    let!(:exited_enrollment) do
-      create_enrollment(client: head, project: project, entry_date: Date.new(2025, 10, 15), exit_date: Date.new(2025, 12, 1), household_id: 'H1', date_to_street_essh: date_to_street)
+  context 'when a household member exits before the head of household moves in' do
+    let!(:member) { create_client_with_warehouse_link }
+    let!(:head_enrollment) do
+      create_enrollment(client: head, project: project, entry_date: Date.new(2025, 10, 15), household_id: 'H1', move_in_date: Date.new(2026, 3, 1))
     end
-    let!(:later_head_enrollment) do
-      create_enrollment(client: other_head, project: project, entry_date: Date.new(2025, 11, 1), household_id: 'H1', move_in_date: Date.new(2026, 3, 1))
+    let!(:exited_member_enrollment) do
+      create_enrollment(client: member, project: project, entry_date: Date.new(2025, 10, 15), exit_date: Date.new(2025, 12, 1), household_id: 'H1', relationship_to_ho_h: 3, date_to_street_essh: date_to_street)
     end
 
     before { build_all_service_history }
 
-    it 'does not give the exited head a move-in date after their exit' do
-      expect(time_to_move_in_for(head)).to eq([(exited_enrollment.EntryDate - date_to_street).to_i])
+    it 'does not give the exited member the head\'s move-in date' do
+      expect(time_to_move_in_for(member)).to eq([(exited_member_enrollment.EntryDate - date_to_street).to_i])
     end
   end
 
@@ -169,6 +169,38 @@ RSpec.describe HudApr::Generators::Apr::Fy2026::QuestionTwentyTwo, type: :model,
 
     it 'disregards the member\'s date and uses the date of their head of household' do
       expect(time_to_move_in_for(member)).to eq([(Date.new(2025, 11, 1) - date_to_street).to_i])
+    end
+  end
+
+  context 'when a member\'s own move-in date is after the report end' do
+    let!(:member) { create_client_with_warehouse_link }
+    let!(:head_enrollment) do
+      create_enrollment(client: head, project: project, entry_date: Date.new(2025, 10, 1), household_id: 'H1', move_in_date: Date.new(2025, 11, 1))
+    end
+    let!(:member_enrollment) do
+      create_enrollment(client: member, project: project, entry_date: Date.new(2025, 10, 1), household_id: 'H1', relationship_to_ho_h: 3, date_to_street_essh: date_to_street, move_in_date: Date.new(2026, 10, 15))
+    end
+
+    before { build_all_service_history }
+
+    it 'disregards the member\'s date and uses the date of their head of household' do
+      expect(time_to_move_in_for(member)).to eq([(Date.new(2025, 11, 1) - date_to_street).to_i])
+    end
+  end
+
+  context 'when a member joins after the household is housed and carries the head\'s move-in date' do
+    let!(:member) { create_client_with_warehouse_link }
+    let!(:head_enrollment) do
+      create_enrollment(client: head, project: project, entry_date: Date.new(2025, 10, 1), household_id: 'H1', move_in_date: Date.new(2025, 11, 1))
+    end
+    let!(:member_enrollment) do
+      create_enrollment(client: member, project: project, entry_date: Date.new(2025, 12, 1), household_id: 'H1', relationship_to_ho_h: 3, date_to_street_essh: date_to_street, move_in_date: Date.new(2025, 11, 1))
+    end
+
+    before { build_all_service_history }
+
+    it 'counts the days to the member\'s own entry date' do
+      expect(time_to_move_in_for(member)).to eq([(Date.new(2025, 12, 1) - date_to_street).to_i])
     end
   end
 end

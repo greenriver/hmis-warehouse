@@ -120,6 +120,26 @@ RSpec.describe HudApr::Generators::CeApr::Fy2026::QuestionTen, type: :model, exc
     end
   end
 
+  context 'when a household member has a later-entry enrollment with the higher id' do
+    let!(:member) { create_client_with_warehouse_link(dob: Date.new(1990, 1, 1)) }
+    let!(:head_enrollment) { create_spanning_enrollment(project: project, household_id: 'H1') }
+    let!(:earlier_member_enrollment) { create_spanning_enrollment(project: project, client: member, household_id: 'H1', relationship_to_ho_h: 3) }
+    let!(:later_member_enrollment) do
+      create_spanning_enrollment(project: other_project, client: member, household_id: 'H1', relationship_to_ho_h: 3, entry_date: Date.new(2025, 11, 15))
+    end
+
+    before do
+      create_ce_record(:hud_assessment, head_enrollment, AssessmentDate: assessment_date)
+      create_ce_record(:hud_event, earlier_member_enrollment, EventDate: Date.new(2025, 12, 15))
+    end
+
+    it 'reports the later entry date after each enrollment is rebuilt' do
+      picks = picks_across_rebuilds([later_member_enrollment, earlier_member_enrollment], for_client: member)
+
+      expect(picks).to eq([[later_member_enrollment.id]] * 3)
+    end
+  end
+
   context 'when two enrollments are assessed the same day' do
     let!(:lower_id_enrollment) { create_spanning_enrollment(project: project) }
     let!(:later_entry_enrollment) { create_spanning_enrollment(project: other_project, entry_date: Date.new(2025, 11, 15)) }
