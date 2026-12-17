@@ -545,10 +545,16 @@ module HudApr::Generators::Shared::Fy2026
       with_service_history_snapshot do
         enrollments = scope.
           where(client_id: batch.map(&:id)).
-          order(first_date_in_program: :asc).
+          order(*by_entry_date).
           to_a
         with_active_service(enrollments).group_by(&:client_id)
       end
+    end
+
+    # Callers take the last enrollment, so on a same-day tie the descending id leaves the lowest
+    # enrollment id last. The service history row id changes on rebuild, so it can't break the tie.
+    private def by_entry_date
+      [she_t[:first_date_in_program].asc, e_t[:id].desc]
     end
 
     # Runs a batch's service history reads in one REPEATABLE READ snapshot, so a rebuild that replaces
