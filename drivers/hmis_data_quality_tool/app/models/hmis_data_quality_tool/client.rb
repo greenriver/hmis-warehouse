@@ -298,12 +298,12 @@ module HmisDataQualityTool
       overlaps = overlapping_entry_exit(enrollments: overlap_enrollments, report: report, in_report_ids: in_report_ids)
       report_item.overlapping_entry_exit = overlaps.count
       report_item.overlapping_entry_exit_details = overlaps
-      overlaps, overlapping_nights = overlapping_nbn(enrollments: overlap_enrollments, report: report, in_report_ids: in_report_ids)
-      report_item.overlapping_nbn = overlapping_nights.count
+      overlaps = overlapping_nbn(enrollments: overlap_enrollments, report: report, in_report_ids: in_report_ids)
+      report_item.overlapping_nbn = overlaps.count
       report_item.overlapping_nbn_details = overlaps
       # NOTE: this is incorrectly named, this is homeless overlapping PH post move-in
-      overlaps, overlapping_nights = overlapping_homeless_post_move_in(enrollments: overlap_enrollments, report: report, in_report_ids: in_report_ids)
-      report_item.overlapping_pre_move_in = overlapping_nights.count
+      overlaps = overlapping_homeless_post_move_in(enrollments: overlap_enrollments, report: report, in_report_ids: in_report_ids)
+      report_item.overlapping_pre_move_in = overlaps.count
       report_item.overlapping_pre_move_in_details = overlaps
       overlaps = overlapping_post_move_in(enrollments: overlap_enrollments, report: report, in_report_ids: in_report_ids)
       report_item.overlapping_post_move_in = overlaps.count
@@ -336,17 +336,15 @@ module HmisDataQualityTool
       ranges_overlap(enrollments: involved_enrollments, report: report, in_report_ids: in_report_ids, start_date_method: :MoveInDate)
     end
 
-    # @return [Array] the overlapping pairs, and the distinct nights on which any of them overlap
     def self.overlapping_nbn(enrollments:, report:, in_report_ids:)
       involved_enrollments = enrollments.select do |en|
         en.project&.es? || en.project&.sh? || en.project&.th?
       end
       nbn_enrollments = involved_enrollments.select { |en| en.project.es_nbn? }
-      return [[], []] if nbn_enrollments.blank? || involved_enrollments.one?
+      return [] if nbn_enrollments.blank? || involved_enrollments.one?
 
       nights_by_id = involved_enrollments.to_h { |en| [en.id, homeless_nights(en, report: report)] }
       overlaps = Set.new
-      overlapping_nights = Set.new
       nbn_enrollments.each do |nbn_en|
         involved_enrollments.each do |en|
           next if nbn_en.id == en.id
@@ -354,22 +352,17 @@ module HmisDataQualityTool
           pair = overlap_pair(nbn_en, en, in_report_ids: in_report_ids)
           next unless pair
 
-          nights = nights_by_id[nbn_en.id] & nights_by_id[en.id]
-          next if nights.empty?
-
-          overlaps << pair
-          overlapping_nights.merge(nights)
+          overlaps << pair if nights_by_id[nbn_en.id].intersect?(nights_by_id[en.id])
         end
       end
-      [overlaps, overlapping_nights]
+      overlaps
     end
 
-    # @return [Array] the overlapping pairs, and the distinct nights on which any of them overlap
     def self.overlapping_homeless_post_move_in(enrollments:, report:, in_report_ids:)
       homeless_enrollments = enrollments.select do |en|
         en.project&.es? || en.project&.sh? || en.project&.th?
       end
-      return [[], []] if homeless_enrollments.blank?
+      return [] if homeless_enrollments.blank?
 
       # moved-in PH enrollments and Pay for Success projects
       involved_enrollments = enrollments.select do |en|
@@ -377,10 +370,9 @@ module HmisDataQualityTool
          (en.project&.other? && en.project.pay_for_success?)) &&
           en.MoveInDate.present?
       end
-      return [[], []] if involved_enrollments.blank?
+      return [] if involved_enrollments.blank?
 
       overlaps = Set.new
-      overlapping_nights = Set.new
       homeless_enrollments.each do |h_en|
         pairs = involved_enrollments.filter_map do |en|
           pair = overlap_pair(h_en, en, in_report_ids: in_report_ids)
@@ -390,14 +382,10 @@ module HmisDataQualityTool
 
         nights_homeless = homeless_nights(h_en, report: report)
         pairs.each do |en, pair|
-          nights = nights_homeless & nights_stayed(en, from: en.MoveInDate, report: report)
-          next if nights.empty?
-
-          overlaps << pair
-          overlapping_nights.merge(nights)
+          overlaps << pair if nights_homeless.intersect?(nights_stayed(en, from: en.MoveInDate, report: report))
         end
       end
-      [overlaps, overlapping_nights]
+      overlaps
     end
 
     # Nights within the report period: bed nights recorded within the enrollment for night-by-night shelters, otherwise every night of the stay.

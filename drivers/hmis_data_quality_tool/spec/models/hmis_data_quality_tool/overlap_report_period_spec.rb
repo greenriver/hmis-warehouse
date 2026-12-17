@@ -80,28 +80,38 @@ RSpec.describe HmisDataQualityTool::Report, 'overlaps limited to the report peri
   end
 
   describe 'night-by-night shelters' do
-    it 'counts only shared bed nights within the period' do
-      dates = ['2022-09-30', '2022-10-01', '2023-09-30', '2023-10-01']
+    it 'flags shared bed nights on the first and last nights of the period' do
+      dates = ['2022-10-01', '2023-09-30']
       projects = Array.new(2) { stay(1, entry: '2022-09-01', exit: '2023-11-01', bed_nights: dates) }
 
-      expect_overlap(projects, column: :overlapping_nbn, count: 2)
+      expect_overlap(projects, column: :overlapping_nbn, count: 1)
     end
 
-    it 'ignores a shared bed night before the period' do
-      projects = Array.new(2) { stay(1, entry: '2022-09-01', exit: '2022-11-01', bed_nights: ['2022-09-30']) }
+    it 'ignores shared bed nights just before and just after the period' do
+      dates = ['2022-09-30', '2023-10-01']
+      projects = Array.new(2) { stay(1, entry: '2022-09-01', exit: '2023-11-01', bed_nights: dates) }
 
       expect_overlap(projects, column: :overlapping_nbn, count: 0)
     end
   end
 
   describe 'homeless nights after PH move-in' do
-    it 'counts only nights within the period' do
+    it 'flags a shelter stay whose only night in the period is the first' do
       projects = [
         stay(3, entry: '2022-08-01', move_in: '2022-08-01', exit: '2022-11-01'),
-        stay(0, entry: '2022-08-01', exit: '2022-10-03'),
+        stay(0, entry: '2022-08-01', exit: '2022-10-02'),
       ]
 
-      expect_overlap(projects, column: :overlapping_pre_move_in, count: 2)
+      expect_overlap(projects, column: :overlapping_pre_move_in, count: 1)
+    end
+
+    it 'ignores a shelter stay whose nights all fall before the period' do
+      projects = [
+        stay(3, entry: '2022-08-01', move_in: '2022-08-01', exit: '2022-11-01'),
+        stay(0, entry: '2022-08-01', exit: '2022-10-01'),
+      ]
+
+      expect_overlap(projects, column: :overlapping_pre_move_in, count: 0)
     end
 
     it 'ignores a night-by-night bed night before the period' do
