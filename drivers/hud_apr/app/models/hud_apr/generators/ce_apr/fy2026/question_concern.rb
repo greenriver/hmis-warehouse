@@ -41,7 +41,7 @@ module HudApr::Generators::CeApr::Fy2026::QuestionConcern
           preload(**preloads).
           merge(GrdaWarehouse::Hud::Project.coc_funded).
           where(client_id: client_ids).
-          order(as_t[:AssessmentDate].asc).
+          order(as_t[:AssessmentDate].asc, *by_entry_date).
           to_a
         # Filter before building household_keys, so a client dropped by the service check doesn't pull
         # their household members into the second list
@@ -64,7 +64,7 @@ module HudApr::Generators::CeApr::Fy2026::QuestionConcern
           preload(**preloads).
           merge(GrdaWarehouse::Hud::Project.coc_funded).
           where(client_id: non_household_client_ids).
-          order(first_date_in_program: :asc).
+          order(*by_entry_date).
           to_a
         non_household_members = with_active_service(non_household_enrollments).group_by(&:client_id)
 
@@ -86,7 +86,7 @@ module HudApr::Generators::CeApr::Fy2026::QuestionConcern
         where.not(household_id: nil).
         where(client_id: client_ids).
         where([:data_source_id, :household_id] => household_keys).
-        order(first_date_in_program: :asc).
+        order(*by_entry_date).
         to_a
       with_active_service(household_enrollments).group_by(&:client_id)
     end
