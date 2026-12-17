@@ -18,16 +18,9 @@
 module Hmis::Ce
   class ProcessClientsJob < BaseJob
     include NotifierConfig
+    include Hmis::Ce::SelfSchedulingJob
 
     queue_as ENV.fetch('DJ_SHORT_QUEUE_NAME', :short_running)
-
-    # Enqueues the job only if no other instance is currently queued or running.
-    # This prevents job queue buildup while ensuring the processing continues.
-    #
-    # @param args [Hash] Arguments to pass to perform_later
-    def self.enqueue_if_not_already_running(...)
-      perform_later(...) if Delayed::Job.jobs_for_class(name).empty?
-    end
 
     # Processes batches of dirty clients for CE eligibility updates.
     #
@@ -42,7 +35,8 @@ module Hmis::Ce
 
       log_info("Starting with next_client_id: #{next_client_id}")
 
-      instrument_as_maintenance_task do |run|
+      # A run completes every few minutes; a long gap means the hourly recovery failed too
+      instrument_as_maintenance_task(alert_threshold: 3.hours) do |run|
         # ensure only one instance of this job runs simultaneously
         with_lock do
           @progress = progress
@@ -130,11 +124,6 @@ module Hmis::Ce
 
       # Paginate based on the client's ID (trackable_id) to process the next batch.
       markers.map(&:trackable_id).max + 1
-    end
-
-    def with_lock(&block)
-      lock_name = self.class.name.to_s
-      ::GrdaWarehouseBase.with_advisory_lock(lock_name, timeout_seconds: 0, &block)
     end
 
     private

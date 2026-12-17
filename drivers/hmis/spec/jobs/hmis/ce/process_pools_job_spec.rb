@@ -160,7 +160,27 @@ RSpec.describe Hmis::Ce::ProcessPoolsJob, type: :job do
     end
   end
 
-  it_behaves_like 'a job that can be enqueued if not already running', wait_time: 5.minutes
+  it_behaves_like 'a self-scheduling job with hourly recovery',
+                  wait_time: 5.minutes,
+                  lock_held_hook: :reconcile_untracked_pools
+
+  describe '.ensure_running' do
+    before { Delayed::Job.delete_all }
+
+    it 'enqueues when no row exists and dirty pools exist' do
+      create(:hmis_ce_change_marker, trackable: pool, current_version: 1, processed_version: 0)
+
+      expect { described_class.ensure_running(wait_time: 5.minutes) }.
+        to have_enqueued_job(described_class).with(wait_time: 5.minutes)
+    end
+
+    it 'does not enqueue when no pools are dirty' do
+      create(:hmis_ce_change_marker, trackable: pool, current_version: 1, processed_version: 1)
+
+      expect { described_class.ensure_running(wait_time: 5.minutes) }.
+        not_to have_enqueued_job(described_class)
+    end
+  end
 
   describe 'queue configuration' do
     it 'runs on the long_running queue' do
