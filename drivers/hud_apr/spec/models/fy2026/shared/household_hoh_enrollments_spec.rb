@@ -68,4 +68,11 @@ RSpec.describe HudApr::Generators::Shared::Fy2026::HouseholdHohEnrollments, type
 
     expect(result([member], project_ids: [project.id])).to eq([data_source.id, 'H1'] => head.id)
   end
+
+  it 'returns no head of household entries when the report has no projects' do
+    member = entry(project, household_id: 'H1', head_of_household: false, first_date: Date.new(2025, 3, 1))
+    entry(project, household_id: 'H1', head_of_household: true, first_date: Date.new(2024, 6, 1))
+
+    expect(result([member], project_ids: [])).to eq({})
+  end
 end

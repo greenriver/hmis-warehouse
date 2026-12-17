@@ -41,7 +41,7 @@ module HudApr::Generators::CeApr::Fy2026::QuestionConcern
           preload(**preloads).
           merge(GrdaWarehouse::Hud::Project.coc_funded).
           where(client_id: client_ids).
-          order(as_t[:AssessmentDate].asc).
+          order(as_t[:AssessmentDate].asc, *by_entry_date).
           to_a
         # Filter before building household_keys, so a client dropped by the service check doesn't pull
         # their household members into the second list
@@ -64,7 +64,7 @@ module HudApr::Generators::CeApr::Fy2026::QuestionConcern
           preload(**preloads).
           merge(GrdaWarehouse::Hud::Project.coc_funded).
           where(client_id: non_household_client_ids).
-          order(first_date_in_program: :asc).
+          order(*by_entry_date).
           to_a
         non_household_members = with_active_service(non_household_enrollments).group_by(&:client_id)
 
@@ -86,20 +86,10 @@ module HudApr::Generators::CeApr::Fy2026::QuestionConcern
         where.not(household_id: nil).
         where(client_id: client_ids).
         where([:data_source_id, :household_id] => household_keys).
-        order(first_date_in_program: :asc).
+        order(*by_entry_date).
         to_a
       with_active_service(household_enrollments).group_by(&:client_id)
     end
-
-    # private def enrollment_scope_without_preloads
-    #   scope = GrdaWarehouse::ServiceHistoryEnrollment.
-    #     entry.
-    #     open_between(start_date: @report.start_date, end_date: @report.end_date).
-    #     joins(enrollment: :assessments).
-    #     merge(GrdaWarehouse::Hud::Assessment.within_range(@report.start_date..@report.end_date))
-    #   scope = scope.in_project(@report.project_ids) if @report.project_ids.present? # for consistency with client_scope
-    #   scope
-    # end
 
     # Only include ages for clients who were present on the assessment date
     private def ages_for(household_id, date)

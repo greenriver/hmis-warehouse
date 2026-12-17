@@ -23,7 +23,7 @@ RSpec.describe HudPathReport::Generators::Fy2026::QuestionEightToSixteen, type: 
   let(:util) { HudHelper.util('2026') }
   let(:street_outreach) { util.project_type_number_from_code(:so).first }
   let(:path_funder_code) { HudPathReport::Generators::Fy2026::Base::PATH_FUNDER_CODE }
-  let!(:path_project) do
+  def create_path_project
     project = create_project(project_type: street_outreach)
     create(
       :hud_funder,
@@ -34,6 +34,8 @@ RSpec.describe HudPathReport::Generators::Fy2026::QuestionEightToSixteen, type: 
     )
     project
   end
+
+  let!(:path_project) { create_path_project }
   # In the report's project types, but not PATH-funded
   let!(:other_project) { create_project(project_type: street_outreach) }
 
@@ -45,10 +47,10 @@ RSpec.describe HudPathReport::Generators::Fy2026::QuestionEightToSixteen, type: 
 
   # An enrollment that is active in PATH through one contact (a Current Living Situation and a PATH
   # service on the same day). Its contact dates are the PATH status date and that contact date.
-  def create_path_enrollment(client:, entry_date:, contact_date:, **enrollment_options)
+  def create_path_enrollment(client:, entry_date:, contact_date:, project: path_project, **enrollment_options)
     enrollment = create_enrollment(
       client: client,
-      project: path_project,
+      project: project,
       entry_date: entry_date,
       ClientEnrolledInPATH: 1,
       DateOfPATHStatus: entry_date,
@@ -165,6 +167,42 @@ RSpec.describe HudPathReport::Generators::Fy2026::QuestionEightToSixteen, type: 
       question_for(report).run_question!
 
       expect(path_clients(report).count).to eq(1)
+    end
+  end
+
+  describe 'report projects' do
+    let(:report) { new_report }
+
+    let(:other_path_project) { create_path_project }
+
+    before do
+      client = create_path_client
+      create_path_enrollment(client: client, project: other_path_project, entry_date: Date.new(2026, 2, 1), contact_date: Date.new(2026, 2, 15))
+      build_service_history
+    end
+
+    it 'includes the PATH clients of the report projects' do
+      report.update!(project_ids: [path_project.id])
+
+      question_for(report).run_question!
+
+      expect(path_clients(report).count).to eq(1)
+    end
+
+    it 'reports a client in the report project on that project\'s enrollment, not another project\'s' do
+      report.update!(project_ids: [path_project.id])
+
+      question_for(report).run_question!
+
+      expect(path_clients(report).pluck(:project_id)).to eq([path_project.id])
+    end
+
+    it 'includes no enrollments when the report has no projects' do
+      report.update!(project_ids: [])
+
+      question_for(report).run_question!
+
+      expect(path_clients(report).count).to eq(0)
     end
   end
 

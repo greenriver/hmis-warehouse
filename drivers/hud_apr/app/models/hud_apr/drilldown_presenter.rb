@@ -28,9 +28,26 @@ module HudApr
       @field_map.values.map { |f| [f.name, f.label || f.name.humanize] }.to_h
     end
 
+    # The client ids that decide whether each household member's DOB can be shown
+    def self.household_member_client_ids(records)
+      records.flat_map do |record|
+        members = record.try(:household_members)
+        next [] unless members.is_a?(Array)
+
+        members.flat_map { |member| member_client_ids(member) }
+      end.uniq
+    end
+
+    def self.member_client_ids(member)
+      return [] unless member.is_a?(Hash)
+
+      [member['source_client_id'], member['client_id']].compact
+    end
+
     def display_value(record, field_name)
       field = @field_map.fetch(field_name.to_s)
       value = record.send(field.name)
+      value = viewable_household_members(record, value) if field.name == 'household_members'
 
       pii_policy = pii_policy_for(record)
       if value.is_a?(Array)
@@ -275,12 +292,27 @@ module HudApr
       end
     end
 
-    def pii_policy_for(record)
+    def pii_policy_for(record, client_id: record.destination_client_id_for_pii)
       @user.reporting_policy_for_project(
         project_id: record.project_id,
         mode: html? ? :browse : :download,
-        client_id: record.destination_client_id_for_pii,
+        client_id: client_id,
       )
+    end
+
+    # Stored household members are not changed; each displayed copy carries only the DOB its own policy allows.
+    def viewable_household_members(record, members)
+      return members unless members.is_a?(Array)
+
+      members.map do |member|
+        next member unless member.is_a?(Hash) && member.key?('dob')
+
+        # A restriction can sit on either stored id, so a restricted one decides.
+        ids = self.class.member_client_ids(member)
+        client_id = ids.find { |id| @user.policy_context.client_restricted?(id) } || ids.first || record.destination_client_id_for_pii
+        member_policy = pii_policy_for(record, client_id: client_id)
+        member.merge('dob' => GrdaWarehouse::PiiProvider.viewable_dob(member['dob'], policy: member_policy))
+      end
     end
 
     def html?

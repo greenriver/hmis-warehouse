@@ -611,10 +611,10 @@ module Filters
         project_ids += effective_project_ids_from_data_sources
         project_ids += effective_project_ids_from_coc_codes
 
-        # Add an invalid id if there are none
-        project_ids = [0] if project_ids.empty?
+        project_ids = reject_excluded_project_ids(project_ids.uniq.reject(&:blank?))
 
-        reject_excluded_project_ids(project_ids.uniq.reject(&:blank?))
+        # Add an invalid id if there are none
+        project_ids.empty? ? [0] : project_ids
       end
     end
 

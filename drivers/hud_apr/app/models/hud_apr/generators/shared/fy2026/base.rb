@@ -234,8 +234,7 @@ module HudApr::Generators::Shared::Fy2026
           is_ph_or_pfs_project = last_service_history_enrollment.ph? ||
             (last_service_history_enrollment.other? && last_service_history_enrollment.project.pay_for_success?)
           adjusted_move_in_date = calculated_move_in_date || (is_ph_or_pfs_project ? nil : last_service_history_enrollment.first_date_in_program)
-          # From calculated_move_in_date, the date Q22c/Q27k filter their rows on, rather than
-          # HudReports::LengthOfStays, which carries only part of the glossary inheritance rules.
+          # Counted from calculated_move_in_date so the days agree with the date Q22c/Q27k filter their rows on.
           calculated_time_to_move_in = (calculated_move_in_date - last_service_history_enrollment.first_date_in_program).to_i if calculated_move_in_date.present? && calculated_move_in_date >= last_service_history_enrollment.first_date_in_program
           hoh_move_in_date = calculate_move_in_date(hh_id, hoh_enrollment)
           processed_source_clients << source_client.id
@@ -546,10 +545,22 @@ module HudApr::Generators::Shared::Fy2026
       with_service_history_snapshot do
         enrollments = scope.
           where(client_id: batch.map(&:id)).
-          order(first_date_in_program: :asc).
+          order(*by_entry_date).
           to_a
         with_active_service(enrollments).group_by(&:client_id)
       end
+    end
+
+    # The same rule as adjusted_move_in_date, so the days to move-in agree with who counts as housed.
+    private def appropriate_move_in_date(enrollment)
+      calculate_hh_move_in_date(get_hh_id(enrollment), enrollment)
+    end
+
+    # Callers, and the household head of household lookups, take the last row, so on a same-day tie
+    # the descending id leaves the lowest enrollment id last. The service history row id changes on
+    # rebuild, so it can't break the tie.
+    private def by_entry_date
+      [she_t[:first_date_in_program].asc, e_t[:id].desc]
     end
 
     # Runs a batch's service history reads in one REPEATABLE READ snapshot, so a rebuild that replaces
@@ -654,7 +665,7 @@ module HudApr::Generators::Shared::Fy2026
           or(GrdaWarehouse::Hud::Enrollment.where(EnrollmentCoC: nil)).
           or(GrdaWarehouse::Hud::Enrollment.where.not(EnrollmentCoC: HudHelper.util('2026').cocs.keys)),
         )
-      scope = scope.in_project(@report.project_ids) if @report.project_ids.present? # for consistency with client_scope
+      scope = scope.in_project(@report.project_ids)
       scope
     end
 
@@ -860,7 +871,7 @@ module HudApr::Generators::Shared::Fy2026
     private def latest_ce_assessment(she_enrollment, hoh_enrollment)
       range = @report.start_date .. @report.end_date
       assessments = valid_ce_assessment(she_enrollment, range).presence || valid_ce_assessment(hoh_enrollment, range)
-      assessments.max_by(&:AssessmentDate)
+      assessments.max_by { |a| [a.AssessmentDate, a.id] }
     end
 
     private def valid_ce_assessment(she, range)
@@ -883,7 +894,7 @@ module HudApr::Generators::Shared::Fy2026
     private def first_ce_assessment_within_90_days_after_report_range(she_enrollment)
       range = @report.start_date .. @report.end_date + 90.days
       assessments = valid_ce_assessment(she_enrollment, range)
-      assessments.min_by(&:AssessmentDate)
+      assessments.min_by { |a| [a.AssessmentDate, a.id] }
     end
 
     # Returns the appropriate CE Event for the client
@@ -935,10 +946,10 @@ module HudApr::Generators::Shared::Fy2026
       events_from_project = potential_events.select do |event|
         event.enrollment.project.id == latest_ce_assessment.enrollment.project.id
       end
-      return events_from_project.max_by(&:EventDate) if events_from_project.present?
+      return events_from_project.max_by { |e| [e.EventDate, e.id] } if events_from_project.present?
 
       # 4. If, for a given client, none of the records found belong to the same [project id] (2.02.1) as the CE assessment from step 1, use the latest of those to report the client in the table above.
-      potential_events.max_by(&:EventDate)
+      potential_events.max_by { |e| [e.EventDate, e.id] }
     end
 
     private def apr_age_ranges
