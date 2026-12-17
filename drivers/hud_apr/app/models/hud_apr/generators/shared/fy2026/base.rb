@@ -551,6 +551,12 @@ module HudApr::Generators::Shared::Fy2026
       end
     end
 
+    # The household's own head of household, not the first row seen for their PersonalID, which can
+    # belong to another household or data source and changes with service history rebuilds.
+    private def hoh_move_in_date_for(enrollment)
+      hoh_enrollments[get_hh_id(enrollment)]&.move_in_date
+    end
+
     # Callers take the last enrollment, so on a same-day tie the descending id leaves the lowest
     # enrollment id last. The service history row id changes on rebuild, so it can't break the tie.
     private def by_entry_date
