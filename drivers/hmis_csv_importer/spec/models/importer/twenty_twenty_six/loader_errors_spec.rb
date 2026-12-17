@@ -27,6 +27,11 @@ RSpec.describe HmisCsvImporter, type: :model do
     @expected_client_rows = @client_rows - @client_rows_with_errors
   end
 
+  after(:all) do
+    HmisCsvImporter::Utility.clear!
+    GrdaWarehouse::Utility.clear!
+  end
+
   it 'the database will have the correct number of source clients' do
     expect(GrdaWarehouse::Hud::Client.source.count).to eq(@expected_client_rows)
   end

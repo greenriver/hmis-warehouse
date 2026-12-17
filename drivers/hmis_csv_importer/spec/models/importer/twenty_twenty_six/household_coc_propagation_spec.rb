@@ -24,6 +24,11 @@ RSpec.describe 'Household EnrollmentCoC propagation in multi-CoC projects', type
     )
   end
 
+  after(:all) do
+    HmisCsvImporter::Utility.clear!
+    GrdaWarehouse::Utility.clear!
+  end
+
   let(:project) { GrdaWarehouse::Hud::Project.find_by(ProjectID: 'proj-1') }
   let(:hoh_enrollment) { GrdaWarehouse::Hud::Enrollment.find_by(EnrollmentID: 'enroll-hoh') }
   let(:spouse_enrollment) { GrdaWarehouse::Hud::Enrollment.find_by(EnrollmentID: 'enroll-spouse') }

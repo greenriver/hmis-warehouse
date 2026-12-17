@@ -143,6 +143,18 @@ class GrdaWarehouse::Utility
 
     tables << SyntheticCeAssessment::ProjectConfig
 
+    # Rows that point at truncated parents by id. The sequences restart at fixed values below,
+    # so a leftover row would re-attach to the next parent created with the same id.
+    tables << GrdaWarehouse::CohortClient
+    tables << GrdaWarehouse::CohortTab
+    tables << GrdaWarehouse::ChEnrollment
+    tables << GrdaWarehouse::ExternalReportingProjectPermission
+    tables << GrdaWarehouse::Monitoring::ThresholdNotificationLog
+    tables << GrdaWarehouse::HmisExport
+    tables << GrdaWarehouse::FakeData
+    tables << Message
+    tables << Role
+
     HmisCsvImporter::Utility.clear!
 
     # Remove reports after associated clients
@@ -161,6 +173,13 @@ class GrdaWarehouse::Utility
       # between tables to better identify bugs related to mis-use of ids
       manager = GrdaWarehouse::ModelTableManager.new(model)
       manager.next_pk_sequence = (Zlib.crc32(model.name) + 100) % 1_000_000
+    end
+
+    # project_project_groups backs ProjectGroup's has_and_belongs_to_many :projects and has no model
+    join_tables = ['project_project_groups']
+    join_tables.each do |table_name|
+      quoted_table_name = GrdaWarehouseBase.connection.quote_table_name(table_name)
+      GrdaWarehouseBase.connection.execute("TRUNCATE TABLE #{quoted_table_name} RESTART IDENTITY")
     end
 
     # Clear the materialized view
@@ -211,6 +230,7 @@ class GrdaWarehouse::Utility
       PerformanceMeasurement::Report,
       SimpleReports::ReportInstance,
       User,
+      Role, # user_roles references roles
     ]
     return 'CASCADE' if cascade_models.include?(model)
 

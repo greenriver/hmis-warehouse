@@ -20,6 +20,11 @@ require 'rails_helper'
 # For behavioral coverage of the implementation (all record types, scoping, dry_run, etc.),
 # see drivers/hmis/spec/models/hmis/hud/data_integrity/fix_incorrect_personal_id_references_spec.rb.
 RSpec.describe 'Fix Incorrect PersonalID References', type: :model do
+  after(:all) do
+    HmisCsvImporter::Utility.clear!
+    GrdaWarehouse::Utility.clear!
+  end
+
   def exit_personal_id(exit_id)
     GrdaWarehouse::Hud::Exit.where(data_source_id: @data_source.id).find_by(ExitID: exit_id).PersonalID
   end

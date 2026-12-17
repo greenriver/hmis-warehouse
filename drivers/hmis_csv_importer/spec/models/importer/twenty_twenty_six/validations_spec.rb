@@ -24,6 +24,11 @@ RSpec.describe 'Validate import files', type: :model do
     )
   end
 
+  after(:all) do
+    HmisCsvImporter::Utility.clear!
+    GrdaWarehouse::Utility.clear!
+  end
+
   # Affiliations
   it 'includes expected affiliations' do
     expect(GrdaWarehouse::Hud::Affiliation.count).to eq(2)

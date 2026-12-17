@@ -9,6 +9,11 @@
 require 'rails_helper'
 
 RSpec.describe HmisCsvImporter, type: :model do
+  after(:all) do
+    HmisCsvImporter::Utility.clear!
+    GrdaWarehouse::Utility.clear!
+  end
+
   describe 'When importing clients and de-identifying' do
     before(:all) do
       HmisCsvImporter::Utility.clear!

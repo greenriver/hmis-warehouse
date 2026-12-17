@@ -21,6 +21,11 @@ RSpec.describe 'Project validation with constraint lambda', type: :model do
     )
   end
 
+  after(:all) do
+    HmisCsvImporter::Utility.clear!
+    GrdaWarehouse::Utility.clear!
+  end
+
   it 'imports all projects successfully' do
     expect(GrdaWarehouse::Hud::Project.count).to eq(6)
   end

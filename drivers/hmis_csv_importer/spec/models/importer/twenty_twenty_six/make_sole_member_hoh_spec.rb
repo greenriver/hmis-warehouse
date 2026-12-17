@@ -9,6 +9,11 @@
 require 'rails_helper'
 
 RSpec.describe 'Make Sole Member HoH', type: :model do
+  after(:all) do
+    HmisCsvImporter::Utility.clear!
+    GrdaWarehouse::Utility.clear!
+  end
+
   def enrollment(id)
     GrdaWarehouse::Hud::Enrollment.find_by(EnrollmentID: id)
   end
