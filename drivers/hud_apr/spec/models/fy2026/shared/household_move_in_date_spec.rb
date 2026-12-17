@@ -143,9 +143,36 @@ RSpec.describe HudApr::Generators::Apr::Fy2026::QuestionTwentyTwo, type: :model,
 
     before { build_all_service_history }
 
-    it 'counts the days to the move-in date that the household is housed under' do
-      expect(time_to_move_in_for(head)).to eq([(Date.new(2026, 3, 1) - date_to_street).to_i])
+    it 'uses the lower id, so the head of household has no move-in date' do
+      clients = apr_clients_for(head)
+      # With no move-in date, the days run to the entry date
+      expect(clients.pluck(:adjusted_move_in_date, :approximate_time_to_move_in)).to eq([[nil, (undated_enrollment.EntryDate - date_to_street).to_i]])
+    end
+  end
+
+  context 'when the same person has two head of household rows in one household and only the lower id has a move-in date' do
+    let!(:member) { create_client_with_warehouse_link }
+    let!(:dated_enrollment) do
+      create_enrollment(client: head, project: project, entry_date: Date.new(2025, 10, 15), household_id: 'H1')
+    end
+    let!(:undated_enrollment) do
+      create_enrollment(client: head, project: project, entry_date: Date.new(2025, 10, 15), household_id: 'H1')
+    end
+    let!(:member_enrollment) do
+      create_enrollment(client: member, project: project, entry_date: Date.new(2025, 10, 15), household_id: 'H1', relationship_to_ho_h: 3, date_to_street_essh: date_to_street)
+    end
+
+    before do
+      build_all_service_history
+      # The move-in date arrives after the member's service history was built, so the member's row
+      # has none of its own and must inherit it
+      dated_enrollment.update_columns(MoveInDate: Date.new(2026, 3, 1))
+      rebuild(dated_enrollment)
+    end
+
+    it 'gives the member the move-in date the head of household is housed under' do
       expect(apr_clients_for(head).pluck(:adjusted_move_in_date)).to eq([Date.new(2026, 3, 1)])
+      expect(apr_clients_for(member).pluck(:adjusted_move_in_date, :approximate_time_to_move_in)).to eq([[Date.new(2026, 3, 1), (Date.new(2026, 3, 1) - date_to_street).to_i]])
     end
   end
 

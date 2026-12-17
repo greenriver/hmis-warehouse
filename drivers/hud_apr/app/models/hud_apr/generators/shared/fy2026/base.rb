@@ -556,8 +556,9 @@ module HudApr::Generators::Shared::Fy2026
       calculate_hh_move_in_date(get_hh_id(enrollment), enrollment)
     end
 
-    # Callers take the last enrollment, so on a same-day tie the descending id leaves the lowest
-    # enrollment id last. The service history row id changes on rebuild, so it can't break the tie.
+    # Callers, and the household head of household lookups, take the last row, so on a same-day tie
+    # the descending id leaves the lowest enrollment id last. The service history row id changes on
+    # rebuild, so it can't break the tie.
     private def by_entry_date
       [she_t[:first_date_in_program].asc, e_t[:id].desc]
     end

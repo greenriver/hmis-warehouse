@@ -59,7 +59,7 @@ module HudReports::Households
     def hoh_age(household_id, date)
       return unless households[household_id]
 
-      hoh_dob = households[household_id].detect { |hm| hm[:relationship_to_hoh] == 1 }&.try(:[], :dob)
+      hoh_dob = household_hoh(households[household_id])&.try(:[], :dob)
       return unless hoh_dob
 
       GrdaWarehouse::Hud::Client.age(date: date, dob: hoh_dob)
@@ -68,7 +68,7 @@ module HudReports::Households
     private def hoh_exit_date(household_id)
       return unless households[household_id]
 
-      households[household_id].detect { |hm| hm[:relationship_to_hoh] == 1 }&.try(:[], :exit_date)
+      household_hoh(households[household_id])&.try(:[], :exit_date)
     end
 
     private def get_hh_id(service_history_enrollment)
@@ -96,6 +96,11 @@ module HudReports::Households
       @hoh_enrollments
     end
 
+    # The last head of household row, the same enrollment hoh_enrollments keeps (last write wins).
+    private def household_hoh(household_members)
+      household_members&.reverse_each&.detect { |hm| hm[:relationship_to_hoh] == 1 }
+    end
+
     # CH at Project Start (chronic_status): any household member present at start can cause the household to be CH.
     # CH at Point in Time (pit_chronic_status): at least one adult or minor head of household must be CH.
     # If no qualifying members are CH, use self for adults, and the HoH enrollment for children.
@@ -108,7 +113,7 @@ module HudReports::Households
       household_members = households[hh_id]
       return false unless household_members.present?
 
-      hoh = household_members.detect { |hm| hm[:relationship_to_hoh] == 1 }
+      hoh = household_hoh(household_members)
       current_member = household_members.detect { |hm| hm[:client_id] == client_id } || hoh
 
       HudReports::HouseholdLogic.calculate_chronic_status(
@@ -137,8 +142,7 @@ module HudReports::Households
       household_members = households[hh_id]
       return nil unless household_members.present?
 
-      # Get HoH for further calculations
-      hoh = household_members.detect { |hm| hm[:relationship_to_hoh] == 1 }
+      hoh = household_hoh(household_members)
 
       member_data = {
         entry_date: she.entry_date,
@@ -207,7 +211,7 @@ module HudReports::Households
     end
 
     private def get_hoh_id(hh_id)
-      households[hh_id]&.detect { |household| household[:relationship_to_hoh] == 1 }.try(:[], :client_id)
+      household_hoh(households[hh_id]).try(:[], :client_id)
     end
 
     # Returns all household members for the given enrollment from the pre-built households cache.
