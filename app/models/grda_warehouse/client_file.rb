@@ -284,9 +284,15 @@ module GrdaWarehouse
     end
 
     def calculated_expiration_date
+      expiration_date_from(consent_form_signed_on)
+    end
+
+    # @param effective_on [Date, nil] the date the consent took effect. Used only under One Year and
+    #   Two Years; Use Expiration Date returns expiration_date and Indefinite returns nil regardless.
+    def expiration_date_from(effective_on)
       case GrdaWarehouse::Hud::Client.release_duration
       when 'One Year', 'Two Years'
-        consent_form_signed_on && consent_form_signed_on + GrdaWarehouse::Hud::Client.consent_validity_period
+        effective_on && effective_on + GrdaWarehouse::Hud::Client.consent_validity_period
       when 'Use Expiration Date'
         expiration_date
       when 'Indefinite'
