@@ -29,7 +29,7 @@ RSpec.describe HudApr::Generators::Apr::Fy2026::QuestionTwentyTwo, type: :model,
   end
 
   # A new report, generator and question each time: the question memoizes its lookups
-  def time_to_move_in_for(source_client, project_ids: [project.id])
+  def apr_clients_for(source_client, project_ids: [project.id])
     filter = Filters::HudFilterBase.new(
       user: User.setup_system_user,
       start: Date.new(2025, 10, 1),
@@ -46,7 +46,11 @@ RSpec.describe HudApr::Generators::Apr::Fy2026::QuestionTwentyTwo, type: :model,
     report.update!(question_names: ['Question 22'], started_at: Time.current)
     generator = HudApr::Generators::Apr::Fy2026::Generator.new(report)
     described_class.new(generator, report).run_question!
-    HudApr::Fy2020::AprClient.where(report_instance_id: report.id, client_id: source_client.id).pluck(:approximate_time_to_move_in)
+    HudApr::Fy2020::AprClient.where(report_instance_id: report.id, client_id: source_client.id)
+  end
+
+  def time_to_move_in_for(source_client, project_ids: [project.id])
+    apr_clients_for(source_client, project_ids: project_ids).pluck(:approximate_time_to_move_in)
   end
 
   context 'when a head of household heads three households and only the latest has no move-in date' do
@@ -117,6 +121,54 @@ RSpec.describe HudApr::Generators::Apr::Fy2026::QuestionTwentyTwo, type: :model,
 
     it 'ignores the other data source\'s move-in date' do
       expect(time_to_move_in_for(head, project_ids: [project.id, other_project.id])).to eq([(enrollment.EntryDate - date_to_street).to_i])
+    end
+  end
+
+  context 'when the same person has two head of household rows in one household and only the higher id has a move-in date' do
+    let!(:undated_enrollment) do
+      create_enrollment(client: head, project: project, entry_date: Date.new(2025, 10, 15), household_id: 'H1', date_to_street_essh: date_to_street)
+    end
+    let!(:dated_enrollment) do
+      create_enrollment(client: head, project: project, entry_date: Date.new(2025, 10, 15), household_id: 'H1', move_in_date: Date.new(2026, 3, 1))
+    end
+
+    before { build_all_service_history }
+
+    it 'counts the days to the move-in date that the household is housed under' do
+      expect(time_to_move_in_for(head)).to eq([(Date.new(2026, 3, 1) - date_to_street).to_i])
+      expect(apr_clients_for(head).pluck(:adjusted_move_in_date)).to eq([Date.new(2026, 3, 1)])
+    end
+  end
+
+  context 'when a head of household exits before another head of household in the household moves in' do
+    let!(:other_head) { create_client_with_warehouse_link }
+    let!(:exited_enrollment) do
+      create_enrollment(client: head, project: project, entry_date: Date.new(2025, 10, 15), exit_date: Date.new(2025, 12, 1), household_id: 'H1', date_to_street_essh: date_to_street)
+    end
+    let!(:later_head_enrollment) do
+      create_enrollment(client: other_head, project: project, entry_date: Date.new(2025, 11, 1), household_id: 'H1', move_in_date: Date.new(2026, 3, 1))
+    end
+
+    before { build_all_service_history }
+
+    it 'does not give the exited head a move-in date after their exit' do
+      expect(time_to_move_in_for(head)).to eq([(exited_enrollment.EntryDate - date_to_street).to_i])
+    end
+  end
+
+  context 'when a member has a move-in date before their entry date' do
+    let!(:member) { create_client_with_warehouse_link }
+    let!(:head_enrollment) do
+      create_enrollment(client: head, project: project, entry_date: Date.new(2025, 10, 1), household_id: 'H1', move_in_date: Date.new(2025, 11, 1))
+    end
+    let!(:member_enrollment) do
+      create_enrollment(client: member, project: project, entry_date: Date.new(2025, 10, 1), household_id: 'H1', relationship_to_ho_h: 3, date_to_street_essh: date_to_street, move_in_date: Date.new(2025, 9, 15))
+    end
+
+    before { build_all_service_history }
+
+    it 'disregards the member\'s date and uses the date of their head of household' do
+      expect(time_to_move_in_for(member)).to eq([(Date.new(2025, 11, 1) - date_to_street).to_i])
     end
   end
 end

@@ -551,10 +551,9 @@ module HudApr::Generators::Shared::Fy2026
       end
     end
 
-    # The household's own head of household, not the first row seen for their PersonalID, which can
-    # belong to another household or data source and changes with service history rebuilds.
-    private def hoh_move_in_date_for(enrollment)
-      hoh_enrollments[get_hh_id(enrollment)]&.move_in_date
+    # The same rule as adjusted_move_in_date, so the days to move-in agree with who counts as housed.
+    private def appropriate_move_in_date(enrollment)
+      calculate_hh_move_in_date(get_hh_id(enrollment), enrollment)
     end
 
     # Callers take the last enrollment, so on a same-day tie the descending id leaves the lowest
