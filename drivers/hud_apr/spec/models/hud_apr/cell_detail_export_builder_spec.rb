@@ -138,12 +138,17 @@ RSpec.describe HudApr::CellDetailExportBuilder, type: :model do
         values = xlsx_cell_values(members_builder.call.data)
 
         expect(values.grep(/#{member_dob}/)).to be_empty
-        expect(values.grep(/Redacted/)).not_to be_empty
+        expect(values.grep(/"dob" => "Redacted"/)).not_to be_empty
       end
 
       it 'exports a cell of multi-person households without a lookup per member' do
         members = Array.new(preload_miss_client_count) do |i|
-          { 'client_id' => create(:grda_warehouse_hud_client).id, 'dob' => member_dob, 'age' => 40 + i }
+          {
+            'client_id' => create(:grda_warehouse_hud_client).id,
+            'source_client_id' => create(:grda_warehouse_hud_client).id,
+            'dob' => member_dob,
+            'age' => 40 + i,
+          }
         end
         add_row(members)
 

@@ -14,10 +14,12 @@ RSpec.describe HudApr::Generators::Apr::Fy2026::QuestionSeven, type: :model, exc
 
   let(:es_entry_exit) { HudHelper.util('2026').project_type_number_from_code(:es_entry_exit).first }
   let!(:project) { create_project(project_type: es_entry_exit) }
+  let!(:other_project) { create_project(project_type: es_entry_exit) }
   let!(:client) { create_client_with_warehouse_link }
 
   before do
     create_enrollment(client: client, project: project, entry_date: Date.new(2025, 12, 1))
+    create_enrollment(client: client, project: other_project, entry_date: Date.new(2026, 2, 1))
     GrdaWarehouse::Tasks::ServiceHistory::Enrollment.find_each(&:rebuild_service_history!)
   end
 
@@ -42,7 +44,11 @@ RSpec.describe HudApr::Generators::Apr::Fy2026::QuestionSeven, type: :model, exc
   end
 
   it 'includes the enrollments of the report projects' do
-    expect(run_report(project_ids: [project.id.to_s]).pluck(:destination_client_id)).to eq([client.destination_client.id])
+    expect(run_report(project_ids: [project.id]).pluck(:destination_client_id)).to eq([client.destination_client.id])
+  end
+
+  it 'reports a client in the report project on that project\'s enrollment, not another project\'s' do
+    expect(run_report(project_ids: [project.id]).pluck(:project_id)).to eq([project.id])
   end
 
   it 'includes no enrollments when the report has no projects' do

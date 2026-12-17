@@ -20,7 +20,9 @@ RSpec.describe 'APR report projects', type: :request do
 
   before do
     GrdaWarehouse::Lookups::CocCode.maintain!
-    create :hud_project_coc, project: project, ProjectID: project.ProjectID, data_source_id: project.data_source_id, coc_code: 'MA-500'
+    [project, other_project].each do |p|
+      create :hud_project_coc, project: p, ProjectID: p.ProjectID, data_source_id: p.data_source_id, coc_code: 'MA-500'
+    end
     collection = create :collection
     collection.set_viewables({ projects: [project.id] })
     setup_access_control(user, create(:role, can_view_assigned_reports: true), collection)
@@ -53,6 +55,12 @@ RSpec.describe 'APR report projects', type: :request do
   end
 
   describe 'creating a report for one question' do
+    it 'reports on the selected project' do
+      post hud_reports_apr_questions_path(0), params: { question: 'Question 7', filter: filter_options.merge(project_ids: [project.id]) }
+
+      expect(created_project_ids).to eq([project.id])
+    end
+
     it 'reports on no projects when the selected project is excluded' do
       post hud_reports_apr_questions_path(0), params: {
         question: 'Question 7',

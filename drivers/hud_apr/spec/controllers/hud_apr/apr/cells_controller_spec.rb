@@ -110,12 +110,17 @@ RSpec.describe HudApr::Apr::CellsController, type: :request do
 
       expect(response).to have_http_status(:ok)
       expect(response.body).not_to include(member_dob)
-      expect(response.body).to include('Redacted')
+      expect(CGI.unescapeHTML(response.body)).to include('"dob" => "Redacted"')
     end
 
     it 'renders a cell of multi-person households without a lookup per member' do
       members = Array.new(preload_miss_client_count) do |i|
-        { 'client_id' => create(:grda_warehouse_hud_client).id, 'dob' => '1980-01-02', 'age' => 40 + i }
+        {
+          'client_id' => create(:grda_warehouse_hud_client).id,
+          'source_client_id' => create(:grda_warehouse_hud_client).id,
+          'dob' => member_dob,
+          'age' => 40 + i,
+        }
       end
       add_row(members)
 
