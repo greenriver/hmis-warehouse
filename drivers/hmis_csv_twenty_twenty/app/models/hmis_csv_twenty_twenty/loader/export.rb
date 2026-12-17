@@ -10,11 +10,14 @@ module HmisCsvTwentyTwenty::Loader
   class Export < GrdaWarehouse::Hud::Base
     include LoaderConcern
     include ::HmisStructure::Export
+
     # Because GrdaWarehouse::Hud::* defines the table name, we can't use table_name_prefix :(
     self.table_name = 'hmis_csv_2020_exports'
 
     attr_accessor :file_path
 
+    # HmisCsvImporter::Loader reads Export.csv with the class for the upload's detected
+    # version before auto-migration runs, so every migratable version needs this.
     def self.load_from_csv(file_path:, data_source_id:)
       new CSV.parse(
         File.read(File.join(file_path, hud_csv_file_name)).gsub("\r\n", "\n"),

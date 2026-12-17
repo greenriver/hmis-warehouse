@@ -291,12 +291,6 @@ module GrdaWarehouse::Hud
       organization_ids_from_entity_type(user, permission, GrdaWarehouse::DataSource)
     end
 
-    def for_export
-      row = HmisCsvTwentyTwentyTwo::Exporter::Organization::Overrides.apply_overrides(self, options: { confidential: false })
-      row = HmisCsvTwentyTwentyTwo::Exporter::Organization.adjust_keys(row)
-      row
-    end
-
     def self.confidential_organization_name
       'Confidential Organization'
     end

@@ -99,6 +99,8 @@ Dir.chdir APP_ROOT do
   env_to_pass = "RAILS_ENV=#{env}"
   env_to_pass = "#{env_to_pass} SKIP_TEST_DATABASE=true" if env == 'test'
 
+  # If you add or remove a database here, update db_sections in bin/ci_prepare_test_env too;
+  # CI sets up its test databases with that script, not this one.
   pre_initialized_dbs = ["primary", "warehouse", "health", "reporting"].select { |db_section| db_is_initialized?(db_section) }
   # Create the databases
   unless DONT_CREATE_DATABASES

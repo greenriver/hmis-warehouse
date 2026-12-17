@@ -27,6 +27,8 @@ class Consent::Default
     self.class.no_release_string
   end
 
+  # The empty string, which `where(housing_release_status: nil)` misses.
+  # Queries for revoked or unreleased clients must match both nil and ''.
   def self.revoked_consent_string
     ''
   end

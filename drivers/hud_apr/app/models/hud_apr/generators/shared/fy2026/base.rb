@@ -67,7 +67,11 @@ module HudApr::Generators::Shared::Fy2026
 
     private def add_apr_clients # rubocop:disable Metrics/PerceivedComplexity, Metrics/CyclomaticComplexity, Metrics/AbcSize
       @generator.client_scope.find_in_batches(batch_size: batch_size) do |batch|
-        enrollments_by_client_id = clients_with_enrollments(batch)
+        enrollments_by_client_id, pit_bed_nights, bed_night_totals = with_service_history_snapshot do
+          loaded = clients_with_enrollments(batch)
+          loaded_enrollments = loaded.values.flatten
+          [loaded, pit_bed_nights_for(loaded_enrollments), bed_night_totals_for(loaded_enrollments)]
+        end
         # Pre-calculate some values
         household_types = {}
         household_assessment_required = {}
@@ -230,8 +234,7 @@ module HudApr::Generators::Shared::Fy2026
           is_ph_or_pfs_project = last_service_history_enrollment.ph? ||
             (last_service_history_enrollment.other? && last_service_history_enrollment.project.pay_for_success?)
           adjusted_move_in_date = calculated_move_in_date || (is_ph_or_pfs_project ? nil : last_service_history_enrollment.first_date_in_program)
-          # From calculated_move_in_date, the date Q22c/Q27k filter their rows on, rather than
-          # HudReports::LengthOfStays, which carries only part of the glossary inheritance rules.
+          # Counted from calculated_move_in_date so the days agree with the date Q22c/Q27k filter their rows on.
           calculated_time_to_move_in = (calculated_move_in_date - last_service_history_enrollment.first_date_in_program).to_i if calculated_move_in_date.present? && calculated_move_in_date >= last_service_history_enrollment.first_date_in_program
           hoh_move_in_date = calculate_move_in_date(hh_id, hoh_enrollment)
           processed_source_clients << source_client.id
@@ -345,7 +348,7 @@ module HudApr::Generators::Shared::Fy2026
             insurance_from_any_source_at_start: income_at_start&.InsuranceFromAnySource,
             last_date_in_program: last_service_history_enrollment.last_date_in_program,
             last_name: source_client.LastName,
-            bed_nights: bed_nights(last_service_history_enrollment),
+            bed_nights: last_service_history_enrollment.nbn? ? bed_night_totals.fetch(last_service_history_enrollment.id) : bed_nights(last_service_history_enrollment),
             length_of_stay: stay_length(last_service_history_enrollment),
             mental_health_problem_entry: disabilities_at_entry.detect(&:mental?)&.DisabilityResponse,
             mental_health_problem_exit: disabilities_at_exit.detect(&:mental?)&.DisabilityResponse,
@@ -376,7 +379,7 @@ module HudApr::Generators::Shared::Fy2026
                 age: age,
               ),
             ),
-            pit_enrollments: pit_enrollment_info(enrollments),
+            pit_enrollments: pit_enrollment_info(enrollments, pit_bed_nights),
             physical_disability_entry: disabilities_at_entry.detect(&:physical?)&.DisabilityResponse,
             physical_disability_exit: disabilities_at_exit.detect(&:physical?)&.DisabilityResponse,
             physical_disability_latest: disabilities_latest_in_report.detect(&:physical?)&.DisabilityResponse,
@@ -539,35 +542,65 @@ module HudApr::Generators::Shared::Fy2026
 
     private def clients_with_enrollments(batch, scope: enrollment_scope, preloads: nil)
       scope = scope.preload(preloads) if preloads.present?
-      scope.
-        where(client_id: batch.map(&:id)).
-        order(first_date_in_program: :asc).
-        group_by(&:client_id).
-        transform_values do |enrollments|
-          enrollments.select do |enrollment|
-            nbn_with_service?(enrollment)
-          end
-        end.
-        reject { |_, enrollments| enrollments.empty? }
+      with_service_history_snapshot do
+        enrollments = scope.
+          where(client_id: batch.map(&:id)).
+          order(*by_entry_date).
+          to_a
+        with_active_service(enrollments).group_by(&:client_id)
+      end
     end
 
-    # Uses Method 2 Active Clients by Date of Service from the HMIS Glossary
-    private def nbn_with_service?(enrollment)
-      # Return early for non-NBN projects. The non-NBN types use Method 1 (always included),
-      # so no service check needed. Only NBN projects use Method 2 (requires service).
-      return true unless enrollment.nbn?
+    # The same rule as adjusted_move_in_date, so the days to move-in agree with who counts as housed.
+    private def appropriate_move_in_date(enrollment)
+      calculate_hh_move_in_date(get_hh_id(enrollment), enrollment)
+    end
 
-      @with_service ||= (
-        # anyone with service in the range
-        GrdaWarehouse::ServiceHistoryService.bed_night.
-          service_excluding_extrapolated.
-          service_within_date_range(start_date: @report.start_date, end_date: @report.end_date).
-          where(service_history_enrollment_id: enrollment_scope_without_preloads.select(:id)).
-          pluck(:service_history_enrollment_id) +
-        # plus anyone with an exit within the range
-        enrollment_scope_without_preloads.exit_within_date_range(start_date: @report.start_date, end_date: @report.end_date).pluck(:id)).to_set
+    # Callers, and the household head of household lookups, take the last row, so on a same-day tie
+    # the descending id leaves the lowest enrollment id last. The service history row id changes on
+    # rebuild, so it can't break the tie.
+    private def by_entry_date
+      [she_t[:first_date_in_program].asc, e_t[:id].desc]
+    end
 
-      @with_service.include?(enrollment.id)
+    # Runs a batch's service history reads in one REPEATABLE READ snapshot, so a rebuild that replaces
+    # an entry row between loading it and reading its bed nights can't drop the enrollment. A rebuild
+    # commits its new entry row before inserting that row's bed nights, so a snapshot taken between
+    # those two steps still sees no bed nights; this narrows the race but can't close it.
+    # Nested calls join the enclosing snapshot. Skips isolation when already in a transaction
+    # (e.g. the test suite), as HouseholdContextBuilder#snapshot_universe! does.
+    private def with_service_history_snapshot(&block)
+      return yield if GrdaWarehouseBase.connection.open_transactions.positive?
+
+      GrdaWarehouseBase.transaction(isolation: :repeatable_read, &block)
+    end
+
+    # Uses Method 2 Active Clients by Date of Service from the HMIS Glossary. Non-NBN project types
+    # use Method 1 (always included); NBN enrollments need a bed night or an exit in the report range.
+    # The bed nights are matched by the ids of the rows just loaded, so a service history rebuild
+    # earlier in the run can't drop the enrollment.
+    private def with_active_service(enrollments)
+      nbn_enrollments = enrollments.select(&:nbn?)
+      active_nbn_ids = nbn_ids_with_service(nbn_enrollments)
+      enrollments.select { |enrollment| !enrollment.nbn? || active_nbn_ids.include?(enrollment.id) }
+    end
+
+    private def nbn_ids_with_service(nbn_enrollments)
+      return Set.new if nbn_enrollments.empty?
+
+      report_range = @report.start_date..@report.end_date
+      # The loaded rows are entry rows, so an exit in range matches exit_within_date_range
+      exited_ids = nbn_enrollments.
+        select { |enrollment| enrollment.last_date_in_program.present? && report_range.cover?(enrollment.last_date_in_program) }.
+        map(&:id)
+      bed_night_ids = GrdaWarehouse::ServiceHistoryService.bed_night.
+        service_excluding_extrapolated.
+        service_within_date_range(start_date: @report.start_date, end_date: @report.end_date).
+        where(service_history_enrollment_id: nbn_enrollments.map(&:id)).
+        distinct.
+        pluck(:service_history_enrollment_id)
+
+      (exited_ids + bed_night_ids).to_set
     end
 
     # Per AAQ response, date of engagement `prior to` here should include the report end date
@@ -632,7 +665,7 @@ module HudApr::Generators::Shared::Fy2026
           or(GrdaWarehouse::Hud::Enrollment.where(EnrollmentCoC: nil)).
           or(GrdaWarehouse::Hud::Enrollment.where.not(EnrollmentCoC: HudHelper.util('2026').cocs.keys)),
         )
-      scope = scope.in_project(@report.project_ids) if @report.project_ids.present? # for consistency with client_scope
+      scope = scope.in_project(@report.project_ids)
       scope
     end
 
@@ -649,27 +682,70 @@ module HudApr::Generators::Shared::Fy2026
       @pit_dates ||= [1, 4, 7, 10].map { |month| pit_date(month: month, before: @report.end_date) }
     end
 
-    # Bed nights on each PIT date, as the ids of the enrollments that have one, and the ids of their
-    # households keyed to match get_hh_id
-    private def pit_bed_nights
-      @pit_bed_nights ||= pit_dates.index_with do |pit_date|
-        rows = enrollment_scope_without_preloads.
-          joins(:service_history_services).
-          merge(GrdaWarehouse::ServiceHistoryService.bed_night.where(date: pit_date)).
-          distinct.
-          pluck(:id, :data_source_id, :household_id, :enrollment_group_id)
-        {
-          enrollment_ids: rows.map(&:first).to_set,
-          household_ids: rows.map { |_, data_source_id, household_id, enrollment_group_id| household_key(data_source_id, household_id, enrollment_group_id) }.to_set,
-        }
+    # Bed nights on each PIT date for a batch of loaded rows, keyed by PIT date:
+    # - enrollment_ids: the batch's night-by-night rows with a bed night that night
+    # - household_ids: keys (matching get_hh_id) of the batch's night-by-night HoH households in which
+    #   anyone had a bed night that night. Other members may be in other batches, so this looks up
+    #   fresh rows by household rather than by saved id.
+    private def pit_bed_nights_for(enrollments)
+      nbn_enrollments = enrollments.select(&:nbn?)
+      bed_nights = pit_dates.index_with { { enrollment_ids: Set.new, household_ids: Set.new } }
+      return bed_nights if nbn_enrollments.empty?
+
+      enrollment_rows = GrdaWarehouse::ServiceHistoryService.bed_night.
+        where(date: pit_dates, service_history_enrollment_id: nbn_enrollments.map(&:id)).
+        distinct.
+        pluck(:date, :service_history_enrollment_id)
+      enrollment_rows.each do |date, enrollment_id|
+        bed_nights[date][:enrollment_ids] << enrollment_id
       end
+
+      household_pairs = nbn_enrollments.
+        select { |enrollment| enrollment.head_of_household? && enrollment.household_id.present? }.
+        map { |enrollment| [enrollment.data_source_id, enrollment.household_id] }.
+        uniq
+      return bed_nights if household_pairs.empty?
+
+      household_rows = enrollment_scope_without_preloads.
+        joins(:service_history_services).
+        merge(GrdaWarehouse::ServiceHistoryService.bed_night.where(date: pit_dates)).
+        where([:data_source_id, :household_id] => household_pairs).
+        distinct.
+        pluck(shs_t[:date], she_t[:data_source_id], she_t[:household_id])
+      household_rows.each do |date, data_source_id, household_id|
+        bed_nights[date][:household_ids] << household_key(data_source_id, household_id, nil)
+      end
+
+      bed_nights
+    end
+
+    # Total bed nights for each night-by-night row in a batch, keyed by row id, with 0 for a row that has
+    # none. Must count the same nights as GrdaWarehouse::ServiceHistoryEnrollment#bed_nights.
+    private def bed_night_totals_for(enrollments)
+      nbn_enrollments = enrollments.select(&:nbn?)
+      return {} if nbn_enrollments.empty?
+
+      ids = nbn_enrollments.map(&:id)
+      # The ids are repeated on the joined table because Postgres doesn't carry an IN list across a join.
+      # The date range lets it skip yearly partitions.
+      counts = GrdaWarehouse::ServiceHistoryService.bed_night.
+        joins(:service_history_enrollment).
+        where(service_history_enrollment_id: ids, date: nbn_enrollments.map(&:first_date_in_program).min..(@report.end_date + 1.day)).
+        where(she_t[:id].in(ids)).
+        where(shs_t[:date].gteq(she_t[:first_date_in_program])).
+        where(she_t[:last_date_in_program].eq(nil).or(shs_t[:date].lt(she_t[:last_date_in_program]))).
+        group(:service_history_enrollment_id).
+        distinct.
+        count(:date)
+
+      ids.index_with(0).merge(counts)
     end
 
     # Returns :client, :household (Q8b only, see below), or nil
-    private def pit_presence(enrollment, pit_date)
+    private def pit_presence(enrollment, pit_date, pit_bed_nights)
       return nil unless enrollment.first_date_in_program <= pit_date
 
-      if enrollment.project_type == 1
+      if enrollment.nbn?
         bed_nights = pit_bed_nights[pit_date]
         # Night-by-night shelters must use bed night records indicating household presence on each
         # point in time night, so the exit date is not compared
@@ -695,10 +771,10 @@ module HudApr::Generators::Shared::Fy2026
       present ? :client : nil
     end
 
-    private def pit_enrollment_info(enrollments)
+    private def pit_enrollment_info(enrollments, pit_bed_nights)
       pit_dates.map do |pit_date|
         enrollments_for_date = enrollments.filter_map do |enrollment|
-          presence = pit_presence(enrollment, pit_date)
+          presence = pit_presence(enrollment, pit_date, pit_bed_nights)
           next unless presence
 
           {
@@ -795,7 +871,7 @@ module HudApr::Generators::Shared::Fy2026
     private def latest_ce_assessment(she_enrollment, hoh_enrollment)
       range = @report.start_date .. @report.end_date
       assessments = valid_ce_assessment(she_enrollment, range).presence || valid_ce_assessment(hoh_enrollment, range)
-      assessments.max_by(&:AssessmentDate)
+      assessments.max_by { |a| [a.AssessmentDate, a.id] }
     end
 
     private def valid_ce_assessment(she, range)
@@ -818,7 +894,7 @@ module HudApr::Generators::Shared::Fy2026
     private def first_ce_assessment_within_90_days_after_report_range(she_enrollment)
       range = @report.start_date .. @report.end_date + 90.days
       assessments = valid_ce_assessment(she_enrollment, range)
-      assessments.min_by(&:AssessmentDate)
+      assessments.min_by { |a| [a.AssessmentDate, a.id] }
     end
 
     # Returns the appropriate CE Event for the client
@@ -870,10 +946,10 @@ module HudApr::Generators::Shared::Fy2026
       events_from_project = potential_events.select do |event|
         event.enrollment.project.id == latest_ce_assessment.enrollment.project.id
       end
-      return events_from_project.max_by(&:EventDate) if events_from_project.present?
+      return events_from_project.max_by { |e| [e.EventDate, e.id] } if events_from_project.present?
 
       # 4. If, for a given client, none of the records found belong to the same [project id] (2.02.1) as the CE assessment from step 1, use the latest of those to report the client in the table above.
-      potential_events.max_by(&:EventDate)
+      potential_events.max_by { |e| [e.EventDate, e.id] }
     end
 
     private def apr_age_ranges

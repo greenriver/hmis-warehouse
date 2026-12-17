@@ -138,6 +138,33 @@ RSpec.describe Clients::RestrictionsController, type: :request do
       expect(response.body).not_to include('Quimby')
     end
 
+    context 'when the client is also restricted in HMIS' do
+      let(:restricted_viewing_role) { create(:role, can_view_clients: true, can_view_restricted_clients: true) }
+
+      before do
+        client.update!(LastName: 'Quimby')
+        restrict_in_hmis
+        DestinationClientRestriction.new(client).restrict!(user: user)
+      end
+
+      it 'names the client by last name in the modal for a user who can view restricted clients at its project' do
+        setup_access_control(user, restricted_viewing_role, project_collection)
+
+        get client_restriction_path(client)
+
+        expect(response.body).to include('Do you want to remove the restriction for this client with a last name of <strong>Quimby</strong>?')
+      end
+
+      it 'leaves the last name out of the modal when the user can view restricted clients only at another project' do
+        other_project = create(:grda_warehouse_hud_project, data_source_id: source_client.data_source_id)
+        setup_access_control(user, restricted_viewing_role, create(:collection).tap { |collection| collection.add_viewable(other_project) })
+
+        get client_restriction_path(client)
+
+        expect(response.body).not_to include('Quimby')
+      end
+    end
+
     it 'leaves the last name out of the modal when the client is inactive' do
       client.update!(LastName: 'Quimby')
       GrdaWarehouse::ClientRetentionMark.create!(client_id: source_client.id, marked_on: Date.current, last_activity_on: 10.years.ago.to_date, retention_years: 7)

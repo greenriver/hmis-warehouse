@@ -61,9 +61,55 @@ module Mutations
         [service_date_provided_item]
       when :CUSTOM_ASSESSMENT
         [section_group(items: [assessment_date_item], num: 1)]
+      when :CASE_NOTE
+        [case_note_information_date_item, case_note_content_item]
       else
         [{ link_id: 'name', type: 'STRING', text: 'Question Item' }]
       end
+    end
+
+    # Case Note forms start with a required Information Date and a required Note. Information Date is required
+    # to match the date items seeded for Service and Custom Assessment forms. The items sit at the top level,
+    # not in a group, so a new form has no unmapped parent group that could hide them.
+    #
+    # Nothing on the server requires these items. The Form Builder's system-field lock stops non-super-admins
+    # from removing or editing them, but not from moving them into a group and hiding that group.
+    def case_note_information_date_item
+      {
+        "type": 'DATE',
+        "link_id": 'information_date',
+        "text": 'Information Date',
+        "required": true,
+        "mapping": {
+          "field_name": 'informationDate',
+        },
+        "bounds": [
+          {
+            # cannot be before entry date
+            "id": 'min-info-date',
+            "type": 'MIN',
+            "value_local_constant": '$entryDate',
+          },
+          {
+            # cannot be in the future
+            "id": 'max-info-date',
+            "type": 'MAX',
+            "value_local_constant": '$today',
+          },
+        ],
+      }
+    end
+
+    def case_note_content_item
+      {
+        "type": 'TEXT',
+        "link_id": 'content',
+        "text": 'Note',
+        "required": true,
+        "mapping": {
+          "field_name": 'content',
+        },
+      }
     end
 
     def section_group(items: [], num: 1)

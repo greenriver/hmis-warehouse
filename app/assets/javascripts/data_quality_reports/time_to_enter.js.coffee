@@ -26,20 +26,16 @@ class App.DataQualityReports.TimeToEnter extends App.DataQualityReports.Base
         x:
           type: "category",
           categories: @data['labels'],
+      tooltip:
+        format:
+          name: (name) -> App.util.escapeHtml(name)
 
   _follow_link: (d, element) =>
     return unless @support_url
-    if @support_url.includes('individual') # VersionFour support links are different
-      project_id = @data.projects[d.name]
-      url = @support_url + "&selected_project_id=#{project_id}"
-    else
-      url = @support_url + "_#{d.name.toLowerCase().replace(/ /g,"_")}&layout=false"
+    project_id = @data.projects[d.name]
+    url = @support_url + "&selected_project_id=#{encodeURIComponent(project_id)}"
 
-    $('.modal .modal-content').html('Loading...')
-    $('.modal').modal('show')
-    $('.modal .modal-content').load url, (response, status, xhr) ->
-      if xhr.status != 200
-        $('.modal .modal-content').html(response)
+    window.ajaxModalInstance.loadUrl(url)
 
   _over: (d) =>
     $('html,body').css('cursor', 'pointer')

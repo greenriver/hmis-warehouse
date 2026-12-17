@@ -45,6 +45,11 @@ module HudApr
 
     private
 
+    def preload_batch_policies(batch)
+      super
+      user.policy_context.preload_client_dependencies(presenter_class.household_member_client_ids(batch))
+    end
+
     def presenter_class
       case report_type
       when 'ce_apr' then HudApr::CeAprDrilldownPresenter

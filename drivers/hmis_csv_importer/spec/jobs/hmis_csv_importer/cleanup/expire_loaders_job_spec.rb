@@ -25,6 +25,29 @@ RSpec.describe HmisCsvImporter::Cleanup::ExpireLoadersJob, type: :model do
     HmisCsvImporter::Cleanup::ExpireLoadersJob.new.perform(**default_options.merge(options))
   end
 
+  describe 'across active versions' do
+    let(:base_time) { DateTime.current.beginning_of_hour }
+    let(:fy2024_loader) { HmisCsvTwentyTwentyFour::Loader::Organization }
+    let(:fy2026_loader) { HmisCsvTwentyTwentySix::Loader::Organization }
+
+    before do
+      [7, 6, 5].each { |days_ago| import_csv_records(run_at: base_time - days_ago.days, versions: ['2024', '2026']) }
+    end
+
+    it 'expires all but the newest row in each version' do
+      newest_ids = [fy2024_loader, fy2026_loader].to_h { |klass| [klass, klass.maximum(:id)] }
+
+      HmisCsvImporter::Cleanup::ExpireLoadersJob.new.perform(
+        dry_run: false,
+        retain_after_date: base_time + 10.years,
+        retain_item_count: 1,
+      )
+
+      expect(fy2024_loader.pluck(:id)).to eq([newest_ids[fy2024_loader]])
+      expect(fy2026_loader.pluck(:id)).to eq([newest_ids[fy2026_loader]])
+    end
+  end
+
   describe '#models' do
     let(:job) { described_class.new }
 

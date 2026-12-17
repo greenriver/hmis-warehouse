@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+
+# CI-only setup for the jobs in .github/workflows/rails_tests.yml. Not for dev, staging or
+# production; those still bootstrap with bin/db_prep.
+#
+# Runs two independent pieces of setup at the same time:
+#   * asset precompile (Sprockets + esbuild), in the background, logged to a file
+#   * test database prep, in the foreground
+#
+# The database prep runs the same rails tasks bin/db_prep runs for RAILS_ENV=test on fresh
+# databases, but chains them in one rails process instead of booting rails once per task.
+# CI databases are always empty, so bin/db_prep's "already initialized" checks are not needed:
+# db:create:* tolerates an existing database and db:structure:conditional_load:* refuses to
+# load over existing tables.
+
+set -euo pipefail
+
+pg_isready -h postgres -U postgres
+echo "Setting up .pgpass"
+echo "postgres:*:*:postgres:postgres" > ~/.pgpass
+chmod 600 ~/.pgpass
+
+# Throwaway CI database: skip crash-safety disk syncs, which are slow on hosted runners.
+# All three settings take effect on reload, so the service container needs no restart.
+for setting in fsync synchronous_commit full_page_writes; do
+  psql -h postgres -U postgres -c "ALTER SYSTEM SET ${setting} = off"
+done
+psql -h postgres -U postgres -c "SELECT pg_reload_conf()"
+psql -h postgres -U postgres -c "SELECT name, setting FROM pg_settings WHERE name IN ('fsync', 'synchronous_commit', 'full_page_writes')"
+
+mkdir -p tmp/ci_logs
+precompile_log=tmp/ci_logs/assets_precompile.log
+
+echo "== Precompiling assets in the background (output is printed below when it finishes) =="
+bundle exec rails assets:precompile > "$precompile_log" 2>&1 &
+precompile_pid=$!
+
+# Same databases, in the same order, as bin/db_prep; keep the two lists in sync.
+db_sections=(primary warehouse health reporting)
+db_tasks=()
+for section in "${db_sections[@]}"; do
+  db_tasks+=("db:create:${section}")
+done
+for section in "${db_sections[@]}"; do
+  db_tasks+=("db:structure:conditional_load:${section}" "db:migrate:${section}")
+done
+
+echo "== Preparing test databases: ${db_tasks[*]} =="
+db_status=0
+RAILS_ENV=test SKIP_TEST_DATABASE=true bundle exec rails "${db_tasks[@]}" || db_status=$?
+
+precompile_status=0
+wait "$precompile_pid" || precompile_status=$?
+
+echo "== Asset precompile output =="
+cat "$precompile_log"
+
+if [ "$db_status" -ne 0 ]; then
+  echo "::error::Test database prep failed (exit $db_status)"
+fi
+if [ "$precompile_status" -ne 0 ]; then
+  echo "::error::Asset precompile failed (exit $precompile_status)"
+fi
+if [ "$db_status" -ne 0 ] || [ "$precompile_status" -ne 0 ]; then
+  exit 1
+fi

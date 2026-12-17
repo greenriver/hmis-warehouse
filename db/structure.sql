@@ -1882,6 +1882,7 @@ CREATE TABLE public.roles (
     can_receive_cohort_note_notifications boolean DEFAULT false,
     can_download_lsa_source_data boolean DEFAULT false,
     can_mark_clients_as_restricted boolean DEFAULT false,
+    can_view_restricted_clients boolean DEFAULT false,
     can_create_cohorts boolean DEFAULT false
 );
 
@@ -4186,6 +4187,7 @@ ALTER TABLE ONLY public.oauth_access_tokens
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261201120000'),
 ('20261124130000'),
 ('20261124120000'),
 ('20261105120000'),

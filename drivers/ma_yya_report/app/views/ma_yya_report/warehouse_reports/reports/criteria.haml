@@ -1,0 +1,4 @@
+= content_for :modal_title do
+  Report Criteria
+.report-parameters-all
+  = @report.describe_filter_as_html(current_user, limited: false)

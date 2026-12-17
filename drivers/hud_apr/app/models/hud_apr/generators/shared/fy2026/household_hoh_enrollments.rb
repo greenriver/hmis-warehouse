@@ -56,7 +56,7 @@ module HudApr::Generators::Shared::Fy2026
           and(households_t[:household_id].eq(she_t[:household_id])),
       ).join_sources
       scope = GrdaWarehouse::ServiceHistoryEnrollment.entry.heads_of_households.joins(join)
-      scope = scope.in_project(@project_ids) if @project_ids.present?
+      scope = scope.in_project(@project_ids)
       scope
     end
   end

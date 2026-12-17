@@ -58,10 +58,10 @@ RSpec.describe 'Ensure Households', type: :model do
       }
     else
       GrdaWarehouse::Utility.clear!
-      HmisCsvTwentyTwenty::Utility.clear!
+      HmisCsvImporter::Utility.clear!
       import_cleanups = {}
     end
-    @data_source = GrdaWarehouse::DataSource.find_by(name: 'Ensure Relationships') || create(:ensure_relationships_ds)
+    @data_source = GrdaWarehouse::DataSource.find_by(name: 'Ensure Relationships') || create(:importer_ensure_relationships_ds)
     @data_source.update(import_cleanups: import_cleanups)
     import_hmis_csv_fixture(
       'drivers/hmis_csv_importer/spec/fixtures/files/twenty_twenty_six/ensure_households',

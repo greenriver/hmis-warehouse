@@ -48,4 +48,49 @@ RSpec.describe 'HIC v2 access', type: :request do
       expect(response.headers['Content-Disposition']).to include("filename=#{generator.file_prefix} - ")
     end
   end
+
+  describe 'restoring an archived and purged run' do
+    let(:generator) { HudHic::Generators::Hic::Fy2022::Generator }
+    let(:question) { generator.questions.keys.first }
+    let(:owner) { create(:acl_user) }
+    let(:run) do
+      create(:hud_reports_report_instance, user: owner, report_name: generator.title, options: { 'on' => '2022-01-26' })
+    end
+
+    def restored_summary
+      HudReports::ReportCell.find_by(report_instance_id: run.id, question: question, cell_name: 'B2')&.summary
+    end
+
+    before do
+      run.start(question, [question])
+      run.answer(question: question, cell: 'B2').update!(summary: '7341', any_members: true)
+      run.update!(state: 'Completed', completed_at: 90.days.ago)
+      expect(HudReports::ArchiveReportService.new(run).archive!).to be(true)
+      expect(HudReports::PurgeArchivedReportDataService.new(run, force: true).purge![:success]).to be(true)
+      expect(restored_summary).to be_nil
+    end
+
+    it "reloads the owner's run from its archive and redirects to it" do
+      grant_hud_report(owner, 'hud_reports/hics')
+      sign_in(owner)
+
+      post restore_hud_reports_hic_path(run)
+
+      expect(response).to redirect_to(hud_reports_hic_path(run))
+      expect(run.reload.purged?).to be(false)
+      expect(restored_summary).to eq('7341')
+    end
+
+    it "404s another user's run and leaves it purged" do
+      other_user = create(:acl_user)
+      grant_hud_report(other_user, 'hud_reports/hics')
+      sign_in(other_user)
+
+      post restore_hud_reports_hic_path(run)
+
+      expect(response).to have_http_status(:not_found)
+      expect(run.reload.purged?).to be(true)
+      expect(restored_summary).to be_nil
+    end
+  end
 end

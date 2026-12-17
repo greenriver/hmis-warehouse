@@ -9,7 +9,7 @@
 # Shared service that performs an exit for one or more HMIS enrollments. Callers supply
 # enrollment_id, exit_date, and options; this class creates the records and runs side effects.
 #
-# Used by: Hmis::AutoExitJob, HmisExternalApis::AcHmis::BulkVoider, and bulk-exit flows (e.g. #6917).
+# Used by: Hmis::AutoExitJob, Hmis::ClosedProjectEnrollmentsExiter, HmisExternalApis::AcHmis::BulkVoider, and one-off data scripts.
 # This is not used as part of typical application enrollment workflows (where exit is handled by exit assessment submission).
 #
 # Validation

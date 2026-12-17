@@ -42,6 +42,17 @@ app env PG_MAJOR=17 sh -c '
   [ -z "$missing" ] || { echo "unresolved shared libraries:"; echo "$missing"; exit 1; }
   
 '
+echo '== no lockfiles bundled in gems or npm packages'
+# Scanners report every version pinned in a dependency's own lockfile; the Dockerfile's builder stage deletes them
+app sh -c '
+  found=$(
+    find /bundle -path "*/gems/*" -type f \( -name Gemfile.lock -o -name gems.locked -o -name yarn.lock -o -name package-lock.json \)
+    find /app/node_modules -mindepth 2 -type f \( -name yarn.lock -o -name package-lock.json -o -name Gemfile.lock -o -name gems.locked \)
+  )
+  [ -z "$found" ] || { echo "dependency lockfiles in the image:"; echo "$found"; exit 1; }
+  echo "none found"
+'
+
 echo '== puma'
 "${compose[@]}" up -d app
 for _ in $(seq 90); do get -o /dev/null "$url/bootz" 2>/dev/null && break; sleep 2; done

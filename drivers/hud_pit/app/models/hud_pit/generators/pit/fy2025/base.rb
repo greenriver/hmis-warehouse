@@ -236,7 +236,7 @@ module HudPit::Generators::Pit::Fy2025
         ongoing(on_date: @generator.filter.on).
         with_service_between(start_date: @generator.filter.on, end_date: @generator.filter.on, service_scope: :service_excluding_extrapolated).
         joins(:enrollment)
-      scope = scope.in_project(@report.project_ids) if @report.project_ids.present? # for consistency with client_scope
+      scope = scope.in_project(@report.project_ids)
       scope
     end
 

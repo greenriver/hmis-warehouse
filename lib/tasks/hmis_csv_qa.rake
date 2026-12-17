@@ -81,6 +81,9 @@ namespace :hmis_csv do
 
       def importable_files
         @importable_files ||= begin
+          current = HudHelper.hud_csv_version
+          abort("Imports are compared only for the current HMIS CSV version (#{current}); the latest import was version #{version}") unless version == current
+
           data_lake = Rails.application.config.hmis_data_lakes[version]&.constantize
           abort("No data lake module registered for version #{version}") unless data_lake
 

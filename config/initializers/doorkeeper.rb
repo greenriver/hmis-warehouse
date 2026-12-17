@@ -19,7 +19,11 @@ Doorkeeper.configure do
     # Put your resource owner authentication logic here.
     # Example implementation:
     # User.find_by(id: session[:user_id]) || redirect_to(new_user_session_url)
-    current_user || warden.authenticate!(scope: :user)
+    # Read from Warden, not current_user, so this stays the true user even if pretender's
+    # `impersonates` is ever applied to Doorkeeper's controllers. :impersonated_user_id is
+    # pretender's session key for the impersonated user.
+    true_user = warden.user(:user) || warden.authenticate!(scope: :user)
+    Oauth::ResourceOwnerResolver.call(true_user: true_user, impersonated_user_id: session[:impersonated_user_id])
   end
 
   # If you didn't skip applications controller from Doorkeeper routes in your application routes.rb
@@ -448,6 +452,34 @@ Doorkeeper.configure do
   #   Rails.logger.info(context.auth.inspect)
   #   Rails.logger.info(context.issued_token)
   # end
+
+  # Marks the warehouse session as having started a Superset session, so impersonation changes know
+  # to end it, and records who performed an authorization granted on behalf of another user. Read
+  # from Warden, not current_user, so this stays the true user even if pretender's `impersonates` is
+  # ever applied to Doorkeeper's controllers.
+  after_successful_authorization do |controller, context|
+    grant = context.issued_token
+    next unless grant.is_a?(Doorkeeper::AccessGrant)
+
+    controller.session[:superset_session_started] = true
+
+    true_user = controller.warden.user(:user)
+    next if true_user.blank? || grant.resource_owner_id == true_user.id
+
+    ActivityLog.create!(
+      user_id: true_user.id,
+      item_model: 'User',
+      item_id: grant.resource_owner_id,
+      title: "OAuth authorization for #{grant.application.name} while impersonating",
+      controller_name: controller.params[:controller] || controller.controller_name,
+      action_name: controller.action_name,
+      ip_address: controller.request.remote_ip,
+      referrer: controller.request.referer,
+      session_hash: controller.session.id.to_s,
+      method: controller.request.method,
+      path: controller.request.fullpath,
+    )
+  end
 
   # Under some circumstances you might want to have applications auto-approved,
   # so that the user skips the authorization step.

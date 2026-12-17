@@ -98,13 +98,9 @@ class Filters::Criteria::FilterForCocs < Filters::Criteria::Base
     scope.joins(:project).where(matching_project_cocs.arel.exists)
   end
 
+  # Same Enrollment CoC rule as the HUD filter, so the two can't drift apart
   def filter_for_enrollment_cocs(scope)
-    scope.left_outer_joins(:enrollment).
-      # limit enrollment coc to the cocs chosen, and any random thing that's not a valid coc
-      merge(
-        GrdaWarehouse::Hud::Enrollment.where(EnrollmentCoC: input.coc_codes).
-        or(GrdaWarehouse::Hud::Enrollment.where(EnrollmentCoC: nil)).
-        or(GrdaWarehouse::Hud::Enrollment.where.not(EnrollmentCoC: HudHelper.util.cocs.keys)),
-      )
+    enrollment_coc_scope = Filters::Criteria::FilterForEnrollmentCocs.new(input: input).enrollment_scope
+    scope.left_outer_joins(:enrollment).merge(enrollment_coc_scope)
   end
 end

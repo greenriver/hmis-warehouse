@@ -24,6 +24,7 @@ module WarehouseReports
       @reports = report_scope.ordered.
         select(report_source.column_names - ['data']).
         limit(50)
+      @visible_client_counts = report_source.visible_client_counts(@reports, current_user)
       # Set default filter to prior run
       previous_report = @reports.last
       return unless filter_params.blank? && previous_report
@@ -40,7 +41,7 @@ module WarehouseReports
 
     def show
       @report = report_scope.find(params[:id].to_i)
-      @clients = @report.data
+      @clients = @report.clients_visible_to(current_user)
       @sort_options = sort_options
 
       sort_clients if @clients&.any?
@@ -61,6 +62,7 @@ module WarehouseReports
       @reports = report_scope.ordered.
         select(report_source.column_names - ['data']).
         limit(50)
+      @visible_client_counts = report_source.visible_client_counts(@reports, current_user)
     end
 
     # Present a chart of the counts from the previous three years

@@ -166,6 +166,31 @@ RSpec.describe GrdaWarehouse::AuthPolicies::ContextLoaders::RestrictedClientLoad
     end
   end
 
+  describe '#inactive?' do
+    def mark_inactive(client)
+      GrdaWarehouse::ClientRetentionMark.create!(client_id: client.id, marked_on: Date.current, last_activity_on: 10.years.ago.to_date, retention_years: 7)
+    end
+
+    it 'is false for a client hidden only by an HMIS restriction' do
+      source_client.mark_as_restricted!(user: hmis_user)
+
+      expect([loader.restricted?(destination_client.id), loader.inactive?(destination_client.id)]).to eq([true, false])
+    end
+
+    it 'is true for the destination of a source with a retention mark' do
+      mark_inactive(source_client)
+
+      expect([loader.restricted?(destination_client.id), loader.inactive?(destination_client.id)]).to eq([true, true])
+    end
+
+    it 'answers from the preload without another query' do
+      mark_inactive(source_client)
+      loader.preload([destination_client.id])
+
+      expect(count_database_queries { loader.inactive?(destination_client.id) }).to eq(0)
+    end
+  end
+
   describe 'miss tracking' do
     let(:tracker) { GrdaWarehouse::AuthPolicies::PreloadMissTracker.new }
     let(:tracked_loader) { described_class.new(miss_tracker: tracker) }

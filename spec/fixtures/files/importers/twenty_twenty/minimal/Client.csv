@@ -1,0 +1,2 @@
+PersonalID,FirstName,MiddleName,LastName,NameSuffix,NameDataQuality,SSN,SSNDataQuality,DOB,DOBDataQuality,AmIndAKNative,Asian,BlackAfAmerican,NativeHIOtherPacific,White,RaceNone,Ethnicity,Gender,VeteranStatus,YearEnteredService,YearSeparated,WorldWarII,KoreanWar,VietnamWar,DesertStorm,AfghanistanOEF,IraqOIF,IraqOND,OtherTheater,MilitaryBranch,DischargeStatus,DateCreated,DateUpdated,UserID,DateDeleted,ExportID
+FY2020CLIENT,Test,,Person,,1,,99,1980-01-01,1,0,0,0,0,1,,0,1,0,,,,,,,,,,,,,2021-01-01 00:00:00,2021-01-01 00:00:00,U1,,FY2020EXPORT

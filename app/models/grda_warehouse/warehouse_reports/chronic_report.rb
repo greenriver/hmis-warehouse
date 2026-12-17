@@ -8,6 +8,7 @@
 
 module GrdaWarehouse::WarehouseReports
   class ChronicReport < Base
+    include NameFilteredClients
 
   end
 end

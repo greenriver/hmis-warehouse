@@ -115,7 +115,7 @@ class ClientsController < ApplicationController
   end
 
   def edit
-    @search_clients = client_source.text_search(params[:q], client_scope: client_source, sorted: true).where.not(id: @client.id).limit(50) if params[:q].present?
+    @search_clients = client_source.text_search(params[:q], client_scope: client_source, sorted: true, viewer: current_user).where.not(id: @client.id).limit(50) if params[:q].present?
     current_user.policy_context.preload_client_dependencies(
       [@client.id] +
       @potential_matches.values.flat_map { |clients| clients.pluck(:id) } +
@@ -239,7 +239,7 @@ class ClientsController < ApplicationController
   end
 
   private def set_potential_matches
-    @potential_matches = @client.potential_matches
+    @potential_matches = @client.potential_matches(viewer: current_user)
   end
 
   # Only allow a trusted parameter "white list" through.

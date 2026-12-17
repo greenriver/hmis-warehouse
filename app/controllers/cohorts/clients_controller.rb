@@ -157,7 +157,7 @@ module Cohorts
 
       search_query.touch
 
-      @search = search_setup(scope: :full_text_search, search_object: search_query)
+      @search = search_setup(scope: :full_text_search, search_object: search_query, scope_args: { viewer: current_user })
       search_client_ids = @search.distinct.select(:id) if @search_string.present?
       # Calling merge on a scope where both sides access the same attribute
       # results in throwing out the left-hand of the equation
@@ -371,7 +371,7 @@ module Cohorts
           end_date: @hud_filter.date,
           include_extrapolated: GrdaWarehouse::Config.get(:ineligible_uses_extrapolated_days),
         )
-      @clients = @clients.text_search(@hud_filter.name, client_scope: GrdaWarehouse::Hud::Client.source) if @hud_filter.name&.present?
+      @clients = @clients.text_search(@hud_filter.name, client_scope: GrdaWarehouse::Hud::Client.source, viewer: current_user) if @hud_filter.name&.present?
     end
 
     def filter_params

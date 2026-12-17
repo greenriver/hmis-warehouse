@@ -55,7 +55,7 @@ module HudReports
       return handle_invalid_query('Search query not found') if search_query.nil?
 
       search_query.touch
-      @drilldown.apply_search_query!(search_query)
+      @drilldown.apply_search_query!(search_query, viewer: current_user)
 
       respond_to do |format|
         format.html { render_html_response(@drilldown.filtered_scope) }

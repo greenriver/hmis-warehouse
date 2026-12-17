@@ -69,17 +69,18 @@ module ServiceHistory::Builder
       end
     end
 
-    # Queue delayed jobs for the enrollments associated with destination clients
+    # Queue delayed jobs for every source enrollment of the destination clients; each job decides
+    # whether to rebuild its enrollment (Enrollment#rebuild_service_history!)
     #
     # @param client_ids A destination client id, or an array of destination client ids
     def queue_clients(client_ids)
       client_ids = Array.wrap(client_ids)
 
       GrdaWarehouse::Hud::Enrollment.with_advisory_lock(ADVISORY_LOCK_NAME) do
-        # Force rebuilds for any clients with invalidated service histories
-
+        # Prepare clients with invalidated service histories for the rebuild queued below; a no-op
+        # for the rest
         GrdaWarehouse::Hud::Client.destination.where(id: client_ids).find_each do |client|
-          client.force_full_service_history_rebuild if client.service_history_invalidated?
+          GrdaWarehouse::Tasks::ServiceHistory::PrepareInvalidatedClientForRebuild.new(client).run!
         end
 
         enrollment_ids = builder_client_enrollment_ids(client_ids)

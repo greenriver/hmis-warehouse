@@ -142,4 +142,20 @@ RSpec.describe Importers::HmisAutoMigrate do
       end
     end
   end
+
+  describe '.current_stop_version' do
+    around(:each) do |example|
+      travel_to('2025-09-01') { example.run }
+    end
+
+    it 'returns an override at or above the minimum that differs from the default' do
+      stub_const('ENV', ENV.to_h.merge('HMIS_AUTOMIGRATE_STOP_VERSION' => '2028'))
+      expect(described_class.current_stop_version).to eq('2028')
+    end
+
+    it 'ignores an override naming a retired version' do
+      stub_const('ENV', ENV.to_h.merge('HMIS_AUTOMIGRATE_STOP_VERSION' => '2024'))
+      expect(described_class.current_stop_version).to eq(HudHelper.hud_csv_version)
+    end
+  end
 end

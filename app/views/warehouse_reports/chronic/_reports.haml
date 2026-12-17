@@ -9,7 +9,7 @@
       = report.started_at
     %td
       = link_to warehouse_reports_chronic_path(report) do
-        = report.client_count
+        = @visible_client_counts.fetch(report.id, report.client_count)
         clients
     %td= render 'parameters', report: report
     %td

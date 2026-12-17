@@ -1,0 +1,53 @@
+###
+# Copyright Green River Data Group, Inc.
+#
+# License detail: https://github.com/greenriver/hmis-warehouse/blob/production/LICENSE.md
+###
+
+# frozen_string_literal: true
+
+require 'rails_helper'
+
+RSpec.describe HmisCsvImporter::ImportedController, type: :request do
+  let!(:data_source) { create(:grda_warehouse_data_source) }
+  let!(:other_data_source) { create(:grda_warehouse_data_source) }
+  let!(:user) { create(:acl_user) }
+  let!(:role) { create(:role, can_view_imports: true) }
+  let!(:collection) { create(:collection) }
+  let!(:own_log) { create(:hmis_csv_importer_log, data_source: data_source, version: '2024') }
+  let!(:other_log) { create(:hmis_csv_importer_log, data_source: other_data_source, version: '2024') }
+
+  before do
+    create(:grda_warehouse_import_log, data_source: data_source, importer_log_id: own_log.id)
+    create(:grda_warehouse_import_log, data_source: other_data_source, importer_log_id: other_log.id)
+    collection.set_viewables({ data_sources: [data_source.id] })
+    setup_access_control(user, role, collection)
+    sign_in user
+  end
+
+  describe 'GET show' do
+    it 'renders the imported rows for an import the user can view' do
+      HmisCsvTwentyTwentyFour::Importer::Enrollment.create!(
+        EnrollmentID: 'E-OWN', PersonalID: 'P-OWN', ProjectID: 'PR-1', EntryDate: Date.current,
+        HouseholdID: 'H-1', data_source_id: data_source.id, importer_log_id: own_log.id, pre_processed_at: Time.current,
+        source_id: 1, source_type: 'HmisCsvTwentyTwentyFour::Loader::Enrollment'
+      )
+
+      get hmis_csv_importer_imported_path(own_log, file: 'Enrollment.csv')
+
+      expect(response.body).to include('E-OWN')
+    end
+
+    it 'returns not found for an import in a data source the user cannot view' do
+      HmisCsvTwentyTwentyFour::Importer::Enrollment.create!(
+        EnrollmentID: 'E-OTHER', PersonalID: 'P-OTHER', ProjectID: 'PR-1', EntryDate: Date.current,
+        HouseholdID: 'H-1', data_source_id: other_data_source.id, importer_log_id: other_log.id, pre_processed_at: Time.current,
+        source_id: 1, source_type: 'HmisCsvTwentyTwentyFour::Loader::Enrollment'
+      )
+
+      get hmis_csv_importer_imported_path(other_log, file: 'Enrollment.csv')
+
+      expect(response).to have_http_status(:not_found)
+    end
+  end
+end

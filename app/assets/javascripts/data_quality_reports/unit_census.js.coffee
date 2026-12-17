@@ -23,3 +23,6 @@ class App.DataQualityReports.UnitCensus extends App.DataQualityReports.Base
         y:
           padding: 0
           min: 0
+      tooltip:
+        format:
+          name: (name) -> App.util.escapeHtml(name)

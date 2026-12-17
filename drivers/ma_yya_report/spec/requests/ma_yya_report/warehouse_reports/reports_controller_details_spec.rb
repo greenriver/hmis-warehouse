@@ -107,4 +107,23 @@ RSpec.describe 'MaYyaReport::WarehouseReports::Reports#details', type: :request 
   ensure
     excel_file&.unlink
   end
+
+  context 'when the report data has been purged to the CSV archive' do
+    before do
+      report.clients.each(&:really_destroy!)
+      report.update_column(:archival_metadata, { 'purged_at' => Time.current.iso8601 })
+    end
+
+    it 'redirects the HTML drill-down to the report page' do
+      get details_ma_yya_report_warehouse_reports_report_path(report, cell: 'A1a')
+
+      expect(response).to redirect_to(ma_yya_report_warehouse_reports_report_path(report))
+    end
+
+    it 'redirects the Excel drill-down to the report page' do
+      get details_ma_yya_report_warehouse_reports_report_path(report, cell: 'A1a', format: :xlsx)
+
+      expect(response).to redirect_to(ma_yya_report_warehouse_reports_report_path(report))
+    end
+  end
 end

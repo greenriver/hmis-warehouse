@@ -594,6 +594,27 @@ module GrdaWarehouse::WarehouseReports::Project::DataQuality
       end
     end
 
+    # Chart series names by project id: the name `user` may see, numbered when it repeats.
+    # Every confidential project shares one name, and chart data keyed by name would merge them.
+    def project_labels(user)
+      @project_labels ||= {}
+      @project_labels[user&.id] ||= begin
+        used = Set.new
+        chart_projects_by_id.sort_by(&:first).to_h do |id, project|
+          name = project&.name(user) || 'Project Missing'
+          label = name
+          suffix = 1
+          label = "#{name} (#{suffix += 1})" while used.include?(label)
+          used << label
+          [id, label]
+        end
+      end
+    end
+
+    private def chart_projects_by_id
+      projects.index_by(&:id)
+    end
+
     def self.length_of_stay_buckets
       {
         '0 days' => (0..0),

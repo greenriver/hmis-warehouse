@@ -150,6 +150,10 @@ module HmisExternalApis::ExternalForms
           # user is provided by the form processor only when there are enrollment-related fields provided in form_values
           user: Hmis::Hud::User.from_user(current_user),
         )
+      else
+        # Without a client there is nothing to attach a location record to, so skip it. The review
+        # screen still shows the submitted location, because it reads the value from raw_data.
+        values_to_process.delete('Geolocation.coordinates')
       end
 
       form_processor = build_form_processor(definition: definition)

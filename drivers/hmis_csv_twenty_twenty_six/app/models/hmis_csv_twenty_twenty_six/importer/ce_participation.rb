@@ -23,6 +23,10 @@ module HmisCsvTwentyTwentySix::Importer
         merge(GrdaWarehouse::Hud::Project.where(data_source_id: data_source_id, ProjectID: project_ids))
     end
 
+    def self.narrow_deletable_scope(scope, date_range:)
+      scope.within_range(date_range.range)
+    end
+
     def self.warehouse_class
       GrdaWarehouse::Hud::CeParticipation
     end

@@ -21,10 +21,6 @@ module HmisCsvImporter::Aggregated
       GrdaWarehouse::Hud::Exit
     end
 
-    def self.migrate_to_unversioned
-      connection.execute 'INSERT INTO hmis_aggregated_exits SELECT * FROM hmis_2020_aggregated_exits'
-    end
-
     def self.keys_for_migrations(version: hud_csv_version)
       hmis_configuration(version: version).keys.map(&:to_s) + [
         'id',

@@ -26732,7 +26732,8 @@ CREATE TABLE public.client_split_histories (
     created_at timestamp without time zone NOT NULL,
     updated_at timestamp without time zone NOT NULL,
     receive_hmis boolean,
-    receive_health boolean
+    receive_health boolean,
+    split_by_user_id bigint
 );
 
 
@@ -360222,6 +360223,7 @@ ALTER TABLE ONLY public.continuum_semi_annual_performance_approvals
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261210120000'),
 ('20261204120000'),
 ('20261124140000'),
 ('20261123120000'),

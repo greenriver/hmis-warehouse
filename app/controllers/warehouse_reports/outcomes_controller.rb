@@ -11,6 +11,7 @@ module WarehouseReports
     include WarehouseReportAuthorization
     include ArelHelper
     include AjaxModalRails::Controller
+    helper OutcomesReportHelper
 
     before_action :set_months
     before_action :set_filter
@@ -59,7 +60,7 @@ module WarehouseReports
       end
       respond_to do |format|
         format.html do
-          render layout: 'ajax_modal_rails/content'
+          render layout: ajax_modal_layout
         end
         format.xlsx do
           headers['Content-Disposition'] = "attachment; filename=#{@report.title} - Supporting Data.xlsx"

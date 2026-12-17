@@ -21,6 +21,7 @@ module HudReports
     :name,
     :headers,
     :report_type,
+    :viewer,
     keyword_init: true,
   ) do
     # Factory method to build a context from raw components.
@@ -114,7 +115,7 @@ module HudReports
 
       model = base_scope.model
       if model.respond_to?(:search_clients)
-        model.search_clients(base_scope, search_term)
+        model.search_clients(base_scope, search_term, viewer: viewer)
       else
         base_scope
       end
@@ -126,7 +127,9 @@ module HudReports
       self[:searchable] = base_scope.model.respond_to?(:searchable?) && base_scope.model.searchable?
     end
 
-    def apply_search_query!(search_query)
+    # @param viewer [User] the user searching; restricted clients they can view stay discoverable
+    def apply_search_query!(search_query, viewer:)
+      self.viewer = viewer
       self.search_term = search_query&.query_params&.[](:q)&.to_s
     end
   end

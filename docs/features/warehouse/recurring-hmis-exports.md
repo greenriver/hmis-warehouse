@@ -5,6 +5,7 @@ sources:
   - app/jobs/export_base_job.rb
   - app/services/zip_cloak.rb
   - app/services/seven_zip.rb
+  - drivers/hmis_csv_twenty_twenty_six/app/models/hmis_csv_twenty_twenty_six/tasks/upgrade_recurring_exports.rb
 ---
 
 # Recurring HMIS Exports
@@ -46,6 +47,7 @@ This feature automates the delivery of HMIS CSV exports on a rolling schedule. I
 - Watch for `Invalid S3 Configuration` flashes when users submit the form. Invalid credentials block scheduling until corrected.
 - For S3 uploads, ensure `ENV['ENCRYPTION_KEY']` is configured to support the encrypted credential fields.
 - Use the HMIS Exports index to edit or cancel recurring definitions; cancellations delete the `RecurringHmisExport` record.
+- A definition saved with a version that has no exporter still runs as the current version (see [HMIS CSV Export](hmis-csv-export.md#architecture)). The one-time task `HmisCsvTwentyTwentySix::Tasks::UpgradeRecurringExports` rewrites stored versions below 2026 to 2026 without changing `updated_at`. A definition that fails validation is left as it was and reported to Sentry, and the task moves on to the next one. The Slack notification lists the ids that failed, which need a manual fix.
 
 ## Related Code
 - Controller: `app/controllers/warehouse_reports/hmis_exports_controller.rb`

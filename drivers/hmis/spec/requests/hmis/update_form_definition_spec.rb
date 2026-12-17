@@ -45,6 +45,34 @@ RSpec.describe Hmis::GraphqlController, type: :request do
     expect(result.dig('data', 'updateFormDefinition', 'errors')).to be_empty
   end
 
+  it 'keeps required on an INPUT_GROUP' do
+    checkbox_item = {
+      '__typename' => 'FormItem',
+      'linkId' => 'group_checkbox',
+      'type' => 'BOOLEAN',
+      'text' => 'Checkbox',
+      'required' => false,
+      'disabledDisplay' => 'HIDDEN',
+    }
+    input_group = {
+      '__typename' => 'FormItem',
+      'linkId' => 'checkbox_group',
+      'type' => 'GROUP',
+      'component' => 'INPUT_GROUP',
+      'text' => 'Select at least one',
+      'required' => true,
+      'hidden' => false,
+      'disabledDisplay' => 'HIDDEN',
+      'item' => [checkbox_item],
+    }
+    definition = { '__typename' => 'FormDefinitionJson', 'item' => [input_group] }
+
+    response, result = post_graphql(id: fd1.id, input: { definition: definition.to_json }) { mutation }
+    expect(response.status).to eq(200), result.inspect
+    expect(result.dig('data', 'updateFormDefinition', 'errors')).to be_empty
+    expect(fd1.reload.definition.dig('item', 0, 'required')).to be true
+  end
+
   it 'should work when converting nested attributes like autofill_when' do
     input = {
       definition: '{ "__typename": "FormDefinitionJson", "item": [ { "__typename": "FormItem", "linkId": "yes_or_no", "type": "CHOICE", "component": "CHECKBOX", "text": "Yes or no?", "required": false, "warnIfEmpty": false, "hidden": false, "readOnly": false, "repeats": false, "pickListReference": "NoYesMissing", "disabledDisplay": "HIDDEN" }, { "__typename": "FormItem", "linkId": "maybe", "type": "CHOICE", "component": "CHECKBOX", "text": "Maybe", "required": false, "warnIfEmpty": false, "hidden": false, "readOnly": false, "repeats": false, "pickListReference": "NoYesMissing", "disabledDisplay": "HIDDEN", "autofillValues": [ { "__typename": "AutofillValue", "valueCode": "YES", "autofillBehavior": "ALL", "autofillWhen": [ { "__typename": "EnableWhen", "question": "yes_or_no", "operator": "EQUAL", "answerCode": "YES" } ] } ] } ] }',
@@ -97,6 +125,44 @@ RSpec.describe Hmis::GraphqlController, type: :request do
     remove_permissions(access_control, :can_manage_forms)
     input = { title: 'a new title!' } # Can't update any forms (even CUSTOM_ASSESSMENT role) without can_manage_forms
     expect_access_denied post_graphql(id: fd1.id, input: input) { mutation }
+  end
+
+  describe 'case note forms' do
+    let!(:case_note_form) { create :hmis_form_definition, role: :CASE_NOTE, status: Hmis::Form::Definition::DRAFT, data_source: ds1 }
+    let(:information_date_item) do
+      {
+        'type' => 'DATE',
+        'link_id' => 'information_date',
+        'text' => 'Information Date',
+        'mapping' => { 'field_name' => 'informationDate' },
+      }
+    end
+    let(:content_item) do
+      {
+        'type' => 'TEXT',
+        'link_id' => 'content',
+        'text' => 'Note',
+        'required' => true,
+        'mapping' => { 'field_name' => 'content' },
+      }
+    end
+
+    # Case Note forms are editable by community admins (without can_administrate_config)
+    before { remove_permissions(access_control, :can_administrate_config) }
+
+    def update_case_note_items(items)
+      input = { definition: { 'item' => items }.to_json }
+      post_graphql(id: case_note_form.id, input: input) { mutation }
+    end
+
+    it 'saves a draft' do
+      response, result = update_case_note_items([information_date_item, content_item])
+      expect(response.status).to eq(200), result.inspect
+      expect(result.dig('data', 'updateFormDefinition', 'errors')).to be_empty
+
+      saved_link_ids = case_note_form.reload.link_id_item_hash.keys
+      expect(saved_link_ids).to contain_exactly('information_date', 'content')
+    end
   end
 
   describe 'external form object key' do

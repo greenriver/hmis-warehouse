@@ -34,25 +34,10 @@ class DataQualityReportsController < ApplicationController
     @reports = @project.data_quality_reports.order(started_at: :desc)
   end
 
-  def answers
-    @key = params[:key].to_s
-    @data = @report.report&.[](@key)
-    if @key.blank? || @data.blank?
-      render json: @report.report
-    else
-      respond_to do |format|
-        format.html do
-          render json: @data
-        end
-        format.js do
-          render json: @data
-        end
-      end
-    end
-  end
-
   def support
     not_authorized! unless can_view_dq_drilldowns?
+
+    @modal_size = :xl
 
     if params[:individual].present?
       @data = @report.support_for(support_params)
@@ -77,7 +62,7 @@ class DataQualityReportsController < ApplicationController
           set_client_path
           # The view is versioned using the model name
           layout = if request.xhr?
-            'ajax_modal_rails/content'
+            ajax_modal_layout
           else
             'application'
           end
@@ -144,7 +129,7 @@ class DataQualityReportsController < ApplicationController
         end
         format.html do
           @data[:counts] = redact_support_rows(@data, mode: :browse)
-          render layout: 'ajax_modal_rails/content' if params[:layout].present? && params[:layout] == 'false'
+          render layout: ajax_modal_layout if params[:layout].present? && params[:layout] == 'false'
         end
         format.js {}
       end

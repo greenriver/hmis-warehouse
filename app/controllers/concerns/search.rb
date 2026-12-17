@@ -10,7 +10,7 @@ module Search
   extend ActiveSupport::Concern
 
   included do
-    private def search_setup(columns: [], search: nil, scope: nil, search_object: nil)
+    private def search_setup(columns: [], search: nil, scope: nil, search_object: nil, scope_args: {})
       columns = Array.wrap(columns)
       search ||= search_scope
       return search unless search_object || search_params[:q].present?
@@ -18,7 +18,7 @@ module Search
       @search_string = search_object&.query_params.try(:[], :q) || search_params[:q]&.strip
 
       # Pass the query to the selected scope if present
-      return search.send(scope, @search_string) unless scope.nil?
+      return search.send(scope, @search_string, **scope_args) unless scope.nil?
 
       return search if columns.blank?
 

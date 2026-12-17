@@ -36,7 +36,7 @@ require 'memery'
 module MaYyaReport
   class UniverseCalculator
     include ArelHelper
-    include Filter::FilterScopes
+    include ::Filter::FilterScopes
     include Memery
 
     attr_reader :filter

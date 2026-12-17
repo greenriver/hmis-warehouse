@@ -360,7 +360,7 @@ RSpec.describe GrdaWarehouse::WarehouseReports::Project::DataQuality::VersionFiv
       let(:report_project) { reloaded_report.report_projects.first }
 
       def bed_census_by_date(report)
-        census_data = report.bed_census_data
+        census_data = report.bed_census_data(user: nil)
         counts = census_data[:data][project.ProjectName]
         census_data[:labels].zip(counts).to_h
       end
@@ -397,6 +397,34 @@ RSpec.describe GrdaWarehouse::WarehouseReports::Project::DataQuality::VersionFiv
           expect(legacy_census.keys).to include('Mar  1, 2016')
           expect(counts_by_date[Date.new(2016, 3, 1)]).to eq 1
           expect(counts_by_date.values.sum).to eq 2
+        end
+      end
+
+      context 'with a confidential project' do
+        let(:collection) { create(:collection) }
+        let(:confidential_name_viewer) { create(:acl_user) }
+        let(:other_user) { create(:acl_user) }
+
+        before do
+          project.update!(confidential: true)
+          collection.set_viewables({ projects: [project.id] })
+          setup_access_control(confidential_name_viewer, create(:can_view_confidential_projects), collection)
+        end
+
+        def census_series_names(user)
+          fresh_report = described_class.find(report.id)
+          [fresh_report.bed_census_data(user: user), fresh_report.unit_census_data(user: user)].map { |census| census[:data].keys }
+        end
+
+        it 'labels census series with the confidential name for a user who cannot see project names' do
+          expect(census_series_names(other_user)).to eq [
+            [GrdaWarehouse::Hud::Project.confidential_project_name],
+            [GrdaWarehouse::Hud::Project.confidential_project_name],
+          ]
+        end
+
+        it 'labels census series with the project name for a user who can see confidential names' do
+          expect(census_series_names(confidential_name_viewer)).to eq [[project.ProjectName], [project.ProjectName]]
         end
       end
     end
