@@ -59,10 +59,10 @@ Each rebuild reads its clients with row locks (`SELECT ... FOR UPDATE`, in id or
 - **Expiration date required.** Under `Use Expiration Date`, a confirmed, unrevoked consent form cannot be saved without an `expiration_date`, because the rebuild clears consent for a release with no expiration date.
 - **Deleting a file.** Soft delete fires `set_client_consent`, which returns early because the deleted file no longer appears in the consent scopes. The controller's explicit `invalidate_consent!` plus `rebuild_clients` is what clears the client and its ROI row. A new deletion path must do both.
 - **Expiry leaves identifiers.** `revoke_expired_consent` clears `housing_release_status` and `consented_coc_codes` only. `consent_form_id` and `consent_form_signed_on` stay, so `active_consent_form` still resolves after expiry. Use `consent_form_valid?`, not the association, to test for a valid release.
-- **Revoked under `Consent::Default`.** The revoked string is the empty string, which `where(housing_release_status: nil)` misses. `ExpiringConsentController` matches both `nil` and `''`.
+- **Revoked under `Consent::Default`.** The revoked string is the empty string, which `where(housing_release_status: nil)` misses. Match both `nil` and `''`.
 - **Housing release statuses job.** `UpdateHousingReleaseStatuses` is not scheduled. It runs when an admin changes `roi_model`. Day-to-day expiry is `revoke_expired_consent` in the nightly import.
 - **VI-SPDAT.** Un-confirming `housing_release_confirmed` restores the `consent_type` of the active consent file only if that file is confirmed and not past its expiration. Otherwise it blanks the status, and the rebuild then removes the row.
-- **Duration mapping has several copies.** `Client.consent_validity_period`, `Client#consent_expiration_date` (the expiring-consent report), and `roi_expiry_date` in the rebuild task. Change them together. `consent_validity_period` raises for `Use Expiration Date`.
+- **Duration mapping has several copies.** `Client.consent_validity_period`, `ClientFile#expiration_date_from` (consent badges and the expiring-consent report), and `roi_expiry_date` in the rebuild task. Change them together. `consent_validity_period` raises for `Use Expiration Date`.
 - **HMIS has no consent feature.** The HMIS application under `drivers/hmis` does not use ROIs; consent is warehouse-only.
 
 ## Consent from ETO
