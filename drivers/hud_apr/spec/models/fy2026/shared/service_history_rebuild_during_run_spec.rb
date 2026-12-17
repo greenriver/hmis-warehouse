@@ -13,9 +13,10 @@ require_relative '../../../../../../spec/shared_contexts/hud_enrollment_builders
 # APR-family report runs. The rebuild replaces the enrollment's rows with new ones (new ids), so a
 # report that evaluates the client afterwards must still count them.
 #
-# The race is forced at the point where it hurts most: after an earlier batch has been evaluated
-# and immediately before the client's own batch is evaluated in the pass that builds report
-# clients. Q7b covers both the night-by-night service check and the PIT bed-night check.
+# The race is forced at two points in the pass that builds report clients: immediately before the
+# client's own batch is evaluated, after an earlier batch has been, and after the client's batch is
+# loaded but before the client is written. Q7b covers both the night-by-night service check and the
+# PIT bed-night check.
 #
 # Transactional: the report and the rebuild are sequential in one session.
 RSpec.describe HudApr::Generators::Apr::Fy2026::QuestionSeven, type: :model, exclude_fixpoints: true do
@@ -81,16 +82,28 @@ RSpec.describe HudApr::Generators::Apr::Fy2026::QuestionSeven, type: :model, exc
     allow(question).to receive(:clients_with_enrollments).and_wrap_original do |original, batch, **options|
       if batch.map(&:id).include?(rebuilt_destination_id)
         evaluations += 1
-        if evaluations == 2
-          rebuild[:entry_id_before] = entry_row_id_for(rebuilt_enrollment)
-          rebuilder = GrdaWarehouse::Tasks::ServiceHistory::Enrollment.find(rebuilt_enrollment.id)
-          rebuilder.create_service_history!(true)
-          rebuild[:entry_id_after] = entry_row_id_for(rebuilt_enrollment)
-        end
+        rebuild.merge!(rebuild_enrollment) if evaluations == 2
       end
       original.call(batch, **options)
     end
     rebuild
+  end
+
+  # Seam: approximate_time_to_move_in runs once per client, after the batch's service history reads
+  # and before the client is written.
+  def rebuild_after_batch_is_loaded
+    rebuild = {}
+    allow(question).to receive(:approximate_time_to_move_in).and_wrap_original do |original, enrollment, *args|
+      rebuild.merge!(rebuild_enrollment) if enrollment.client_id == rebuilt_destination_id
+      original.call(enrollment, *args)
+    end
+    rebuild
+  end
+
+  def rebuild_enrollment
+    entry_id_before = entry_row_id_for(rebuilt_enrollment)
+    GrdaWarehouse::Tasks::ServiceHistory::Enrollment.find(rebuilt_enrollment.id).create_service_history!(true)
+    { entry_id_before: entry_id_before, entry_id_after: entry_row_id_for(rebuilt_enrollment) }
   end
 
   def report_client_ids
@@ -111,6 +124,18 @@ RSpec.describe HudApr::Generators::Apr::Fy2026::QuestionSeven, type: :model, exc
     expect(rebuild[:entry_id_after]).not_to eq(rebuild[:entry_id_before])
     expect(report_client_ids).to include(rebuilt_destination_id)
     expect(january_pit_total).to eq(2)
+  end
+
+  it 'saves the bed nights of a client whose service history was rebuilt after their batch was loaded' do
+    rebuild = rebuild_after_batch_is_loaded
+
+    question.run_question!
+
+    # Guard: the rebuild happened mid-run and replaced the entry row
+    expect(rebuild[:entry_id_after]).to be_present
+    expect(rebuild[:entry_id_after]).not_to eq(rebuild[:entry_id_before])
+    saved = HudApr::Fy2020::AprClient.where(report_instance_id: report.id).pluck(:destination_client_id, :bed_nights)
+    expect(saved).to contain_exactly([earlier_client.destination_client.id, 1], [rebuilt_destination_id, 1])
   end
 
   it 'counts both night-by-night clients when nothing is rebuilt during the run' do

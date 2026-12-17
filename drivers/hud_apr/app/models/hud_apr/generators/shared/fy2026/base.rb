@@ -67,9 +67,10 @@ module HudApr::Generators::Shared::Fy2026
 
     private def add_apr_clients # rubocop:disable Metrics/PerceivedComplexity, Metrics/CyclomaticComplexity, Metrics/AbcSize
       @generator.client_scope.find_in_batches(batch_size: batch_size) do |batch|
-        enrollments_by_client_id, pit_bed_nights = with_service_history_snapshot do
+        enrollments_by_client_id, pit_bed_nights, bed_night_totals = with_service_history_snapshot do
           loaded = clients_with_enrollments(batch)
-          [loaded, pit_bed_nights_for(loaded.values.flatten)]
+          loaded_enrollments = loaded.values.flatten
+          [loaded, pit_bed_nights_for(loaded_enrollments), bed_night_totals_for(loaded_enrollments)]
         end
         # Pre-calculate some values
         household_types = {}
@@ -347,7 +348,7 @@ module HudApr::Generators::Shared::Fy2026
             insurance_from_any_source_at_start: income_at_start&.InsuranceFromAnySource,
             last_date_in_program: last_service_history_enrollment.last_date_in_program,
             last_name: source_client.LastName,
-            bed_nights: bed_nights(last_service_history_enrollment),
+            bed_nights: last_service_history_enrollment.nbn? ? bed_night_totals.fetch(last_service_history_enrollment.id) : bed_nights(last_service_history_enrollment),
             length_of_stay: stay_length(last_service_history_enrollment),
             mental_health_problem_entry: disabilities_at_entry.detect(&:mental?)&.DisabilityResponse,
             mental_health_problem_exit: disabilities_at_exit.detect(&:mental?)&.DisabilityResponse,
@@ -715,6 +716,28 @@ module HudApr::Generators::Shared::Fy2026
       end
 
       bed_nights
+    end
+
+    # Total bed nights for each night-by-night row in a batch, keyed by row id, with 0 for a row that has
+    # none. Must count the same nights as GrdaWarehouse::ServiceHistoryEnrollment#bed_nights.
+    private def bed_night_totals_for(enrollments)
+      nbn_enrollments = enrollments.select(&:nbn?)
+      return {} if nbn_enrollments.empty?
+
+      ids = nbn_enrollments.map(&:id)
+      # The ids are repeated on the joined table because Postgres doesn't carry an IN list across a join.
+      # The date range lets it skip yearly partitions.
+      counts = GrdaWarehouse::ServiceHistoryService.bed_night.
+        joins(:service_history_enrollment).
+        where(service_history_enrollment_id: ids, date: nbn_enrollments.map(&:first_date_in_program).min..(@report.end_date + 1.day)).
+        where(she_t[:id].in(ids)).
+        where(shs_t[:date].gteq(she_t[:first_date_in_program])).
+        where(she_t[:last_date_in_program].eq(nil).or(shs_t[:date].lt(she_t[:last_date_in_program]))).
+        group(:service_history_enrollment_id).
+        distinct.
+        count(:date)
+
+      ids.index_with(0).merge(counts)
     end
 
     # Returns :client, :household (Q8b only, see below), or nil
