@@ -35,7 +35,9 @@ module GrdaWarehouse::WarehouseReports
           effective_on = file.consent_form_signed_on || file.created_at.to_date
           expires_on = file.expiration_date_from(effective_on)
           next unless grantable?(file, expires_on)
-          next if renewal_starts.key?(file.client_id) && renewal_starts[file.client_id]&.>=(effective_on)
+
+          starts_at = renewal_starts[file.client_id]
+          next if starts_at && starts_at >= effective_on
 
           row = Row.new(client_id: file.client_id, signed_on: file.consent_form_signed_on, uploaded_on: file.created_at.to_date, expires_on: expires_on)
           [effective_on, row]
