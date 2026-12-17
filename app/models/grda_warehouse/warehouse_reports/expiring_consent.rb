@@ -97,7 +97,8 @@ module GrdaWarehouse::WarehouseReports
         table[:expiration_date].between(window_start...@date)
       else
         period = GrdaWarehouse::Hud::Client.consent_validity_period
-        table[:consent_form_signed_on].between((window_start - period)...(@date - period))
+        # Inclusive: Date - 1.year maps Feb 29 to Feb 28, and expires_on < @date is enforced separately.
+        table[:consent_form_signed_on].between((window_start - period)..(@date - period))
       end
     end
 

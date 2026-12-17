@@ -65,11 +65,13 @@ RSpec.describe GrdaWarehouse::WarehouseReports::ExpiringConsent, type: :model do
     end
 
     it 'dates unsigned forms by their upload date' do
+      boundary = consent_file(uploaded_on: today - 1.year)
       recent = consent_file(uploaded_on: today - 1.month)
       consent_file(uploaded_on: today - 1.year - 1.day)
 
       expect(report.unconfirmed).to eq(
         [
+          described_class::Row.new(client_id: boundary.client_id, signed_on: nil, uploaded_on: today - 1.year, expires_on: today),
           described_class::Row.new(client_id: recent.client_id, signed_on: nil, uploaded_on: today - 1.month, expires_on: today - 1.month + 1.year),
         ],
       )
@@ -95,8 +97,8 @@ RSpec.describe GrdaWarehouse::WarehouseReports::ExpiringConsent, type: :model do
     end
 
     it 'omits a client whose newest consent form is revoked' do
-      revoked = touch_file(consent_file(signed_on: today - 2.months), 5.days.ago).client
-      touch_file(consent_file(client: revoked, signed_on: today - 1.month, confirmed: true, revoked_at: today - 2.days), 2.days.ago)
+      revoked = touch_file(consent_file(signed_on: today - 1.month, confirmed: true, revoked_at: today - 2.days), 2.days.ago).client
+      touch_file(consent_file(client: revoked, signed_on: today - 2.months), 5.days.ago)
       live = consent_file(signed_on: today - 1.month).client
 
       expect(ids(report.unconfirmed)).to eq([live.id])
@@ -168,6 +170,13 @@ RSpec.describe GrdaWarehouse::WarehouseReports::ExpiringConsent, type: :model do
       touch_file(consent_file(client: superseded.client, signed_on: today - 1.year - 1.day, confirmed: true), 1.day.ago)
 
       expect(report.expired.map { |row| [row.client_id, row.expires_on] }).to contain_exactly([superseded.client_id, today - 1.day])
+    end
+
+    it 'lists consent that expired the day before a leap day' do
+      report = described_class.new(date: Date.new(2028, 2, 29))
+      edge = consent_file(signed_on: Date.new(2027, 2, 28), confirmed: true)
+
+      expect(report.expired.map { |row| [row.client_id, row.expires_on] }).to contain_exactly([edge.client_id, Date.new(2028, 2, 28)])
     end
 
     it 'leaves out revoked clients and clients with another active release' do
