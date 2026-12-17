@@ -9,6 +9,11 @@
 require 'rails_helper'
 
 RSpec.describe 'Applies overrides as expected', type: :model do
+  after(:all) do
+    HmisCsvImporter::Utility.clear!
+    GrdaWarehouse::Utility.clear!
+  end
+
   describe 'without cleanup' do
     before(:all) do
       setup(with_overrides: false)
