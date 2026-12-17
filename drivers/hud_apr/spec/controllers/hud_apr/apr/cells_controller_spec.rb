@@ -68,6 +68,64 @@ RSpec.describe HudApr::Apr::CellsController, type: :request do
     end
   end
 
+  describe 'GET #show household members' do
+    let(:member_dob) { '1980-01-02' }
+    let(:project) do
+      data_source = create(:data_source_fixed_id)
+      create(:grda_warehouse_hud_project, data_source: data_source, organization: create(:hud_organization, data_source: data_source))
+    end
+    let!(:cell) { report.report_cells.create!(question: '7a', cell_name: 'B2') }
+
+    def add_row(members, **attributes)
+      destination = create(:grda_warehouse_hud_client)
+      apr_client = create(
+        :hud_report_apr_client,
+        report_instance: report,
+        client_id: destination.id,
+        destination_client_id: destination.id,
+        household_members: members,
+        **attributes,
+      )
+      HudReports::UniverseMember.create!(report_cell: cell, universe_membership: apr_client, client_id: destination.id)
+    end
+
+    def show_cell
+      get hud_reports_apr_question_cell_path(apr_id: report.id, question_id: 'Question 7', id: 'B2', table: '7a')
+    end
+
+    it 'shows the members\' DOBs when the role on the project can view DOBs' do
+      grant_project_access(user, create(:role, can_view_projects: true, can_view_full_dob: true), [project], mode: :legacy)
+      add_row([{ 'client_id' => create(:grda_warehouse_hud_client).id, 'dob' => member_dob, 'age' => 45 }], project_id: project.id)
+
+      show_cell
+
+      expect(response.body).to include(member_dob)
+    end
+
+    it 'redacts the members\' DOBs when the role on the project can not view DOBs' do
+      grant_project_access(user, create(:role, can_view_projects: true), [project], mode: :legacy)
+      add_row([{ 'client_id' => create(:grda_warehouse_hud_client).id, 'dob' => member_dob, 'age' => 45 }], project_id: project.id)
+
+      show_cell
+
+      expect(response).to have_http_status(:ok)
+      expect(response.body).not_to include(member_dob)
+      expect(response.body).to include('Redacted')
+    end
+
+    it 'renders a cell of multi-person households without a lookup per member' do
+      members = Array.new(preload_miss_client_count) do |i|
+        { 'client_id' => create(:grda_warehouse_hud_client).id, 'dob' => '1980-01-02', 'age' => 40 + i }
+      end
+      add_row(members)
+
+      show_cell
+
+      expect(response).to have_http_status(:ok)
+      expect(response.body.scan(member_dob).size).to eq(members.size)
+    end
+  end
+
   describe 'GET #search' do
     let(:search_term) { 'John' }
     let(:query) { create(:grda_warehouse_client_search_query, created_by: user, params: { q: search_term }) }

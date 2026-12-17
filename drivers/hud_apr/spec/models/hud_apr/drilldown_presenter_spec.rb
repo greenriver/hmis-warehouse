@@ -353,3 +353,158 @@ RSpec.describe HudApr::CeAprDrilldownPresenter, type: :model do
     end
   end
 end
+
+RSpec.describe HudApr::DrilldownPresenter, 'household member DOBs', type: :model do
+  let(:hoh_dob) { Date.new(1985, 5, 5) }
+  let(:first_member_dob) { '1980-01-02' }
+  let(:second_member_dob) { '2010-03-04' }
+  let(:with_dob_role) { create(:role, can_view_projects: true, can_view_full_dob: true) }
+  let(:without_dob_role) { create(:role, can_view_projects: true) }
+
+  let!(:data_source) { create(:data_source_fixed_id) }
+  let!(:organization) { create(:hud_organization, data_source: data_source) }
+  let!(:project) { create(:grda_warehouse_hud_project, organization: organization, data_source: data_source) }
+  let!(:hoh_client) { create(:grda_warehouse_hud_client) }
+  let!(:first_member_client) { create(:grda_warehouse_hud_client) }
+  let!(:second_member_client) { create(:grda_warehouse_hud_client) }
+
+  def member_hash(client, dob, age:, **extra)
+    { 'client_id' => client.id, 'dob' => dob, 'age' => age }.merge(extra.stringify_keys)
+  end
+
+  def build_record(members)
+    report = create(:hud_reports_report_instance, user: user)
+    create(
+      :hud_report_apr_client,
+      report_instance: report,
+      project_id: project.id,
+      destination_client_id: hoh_client.id,
+      dob: hoh_dob,
+      household_members: members,
+    ).reload
+  end
+
+  def presenter_for(record, format: :html)
+    described_class.new(HudApr::Fy2020::AprClient.where(id: record.id), record.report_instance, user, question: 'Question 7', format: format)
+  end
+
+  def allow_download_pii(allowed)
+    GrdaWarehouse::Config.first_or_create.update!(include_pii_in_detail_downloads: allowed)
+    GrdaWarehouse::Config.invalidate_cache
+  end
+
+  [:acl, :legacy].each do |mode|
+    context "for a #{mode} user" do
+      let(:user) { mode == :acl ? create(:acl_user) : create(:user) }
+      let(:members) do
+        [
+          member_hash(first_member_client, first_member_dob, age: 45),
+          member_hash(second_member_client, second_member_dob, age: 15),
+        ]
+      end
+
+      before { allow_download_pii(true) }
+
+      context 'when the role on the project can not view DOBs' do
+        before { grant_project_access(user, without_dob_role, [project], mode: mode) }
+
+        it 'redacts the members\' DOBs and keeps their other values' do
+          record = build_record(members)
+
+          [:html, :xlsx].each do |format|
+            output = presenter_for(record, format: format).display_value(record, 'household_members')
+
+            expect(output).not_to include(first_member_dob)
+            expect(output).not_to include(second_member_dob)
+            expect(output.scan('Redacted').size).to eq(2)
+            expect(output).to include('45').and include('15')
+          end
+        end
+
+        it 'leaves the stored household members unchanged' do
+          record = build_record(members)
+
+          presenter_for(record).display_value(record, 'household_members')
+
+          expect(record.household_members.map { |member| member['dob'] }).to eq([first_member_dob, second_member_dob])
+          expect(record.reload.household_members.map { |member| member['dob'] }).to eq([first_member_dob, second_member_dob])
+        end
+      end
+
+      context 'when the role on the project can view DOBs' do
+        before { grant_project_access(user, with_dob_role, [project], mode: mode) }
+
+        it 'shows the members\' DOBs' do
+          record = build_record(members)
+
+          [:html, :xlsx].each do |format|
+            output = presenter_for(record, format: format).display_value(record, 'household_members')
+
+            expect(output).to include(first_member_dob).and include(second_member_dob)
+            expect(output).not_to include('Redacted')
+          end
+        end
+
+        it 'shows no DOB in the export when downloads exclude PII' do
+          allow_download_pii(false)
+          record = build_record(members)
+
+          output = presenter_for(record, format: :xlsx).display_value(record, 'household_members')
+
+          expect(output).not_to include(first_member_dob)
+          expect(output).not_to include(second_member_dob)
+        end
+      end
+    end
+  end
+
+  context 'with a member restricted in HMIS' do
+    let(:user) { create(:acl_user) }
+    let!(:hmis_ds) { create(:hmis_primary_data_source) }
+    let!(:hmis_user) { create(:hmis_user, data_source: hmis_ds) }
+    let!(:restricted_source_client) { create(:hmis_hud_client, data_source: hmis_ds, first_name: 'Restricted', last_name: 'Client') }
+
+    before do
+      grant_project_access(user, create(:role, can_view_projects: true, can_view_full_dob: true), [project], mode: :acl)
+      GrdaWarehouse::WarehouseClient.create!(
+        destination_id: first_member_client.id,
+        source_id: restricted_source_client.id,
+        data_source_id: hmis_ds.id,
+        id_in_source: restricted_source_client.id.to_s,
+      )
+      restricted_source_client.mark_as_restricted!(user: hmis_user)
+    end
+
+    it 'redacts only the restricted member\'s DOB' do
+      record = build_record(
+        [
+          member_hash(first_member_client, first_member_dob, age: 45),
+          member_hash(second_member_client, second_member_dob, age: 15),
+        ],
+      )
+
+      output = presenter_for(record).display_value(record, 'household_members')
+
+      expect(output).not_to include(first_member_dob)
+      expect(output).to include(second_member_dob)
+      expect(output.scan('Redacted').size).to eq(1)
+    end
+
+    it 'redacts a restricted member stored with only a source client id' do
+      record = build_record(
+        [
+          { 'source_client_id' => restricted_source_client.id, 'dob' => first_member_dob, 'age' => 45 },
+          member_hash(second_member_client, second_member_dob, age: 15),
+        ],
+      )
+      presenter = presenter_for(record)
+
+      output = presenter.display_value(record, 'household_members')
+
+      expect(output).not_to include(first_member_dob)
+      expect(output).to include(second_member_dob)
+      all_fields_presenter = described_class.new(HudApr::Fy2020::AprClient.where(id: record.id), record.report_instance, user)
+      expect(all_fields_presenter.display_value(record, 'dob')).to eq(hoh_dob)
+    end
+  end
+end

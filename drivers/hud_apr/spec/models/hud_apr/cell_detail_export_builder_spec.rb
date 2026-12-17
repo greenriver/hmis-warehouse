@@ -92,5 +92,65 @@ RSpec.describe HudApr::CellDetailExportBuilder, type: :model do
 
       clients.each { |client| expect(values).to include(client.FirstName) }
     end
+
+    context 'with household members' do
+      let(:member_dob) { '1980-01-02' }
+      let(:project) do
+        data_source = create(:data_source_fixed_id)
+        create(:grda_warehouse_hud_project, data_source: data_source, organization: create(:hud_organization, data_source: data_source))
+      end
+      let(:members_builder) do
+        described_class.new(user: user, report: report, measure_id: 'Question 7', cell_id: 'B2', table: '7a', report_type: 'apr')
+      end
+      let!(:cell) { report.report_cells.create!(question: '7a', cell_name: 'B2') }
+
+      before do
+        GrdaWarehouse::Config.first_or_create.update!(include_pii_in_detail_downloads: true)
+        GrdaWarehouse::Config.invalidate_cache
+      end
+
+      def add_row(members, **attributes)
+        destination = create(:grda_warehouse_hud_client)
+        apr_client = create(
+          :hud_report_apr_client,
+          report_instance: report,
+          client_id: destination.id,
+          destination_client_id: destination.id,
+          household_members: members,
+          **attributes,
+        )
+        HudReports::UniverseMember.create!(report_cell: cell, universe_membership: apr_client, client_id: destination.id)
+      end
+
+      it 'exports the members\' DOBs when the role on the project can view DOBs' do
+        grant_project_access(user, create(:role, can_view_projects: true, can_view_full_dob: true), [project], mode: :legacy)
+        add_row([{ 'client_id' => create(:grda_warehouse_hud_client).id, 'dob' => member_dob, 'age' => 45 }], project_id: project.id)
+
+        values = xlsx_cell_values(members_builder.call.data)
+
+        expect(values.grep(/#{member_dob}/)).not_to be_empty
+      end
+
+      it 'redacts the members\' DOBs when the role on the project can not view DOBs' do
+        grant_project_access(user, create(:role, can_view_projects: true), [project], mode: :legacy)
+        add_row([{ 'client_id' => create(:grda_warehouse_hud_client).id, 'dob' => member_dob, 'age' => 45 }], project_id: project.id)
+
+        values = xlsx_cell_values(members_builder.call.data)
+
+        expect(values.grep(/#{member_dob}/)).to be_empty
+        expect(values.grep(/Redacted/)).not_to be_empty
+      end
+
+      it 'exports a cell of multi-person households without a lookup per member' do
+        members = Array.new(preload_miss_client_count) do |i|
+          { 'client_id' => create(:grda_warehouse_hud_client).id, 'dob' => member_dob, 'age' => 40 + i }
+        end
+        add_row(members)
+
+        values = xlsx_cell_values(members_builder.call.data)
+
+        expect(values.grep(/#{member_dob}/).sum { |value| value.scan(member_dob).size }).to eq(members.size)
+      end
+    end
   end
 end
