@@ -24,6 +24,11 @@ RSpec.describe HmisCsvImporter, type: :model do
     end
   end
 
+  after(:all) do
+    HmisCsvImporter::Utility.clear!
+    GrdaWarehouse::Utility.clear!
+  end
+
   it 'does not load the enrollment with no matching client' do
     expect(GrdaWarehouse::Hud::Enrollment.count).to eq(1)
     expect(GrdaWarehouse::Hud::Enrollment.first.EnrollmentID).to eq('E-1')

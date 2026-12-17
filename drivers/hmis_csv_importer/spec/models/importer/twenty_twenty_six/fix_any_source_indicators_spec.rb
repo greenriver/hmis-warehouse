@@ -9,6 +9,11 @@
 require 'rails_helper'
 
 RSpec.describe 'Fix any source indicators', type: :model do
+  after(:all) do
+    HmisCsvImporter::Utility.clear!
+    GrdaWarehouse::Utility.clear!
+  end
+
   def indicators(id)
     ib = GrdaWarehouse::Hud::IncomeBenefit.find_by(IncomeBenefitsID: id)
     [ib.IncomeFromAnySource, ib.BenefitsFromAnySource, ib.InsuranceFromAnySource]
