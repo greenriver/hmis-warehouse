@@ -288,7 +288,7 @@ module HudPathReport::Generators::Fy2026
         distinct. # sometimes projects have multiple funding sources all PATH, only include the project once
         order(EntryDate: :desc, DateUpdated: :desc)
       scope = scope.with_project_type(@filter.project_type_ids) if @filter.project_type_ids.present?
-      scope = scope.in_project(@report.project_ids) if @report.project_ids.present? # for consistency with client_scope
+      scope = scope.in_project(@report.project_ids)
       scope
     end
 

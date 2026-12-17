@@ -168,6 +168,31 @@ RSpec.describe HudPathReport::Generators::Fy2026::QuestionEightToSixteen, type: 
     end
   end
 
+  describe 'report projects' do
+    let(:report) { new_report }
+
+    before do
+      create_path_client
+      build_service_history
+    end
+
+    it 'includes the PATH clients of the report projects' do
+      report.update!(project_ids: [path_project.id.to_s])
+
+      question_for(report).run_question!
+
+      expect(path_clients(report).count).to eq(1)
+    end
+
+    it 'includes no enrollments when the report has no projects' do
+      report.update!(project_ids: [])
+
+      question_for(report).run_question!
+
+      expect(path_clients(report).count).to eq(0)
+    end
+  end
+
   # The report is filtered to MA-500. Per the FY2026 PATH spec, only PATH-funded stays count, and
   # its one geographic filter is the PATH enrollment's own Enrollment CoC (3.16).
   describe 'Enrollment CoC filter' do

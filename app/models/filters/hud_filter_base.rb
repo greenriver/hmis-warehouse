@@ -63,9 +63,11 @@ module Filters
       # filter any projects for acceptable types if set
       @effective_project_ids &= relevant_project_ids if relevant_project_types.any?
 
+      @effective_project_ids = reject_excluded_project_ids(@effective_project_ids.uniq.reject(&:blank?))
+
       # Add an invalid id if there are none
       @effective_project_ids = [0] if @effective_project_ids.empty?
-      @effective_project_ids = reject_excluded_project_ids(@effective_project_ids.uniq.reject(&:blank?))
+      @effective_project_ids
     end
 
     # Limit the effective project ids to only those with enrollments that overlap the report range

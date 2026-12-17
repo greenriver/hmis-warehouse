@@ -315,6 +315,36 @@ RSpec.describe Filters::FilterBase, type: :model do
     end
   end
 
+  [Filters::FilterBase, Filters::HudFilterBase].each do |filter_class|
+    describe "#{filter_class} excluded projects" do
+      let(:klass) { filter_class }
+
+      def filter_for(params)
+        klass.new(user_id: user.id).update(params)
+      end
+
+      it 'selects no projects when every selected project is excluded' do
+        filter = filter_for(project_ids: [psh_project.id], excluded_project_ids: [psh_project.id])
+        expect(filter.effective_project_ids).to eq([0])
+      end
+
+      it 'selects no projects when every selected project type is excluded' do
+        filter = filter_for(project_ids: [psh_project.id], excluded_project_type_numbers: [psh_project.ProjectType])
+        expect(filter.effective_project_ids).to eq([0])
+      end
+
+      it 'keeps the selected projects that are not excluded' do
+        filter = filter_for(project_ids: [psh_project.id, es_project.id], excluded_project_ids: [es_project.id])
+        expect(filter.effective_project_ids).to eq([psh_project.id])
+      end
+
+      it 'selects no projects when nothing is selected and 0 is excluded' do
+        filter = filter_for(excluded_project_ids: ['0'])
+        expect(filter.effective_project_ids).to eq([0])
+      end
+    end
+  end
+
   describe 'date parsing for :on param' do
     before { freeze_time }
     after { travel_back }
