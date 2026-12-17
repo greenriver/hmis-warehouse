@@ -13,7 +13,7 @@ This policy covers:
 
 ### Testing vs. Reporting
 
-You may report issues in anything listed above. You may **test** only against Green River source code running on your own local or development instance.
+You may report issues in anything listed above. You may **test** only against Green River source code running on an instance you own and control, such as a local install.
 
 Do not test production, staging, or hosted environments. These systems hold real people's data, and many of them are owned by our clients rather than by Green River. If you notice an issue in a hosted system without testing it, report it to us and do not investigate further.
 
@@ -56,9 +56,8 @@ Do not report vulnerabilities through public issues, pull requests, discussions,
 
 We consider research conducted under this policy to be:
 
-- Authorized under applicable anti-hacking laws. We will not initiate or support legal action against you for accidental, good-faith violations of this policy.
+- Authorized under applicable anti-hacking laws, for systems Green River owns. We will not initiate or support legal action against you for accidental, good-faith violations of this policy.
 - Authorized under applicable anti-circumvention laws. We will not bring a claim against you for circumvention of technology controls.
-- Exempt from restrictions in our website Terms of Use that would interfere with research under this policy. We waive those restrictions on a limited basis.
 - Lawful, helpful to the overall security of the Internet, and conducted in good faith.
 
 You must still comply with all applicable laws. If a third party takes legal action against you and you complied with this policy, we will make it known that your actions followed this policy.
