@@ -130,18 +130,20 @@ RSpec.describe 'WarehouseReports::ExpiringConsentController', type: :request do
     expect(related).not_to include(ended.email)
   end
 
-  it 'hides related users for a client whose name is hidden from the viewer' do
-    restricted = create(:grda_warehouse_hud_client)
+  it 'masks the name and related users of a client hidden from the viewer' do
+    restricted = create(:grda_warehouse_hud_client, FirstName: 'Hiddenfirst', LastName: 'Hiddenlast')
     expiring_roi(restricted)
     hidden = relate(restricted)
     create(:warehouse_client, source: create(:authoritative_hud_client), destination: restricted)
     DestinationClientRestriction.new(restricted).restrict!(user: user)
-    visible_client = create(:grda_warehouse_hud_client)
+    visible_client = create(:grda_warehouse_hud_client, FirstName: 'Shownfirst', LastName: 'Shownlast')
     expiring_roi(visible_client)
     visible = relate(visible_client)
 
     get warehouse_reports_expiring_consent_index_path
 
+    expect(row_for(sections[:expiring], restricted)['Client']).not_to include('Hiddenfirst', 'Hiddenlast')
+    expect(row_for(sections[:expiring], visible_client)['Client']).to include('Shownfirst')
     expect(row_for(sections[:expiring], restricted)['Related Users']).to eq('')
     expect(response.body).not_to include(hidden.email)
     expect(row_for(sections[:expiring], visible_client)['Related Users']).to include(visible.email)
@@ -163,13 +165,17 @@ RSpec.describe 'WarehouseReports::ExpiringConsentController', type: :request do
     let(:other_user) { create(:acl_user) }
 
     it 'refuses the request' do
-      client = consent_file(signed_on: today - 1.month).client
+      consent_file(signed_on: today - 1.month)
+      other_report = create(:touch_point_report, url: 'warehouse_reports/touch_point_exports', name: 'Other Report')
+      other_collection = create(:collection)
+      other_collection.set_viewables({ reports: [other_report.id] })
+      setup_access_control(other_user, create(:report_viewer), other_collection)
       sign_in other_user
 
       get warehouse_reports_expiring_consent_index_path
 
       expect(response).to redirect_to(other_user.my_root_path)
-      expect(response.body).not_to include(client.FirstName)
+      expect(flash[:alert]).to eq('Sorry you are not authorized to do that.')
     end
   end
 end

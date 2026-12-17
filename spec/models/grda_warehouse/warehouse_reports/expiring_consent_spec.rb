@@ -23,7 +23,7 @@ RSpec.describe GrdaWarehouse::WarehouseReports::ExpiringConsent, type: :model do
   end
 
   # Callbacks would sync the client and rebuild its ROI; these examples set the ROI rows directly.
-  def consent_file(signed_on: nil, uploaded_on: today, confirmed: false, expires_on: nil, revoked_at: nil, client: create(:grda_warehouse_hud_client))
+  def consent_file(signed_on: nil, uploaded_on: today, confirmed: false, expires_on: nil, revoked_at: nil, confidential: false, client: create(:grda_warehouse_hud_client))
     create(
       :client_file,
       client: client,
@@ -33,6 +33,8 @@ RSpec.describe GrdaWarehouse::WarehouseReports::ExpiringConsent, type: :model do
       consent_form_confirmed: confirmed,
       expiration_date: expires_on,
       consent_revoked_at: revoked_at,
+      confidential: confidential,
+      data_source_id: client.data_source_id,
       created_at: uploaded_on,
     )
   end
@@ -47,7 +49,7 @@ RSpec.describe GrdaWarehouse::WarehouseReports::ExpiringConsent, type: :model do
     let(:release_duration) { 'One Year' }
 
     it 'counts unconfirmed forms signed on or after the start of the window' do
-      boundary = consent_file(signed_on: today - 1.year)
+      boundary = consent_file(signed_on: today - 1.year, confidential: true)
       consent_file(signed_on: today - 1.year - 1.day)
       consent_file(signed_on: today - 1.month, confirmed: true)
       consent_file(signed_on: today - 1.month, revoked_at: today - 1.day)
@@ -121,10 +123,23 @@ RSpec.describe GrdaWarehouse::WarehouseReports::ExpiringConsent, type: :model do
       consent_file(client: renewed, signed_on: today - 1.month, confirmed: true)
       released = consent_file(signed_on: today - 1.year - 1.day, confirmed: true).client
       roi(released)
+      consent_file(signed_on: today - 1.year, confirmed: true)
 
       expect(report.expired.map { |row| [row.client_id, row.expires_on] }).to contain_exactly(
         [yesterday.client_id, today - 1.day],
         [boundary.client_id, today - 180.days],
+      )
+    end
+
+    it 'reads only confirmed, unrevoked forms when finding expired consent' do
+      with_unconfirmed = consent_file(signed_on: today - 1.year - 1.day, confirmed: true).client
+      consent_file(client: with_unconfirmed, signed_on: today - 1.month)
+      with_revoked = consent_file(signed_on: today - 1.year - 1.day, confirmed: true).client
+      consent_file(client: with_revoked, signed_on: today - 1.month, confirmed: true, revoked_at: today - 1.day)
+
+      expect(report.expired.map { |row| [row.client_id, row.expires_on] }).to contain_exactly(
+        [with_unconfirmed.id, today - 1.day],
+        [with_revoked.id, today - 1.day],
       )
     end
 
@@ -134,6 +149,7 @@ RSpec.describe GrdaWarehouse::WarehouseReports::ExpiringConsent, type: :model do
       partial = consent_file(signed_on: today - 1.year - 1.day, confirmed: true).client
       roi(partial, status: 'partial')
       lapsed = consent_file(signed_on: today - 1.year - 1.day, confirmed: true).client
+      roi(lapsed, starts_at: today - 1.year - 1.day, expires_at: today - 1.day)
 
       expect(ids(report.expired)).to contain_exactly(lapsed.id)
     end
@@ -144,8 +160,10 @@ RSpec.describe GrdaWarehouse::WarehouseReports::ExpiringConsent, type: :model do
       it 'lists a lapsed client whose only active release is implied consent' do
         implied = consent_file(signed_on: today - 1.year - 1.day, confirmed: true).client
         roi(implied, status: 'partial', starts_at: nil, expires_at: nil)
+        lapsed_full = consent_file(signed_on: today - 1.year - 1.day, confirmed: true).client
+        roi(lapsed_full, starts_at: today - 1.year - 1.day, expires_at: today - 1.day)
 
-        expect(ids(report.expired)).to contain_exactly(implied.id)
+        expect(ids(report.expired)).to contain_exactly(implied.id, lapsed_full.id)
       end
     end
 
