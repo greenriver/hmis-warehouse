@@ -13,6 +13,17 @@ module BuiltForZeroReport::WarehouseReports
     before_action :require_can_view_details!, only: [:details]
     before_action :set_report
 
+    DETAIL_METHODS = [
+      :actively_homeless,
+      :housed,
+      :lot_to_housing,
+      :inactive,
+      :ineligible,
+      :newly_identified,
+      :returned_from_housing,
+      :returned_from_inactivity,
+    ].freeze
+
     def index
       @show_api_button = BuiltForZeroReport::Credential.exists? && params[:report].present?
       return unless params[:commit] == 'Submit Report'
@@ -24,18 +35,12 @@ module BuiltForZeroReport::WarehouseReports
     def details
       return head :not_found if @section.blank?
 
-      @key = report_params[:key]
-      @data = case @key.to_s.to_sym
-      when :actively_homeless, # allowlist for methods
-        :housed,
-        :lot_to_housing,
-        :inactive,
-        :ineligible,
-        :newly_identified,
-        :returned_from_housing,
-        :returned_from_inactivity
-        @section.data.public_send(report_params[:key])
-      end
+      # Take the method name from the allow-list, never from params, so no user value reaches public_send.
+      detail_method = DETAIL_METHODS.detect { |method| method.to_s == report_params[:key].to_s }
+      return head :not_found if detail_method.nil?
+
+      @key = detail_method.to_s
+      @data = @section.data.public_send(detail_method)
       return head :not_found if @data.nil?
 
       client_ids = @data.keys
