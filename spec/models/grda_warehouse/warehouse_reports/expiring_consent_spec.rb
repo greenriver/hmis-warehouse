@@ -45,9 +45,9 @@ RSpec.describe GrdaWarehouse::WarehouseReports::ExpiringConsent, type: :model do
 
   def ids(rows) = rows.map(&:client_id)
 
-  # A client whose active full release has no start date, granted by an unsigned form uploaded a month ago.
-  def client_with_undated_release(linked: true, expires_at: nil)
-    granting = consent_file(uploaded_on: today - 1.month, confirmed: true, expires_on: expires_at)
+  # A client whose active full release has no start date, granted by an unsigned form uploaded at `uploaded_at`.
+  def client_with_undated_release(linked: true, expires_at: nil, uploaded_at: today - 1.month)
+    granting = consent_file(uploaded_on: uploaded_at, confirmed: true, expires_on: expires_at)
     granting.client.update_column(:consent_form_id, granting.id) if linked
     roi(granting.client, starts_at: nil, expires_at: expires_at)
     granting.client
@@ -55,19 +55,20 @@ RSpec.describe GrdaWarehouse::WarehouseReports::ExpiringConsent, type: :model do
 
   shared_examples 'dates an undated release by its granting form upload' do
     let(:form_expiry) { today + 1.year }
+    let(:granting_upload) { (today - 1.month).in_time_zone.change(hour: 21) }
 
-    it 'hides forms signed before the granting form was uploaded' do
-      client = client_with_undated_release(expires_at: form_expiry)
-      consent_file(client: client, signed_on: today - 2.months, expires_on: form_expiry)
+    it 'hides a form signed on the day the granting form was uploaded' do
+      client = client_with_undated_release(expires_at: form_expiry, uploaded_at: granting_upload)
+      consent_file(client: client, signed_on: granting_upload.to_date, expires_on: form_expiry)
 
       expect(report.unconfirmed).to eq([])
     end
 
-    it 'lists a form signed after the granting form was uploaded' do
-      client = client_with_undated_release(expires_at: form_expiry)
-      consent_file(client: client, signed_on: today - 1.week, expires_on: form_expiry)
+    it 'lists a form signed the day after the granting form was uploaded' do
+      client = client_with_undated_release(expires_at: form_expiry, uploaded_at: granting_upload)
+      consent_file(client: client, signed_on: granting_upload.to_date + 1.day, expires_on: form_expiry)
 
-      expect(report.unconfirmed.map { |row| [row.client_id, row.signed_on] }).to eq([[client.id, today - 1.week]])
+      expect(report.unconfirmed.map { |row| [row.client_id, row.signed_on] }).to eq([[client.id, granting_upload.to_date + 1.day]])
     end
 
     it 'hides every form when no granting form is linked' do
