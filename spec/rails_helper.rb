@@ -168,6 +168,11 @@ RSpec.configure do |config|
   # Config.get caches the settings row in a class variable for 30 seconds. A row
   # changed inside a rolled-back example would otherwise leak into the next one.
   config.before(:each) { GrdaWarehouse::Config.invalidate_cache }
+
+  # Give each example the fresh RequestStore a real request gets. Controller specs bypass
+  # RequestStore::Middleware, so state written there (e.g. PaperTrail's before_action setting
+  # PaperTrail.request.enabled = false) would otherwise leak into every later example.
+  config.before(:each) { RequestStore.clear! }
 end
 
 # Drivers
