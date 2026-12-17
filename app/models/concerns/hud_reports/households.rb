@@ -96,7 +96,9 @@ module HudReports::Households
       @hoh_enrollments
     end
 
-    # The last head of household row, the same enrollment hoh_enrollments keeps (last write wins).
+    # The last head of household row, so a head with two rows in one household resolves to the row
+    # hoh_enrollments keeps. hoh_enrollments also counts a blank RelationshipToHoH as head, so the two
+    # can differ when a member's is blank.
     private def household_hoh(household_members)
       household_members&.reverse_each&.detect { |hm| hm[:relationship_to_hoh] == 1 }
     end

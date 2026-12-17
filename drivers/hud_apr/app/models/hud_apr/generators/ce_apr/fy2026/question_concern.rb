@@ -91,16 +91,6 @@ module HudApr::Generators::CeApr::Fy2026::QuestionConcern
       with_active_service(household_enrollments).group_by(&:client_id)
     end
 
-    # private def enrollment_scope_without_preloads
-    #   scope = GrdaWarehouse::ServiceHistoryEnrollment.
-    #     entry.
-    #     open_between(start_date: @report.start_date, end_date: @report.end_date).
-    #     joins(enrollment: :assessments).
-    #     merge(GrdaWarehouse::Hud::Assessment.within_range(@report.start_date..@report.end_date))
-    #   scope = scope.in_project(@report.project_ids) if @report.project_ids.present? # for consistency with client_scope
-    #   scope
-    # end
-
     # Only include ages for clients who were present on the assessment date
     private def ages_for(household_id, date)
       return [] unless households[household_id]
