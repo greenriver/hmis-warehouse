@@ -56,6 +56,8 @@ module MaYyaReport::WarehouseReports
     end
 
     def details
+      return redirect_to(ma_yya_report_warehouse_reports_report_path(@report)) if @report.purged?
+
       cell = params[:cell].to_sym
       @cell_key = cell
       @cell = @report.label(cell)
