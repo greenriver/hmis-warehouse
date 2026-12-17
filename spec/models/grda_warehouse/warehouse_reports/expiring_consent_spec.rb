@@ -48,6 +48,12 @@ RSpec.describe GrdaWarehouse::WarehouseReports::ExpiringConsent, type: :model do
   context "with release_duration 'One Year'" do
     let(:release_duration) { 'One Year' }
 
+    # Time is frozen, so the update order is set explicitly.
+    def touch_file(file, updated_at)
+      file.update_column(:updated_at, updated_at)
+      file
+    end
+
     it 'counts unconfirmed forms signed on or after the start of the window' do
       boundary = consent_file(signed_on: today - 1.year, confidential: true)
       consent_file(signed_on: today - 1.year - 1.day)
@@ -82,8 +88,8 @@ RSpec.describe GrdaWarehouse::WarehouseReports::ExpiringConsent, type: :model do
 
     it 'uses the newest unconfirmed form for a client' do
       client = create(:grda_warehouse_hud_client)
-      consent_file(client: client, signed_on: today - 2.months)
-      consent_file(client: client, signed_on: today - 1.month)
+      touch_file(consent_file(client: client, signed_on: today - 1.month), 2.days.ago)
+      touch_file(consent_file(client: client, signed_on: today - 2.months), 5.days.ago)
 
       expect(report.unconfirmed.map(&:signed_on)).to eq([today - 1.month])
     end
@@ -131,17 +137,11 @@ RSpec.describe GrdaWarehouse::WarehouseReports::ExpiringConsent, type: :model do
       )
     end
 
-    # Time is frozen, so the update order is set explicitly.
-    def touch_file(file, updated_at)
-      file.update_column(:updated_at, updated_at)
-      file
-    end
-
     it 'reads only confirmed forms and skips clients whose newest form is revoked' do
       with_unconfirmed = consent_file(signed_on: today - 1.year - 1.day, confirmed: true).client
       consent_file(client: with_unconfirmed, signed_on: today - 1.month)
       newest_revoked = touch_file(consent_file(signed_on: today - 1.year - 1.day, confirmed: true), 3.days.ago).client
-      touch_file(consent_file(client: newest_revoked, signed_on: today - 1.month, confirmed: true, revoked_at: today - 1.day), 1.day.ago)
+      touch_file(consent_file(client: newest_revoked, signed_on: today - 1.month, confirmed: false, revoked_at: today - 1.day), 1.day.ago)
 
       expect(ids(report.expired)).to contain_exactly(with_unconfirmed.id)
     end
@@ -215,6 +215,17 @@ RSpec.describe GrdaWarehouse::WarehouseReports::ExpiringConsent, type: :model do
       undated.save!(validate: false)
 
       expect(report.expired.map { |row| [row.client_id, row.expires_on] }).to eq([[yesterday.client_id, today - 1.day]])
+    end
+  end
+
+  context 'with an unrecognized release_duration' do
+    let(:release_duration) { 'One Year' }
+
+    it 'refuses to build the report' do
+      GrdaWarehouse::Config.first.update_column(:release_duration, 'Bogus')
+      GrdaWarehouse::Config.invalidate_cache
+
+      expect { described_class.new }.to raise_error(/Unknown Release Duration/)
     end
   end
 

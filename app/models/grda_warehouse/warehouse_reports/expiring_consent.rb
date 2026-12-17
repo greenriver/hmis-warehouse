@@ -113,9 +113,9 @@ module GrdaWarehouse::WarehouseReports
     # A revoked newest form revokes consent under explicit ROI, where no revoked ROI row is written.
     private def newest_form_revoked_client_ids(client_ids)
       newest = consent_files.where(client_id: client_ids).
-        select('DISTINCT ON (client_id) client_id, consent_revoked_at').
-        reorder(:client_id, updated_at: :desc, id: :desc)
-      newest.select { |file| file.consent_revoked_at.present? }.map(&:client_id).to_set
+        select('DISTINCT ON (files.client_id) files.client_id, files.consent_revoked_at').
+        reorder('files.client_id', updated_at: :desc, id: :desc)
+      GrdaWarehouse::File.unscoped.from(newest, :files).where.not(consent_revoked_at: nil).pluck(:client_id).to_set
     end
 
     private def active_full_rois

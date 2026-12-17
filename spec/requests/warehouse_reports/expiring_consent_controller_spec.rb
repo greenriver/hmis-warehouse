@@ -16,6 +16,7 @@ RSpec.describe 'WarehouseReports::ExpiringConsentController', type: :request do
   let(:tag) { create(:coc_roi_tag) }
   let(:today) { Date.current }
   let(:release_duration) { 'One Year' }
+  let(:name_collection) { Collection.system_collection(:data_sources) }
 
   # `GrdaWarehouse::Config.get` caches the settings row at the class level for 30 seconds,
   # independent of each example's DB transaction rollback.
@@ -30,7 +31,7 @@ RSpec.describe 'WarehouseReports::ExpiringConsentController', type: :request do
     Collection.maintain_system_groups
     collection.set_viewables({ reports: [report.id] })
     setup_access_control(user, role, collection)
-    setup_access_control(user, create(:role, can_view_clients: true, can_view_client_name: true), Collection.system_collection(:data_sources))
+    setup_access_control(user, create(:role, can_view_clients: true, can_view_client_name: true), name_collection)
     sign_in user
   end
 
@@ -106,6 +107,7 @@ RSpec.describe 'WarehouseReports::ExpiringConsentController', type: :request do
     expect(row_for(sections[:unconfirmed], unconfirmed)['Expiration Date']).to eq((today - 1.month + 1.year).to_s)
     expect(row_for(sections[:expiring], expiring)['Expiration Date']).to eq((today + 10.days).to_s)
     expect(row_for(sections[:expired], expired)['Expiration Date']).to eq((today - 1.day).to_s)
+    expect(row_for(sections[:unconfirmed], unconfirmed)['Signed On']).to eq((today - 1.month).to_s)
   end
 
   it 'marks an unsigned form with its upload date' do
@@ -147,6 +149,39 @@ RSpec.describe 'WarehouseReports::ExpiringConsentController', type: :request do
     expect(row_for(sections[:expiring], restricted)['Related Users']).to eq('')
     expect(response.body).not_to include(hidden.email)
     expect(row_for(sections[:expiring], visible_client)['Related Users']).to include(visible.email)
+  end
+
+  context 'when the viewer can see names in only one data source' do
+    let(:permitted_source) { create(:grda_warehouse_hud_client, data_source: create(:source_data_source)) }
+    let(:other_source) { create(:grda_warehouse_hud_client, data_source: create(:source_data_source, name: 'Other Vendor')) }
+    let(:permitted_client) { create(:grda_warehouse_hud_client, FirstName: 'Permittedfirst') }
+    let(:other_client) { create(:grda_warehouse_hud_client, FirstName: 'Otherfirst') }
+    let(:name_collection) do
+      create(:collection).tap { |c| c.set_viewables({ data_sources: [permitted_source.data_source_id] }) }
+    end
+
+    before do
+      [[permitted_source, permitted_client], [other_source, other_client]].each do |source, destination|
+        create(:warehouse_client, source: source, destination: destination)
+        project = create(:hud_project, data_source: source.data_source)
+        create(:hud_enrollment, data_source_id: source.data_source_id, PersonalID: source.PersonalID, ProjectID: project.ProjectID)
+      end
+    end
+
+    it 'masks the name and related users only for clients in the other data source' do
+      expiring_roi(permitted_client)
+      expiring_roi(other_client)
+      permitted_user = relate(permitted_client)
+      other_user = relate(other_client)
+
+      get warehouse_reports_expiring_consent_index_path
+
+      expect(row_for(sections[:expiring], permitted_client)['Client']).to include('Permittedfirst')
+      expect(row_for(sections[:expiring], permitted_client)['Related Users']).to include(permitted_user.email)
+      expect(row_for(sections[:expiring], other_client)['Client']).not_to include('Otherfirst')
+      expect(row_for(sections[:expiring], other_client)['Related Users']).to eq('')
+      expect(response.body).not_to include(other_user.email)
+    end
   end
 
   it 'loads related users without a query per client' do
