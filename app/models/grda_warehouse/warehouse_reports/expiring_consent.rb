@@ -66,7 +66,7 @@ module GrdaWarehouse::WarehouseReports
           select(*FILE_COLUMNS).
           group_by(&:client_id).
           transform_values { |files| files.filter_map(&:calculated_expiration_date).max }
-        excluded = released_client_ids(latest.keys)
+        excluded = released_client_ids(latest.keys) | newest_form_revoked_client_ids(latest.keys)
         rows = latest.filter_map do |client_id, expires_on|
           next if expires_on.nil? || excluded.include?(client_id)
           next unless expires_on >= window_start && expires_on < @date
@@ -108,6 +108,14 @@ module GrdaWarehouse::WarehouseReports
         active.where(destination_client_id: client_ids).pluck(:destination_client_id) +
         revoked.where(destination_client_id: client_ids).pluck(:destination_client_id)
       ).to_set
+    end
+
+    # A revoked newest form revokes consent under explicit ROI, where no revoked ROI row is written.
+    private def newest_form_revoked_client_ids(client_ids)
+      newest = consent_files.where(client_id: client_ids).
+        select('DISTINCT ON (client_id) client_id, consent_revoked_at').
+        reorder(:client_id, updated_at: :desc, id: :desc)
+      newest.select { |file| file.consent_revoked_at.present? }.map(&:client_id).to_set
     end
 
     private def active_full_rois

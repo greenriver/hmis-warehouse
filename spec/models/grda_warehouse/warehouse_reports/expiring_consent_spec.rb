@@ -131,16 +131,27 @@ RSpec.describe GrdaWarehouse::WarehouseReports::ExpiringConsent, type: :model do
       )
     end
 
-    it 'reads only confirmed, unrevoked forms when finding expired consent' do
+    # Time is frozen, so the update order is set explicitly.
+    def touch_file(file, updated_at)
+      file.update_column(:updated_at, updated_at)
+      file
+    end
+
+    it 'reads only confirmed forms and skips clients whose newest form is revoked' do
       with_unconfirmed = consent_file(signed_on: today - 1.year - 1.day, confirmed: true).client
       consent_file(client: with_unconfirmed, signed_on: today - 1.month)
-      with_revoked = consent_file(signed_on: today - 1.year - 1.day, confirmed: true).client
-      consent_file(client: with_revoked, signed_on: today - 1.month, confirmed: true, revoked_at: today - 1.day)
+      newest_revoked = touch_file(consent_file(signed_on: today - 1.year - 1.day, confirmed: true), 3.days.ago).client
+      touch_file(consent_file(client: newest_revoked, signed_on: today - 1.month, confirmed: true, revoked_at: today - 1.day), 1.day.ago)
 
-      expect(report.expired.map { |row| [row.client_id, row.expires_on] }).to contain_exactly(
-        [with_unconfirmed.id, today - 1.day],
-        [with_revoked.id, today - 1.day],
-      )
+      expect(ids(report.expired)).to contain_exactly(with_unconfirmed.id)
+    end
+
+    it 'lists a client whose revoked form was superseded by a newer expired form' do
+      superseded = consent_file(signed_on: today - 2.years, confirmed: true, revoked_at: today - 1.year)
+      touch_file(superseded, 5.days.ago)
+      touch_file(consent_file(client: superseded.client, signed_on: today - 1.year - 1.day, confirmed: true), 1.day.ago)
+
+      expect(report.expired.map { |row| [row.client_id, row.expires_on] }).to contain_exactly([superseded.client_id, today - 1.day])
     end
 
     it 'leaves out revoked clients and clients with another active release' do
