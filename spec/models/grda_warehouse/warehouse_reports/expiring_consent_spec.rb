@@ -45,6 +45,39 @@ RSpec.describe GrdaWarehouse::WarehouseReports::ExpiringConsent, type: :model do
 
   def ids(rows) = rows.map(&:client_id)
 
+  # A client whose active full release has no start date, granted by an unsigned form uploaded a month ago.
+  def client_with_undated_release(linked: true, expires_at: nil)
+    granting = consent_file(uploaded_on: today - 1.month, confirmed: true, expires_on: expires_at)
+    granting.client.update_column(:consent_form_id, granting.id) if linked
+    roi(granting.client, starts_at: nil, expires_at: expires_at)
+    granting.client
+  end
+
+  shared_examples 'dates an undated release by its granting form upload' do
+    let(:form_expiry) { today + 1.year }
+
+    it 'hides forms signed before the granting form was uploaded' do
+      client = client_with_undated_release(expires_at: form_expiry)
+      consent_file(client: client, signed_on: today - 2.months, expires_on: form_expiry)
+
+      expect(report.unconfirmed).to eq([])
+    end
+
+    it 'lists a form signed after the granting form was uploaded' do
+      client = client_with_undated_release(expires_at: form_expiry)
+      consent_file(client: client, signed_on: today - 1.week, expires_on: form_expiry)
+
+      expect(report.unconfirmed.map { |row| [row.client_id, row.signed_on] }).to eq([[client.id, today - 1.week]])
+    end
+
+    it 'hides every form when no granting form is linked' do
+      client = client_with_undated_release(linked: false, expires_at: form_expiry)
+      consent_file(client: client, signed_on: today - 1.week, expires_on: form_expiry)
+
+      expect(report.unconfirmed).to eq([])
+    end
+  end
+
   context "with release_duration 'One Year'" do
     let(:release_duration) { 'One Year' }
 
@@ -215,6 +248,8 @@ RSpec.describe GrdaWarehouse::WarehouseReports::ExpiringConsent, type: :model do
   context "with release_duration 'Use Expiration Date'" do
     let(:release_duration) { 'Use Expiration Date' }
 
+    include_examples 'dates an undated release by its granting form upload'
+
     it 'counts unconfirmed forms by their expiration date' do
       expires_today = consent_file(signed_on: today - 1.month, expires_on: today)
       undated = consent_file(signed_on: today - 1.month)
@@ -256,6 +291,10 @@ RSpec.describe GrdaWarehouse::WarehouseReports::ExpiringConsent, type: :model do
 
   context "with release_duration 'Indefinite'" do
     let(:release_duration) { 'Indefinite' }
+
+    include_examples 'dates an undated release by its granting form upload' do
+      let(:form_expiry) { nil }
+    end
 
     it 'counts every unconfirmed form and never expires consent' do
       old = consent_file(uploaded_on: today - 10.years)
