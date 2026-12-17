@@ -27,8 +27,11 @@ module GrdaWarehouse::WarehouseReports
     # An unsigned form is dated by its upload.
     def unconfirmed
       @unconfirmed ||= begin
-        renewal_starts = active_full_rois.pluck(:destination_client_id, :starts_at).to_h
-        candidates = consent_files.unconfirmed.where(consent_revoked_at: nil).select(*FILE_COLUMNS).filter_map do |file|
+        files = consent_files.unconfirmed.where(consent_revoked_at: nil).select(*FILE_COLUMNS).to_a
+        renewal_starts = active_full_rois.
+          where(destination_client_id: files.map(&:client_id).uniq).
+          pluck(:destination_client_id, :starts_at).to_h
+        candidates = files.filter_map do |file|
           effective_on = file.consent_form_signed_on || file.created_at.to_date
           expires_on = file.expiration_date_from(effective_on)
           next unless grantable?(file, expires_on)
@@ -57,11 +60,11 @@ module GrdaWarehouse::WarehouseReports
 
         window_start = @date - EXPIRED_WINDOW
         confirmed = consent_files.confirmed
-        excluded = released_client_ids
         latest = confirmed.where(client_id: confirmed.where(expired_window_condition(window_start)).select(:client_id)).
           select(*FILE_COLUMNS).
           group_by(&:client_id).
           transform_values { |files| files.filter_map(&:calculated_expiration_date).max }
+        excluded = released_client_ids(latest.keys)
         rows = latest.filter_map do |client_id, expires_on|
           next if expires_on.nil? || excluded.include?(client_id)
           next unless expires_on >= window_start && expires_on < @date
@@ -77,7 +80,7 @@ module GrdaWarehouse::WarehouseReports
     end
 
     private def grantable?(file, expires_on)
-      # Use Expiration Date with no date: a signed form has no limit, and an unsigned one has nothing to date it.
+      # Use Expiration Date with no date: a signed form is listed because it can be confirmed once a date is added. An unsigned one has nothing to date it.
       return file.consent_form_signed_on.present? if @release_duration == 'Use Expiration Date' && expires_on.nil?
 
       expires_on.nil? || expires_on >= @date
@@ -95,11 +98,14 @@ module GrdaWarehouse::WarehouseReports
 
     # Under implied consent every client without a signed release holds an active partial ROI, so only
     # full releases count.
-    private def released_client_ids
+    private def released_client_ids(client_ids)
       rois = GrdaWarehouse::ClientRoiAuthorization
       active = GrdaWarehouse::Config.implied_consent? ? active_full_rois : rois.active(@date)
       revoked = rois.where(status: rois::REVOKED_STATUS)
-      (active.pluck(:destination_client_id) + revoked.pluck(:destination_client_id)).to_set
+      (
+        active.where(destination_client_id: client_ids).pluck(:destination_client_id) +
+        revoked.where(destination_client_id: client_ids).pluck(:destination_client_id)
+      ).to_set
     end
 
     private def active_full_rois
