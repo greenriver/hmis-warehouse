@@ -88,8 +88,8 @@ RSpec.describe GrdaWarehouse::WarehouseReports::ExpiringConsent, type: :model do
 
     it 'uses the newest unconfirmed form for a client' do
       client = create(:grda_warehouse_hud_client)
-      touch_file(consent_file(client: client, signed_on: today - 1.month), 2.days.ago)
-      touch_file(consent_file(client: client, signed_on: today - 2.months), 5.days.ago)
+      touch_file(consent_file(client: client, signed_on: today - 1.month), 5.days.ago)
+      touch_file(consent_file(client: client, signed_on: today - 2.months), 2.days.ago)
 
       expect(report.unconfirmed.map(&:signed_on)).to eq([today - 1.month])
     end
