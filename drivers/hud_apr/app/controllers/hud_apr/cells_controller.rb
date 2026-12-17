@@ -66,7 +66,9 @@ module HudApr
       @pagy, @clients = pagy(scope, items: pagination_limit)
       project_ids = @clients.map(&:project_id).compact.uniq
       current_user.policy_context.preload_project_dependencies(project_ids) if project_ids.any?
-      current_user.policy_context.preload_client_dependencies(@clients.map(&:destination_client_id_for_pii))
+      current_user.policy_context.preload_client_dependencies(
+        @clients.map(&:destination_client_id_for_pii) + drilldown_presenter_class.household_member_client_ids(@clients),
+      )
       render 'hud_apr/shared/cells/show'
     end
 
