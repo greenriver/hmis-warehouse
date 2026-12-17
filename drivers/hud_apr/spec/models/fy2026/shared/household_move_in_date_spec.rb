@@ -29,7 +29,7 @@ RSpec.describe HudApr::Generators::Apr::Fy2026::QuestionTwentyTwo, type: :model,
   end
 
   # A new report, generator and question each time: the question memoizes its lookups
-  def apr_clients_for(source_client, project_ids: [project.id])
+  def run_question_22(project_ids: [project.id])
     filter = Filters::HudFilterBase.new(
       user: User.setup_system_user,
       start: Date.new(2025, 10, 1),
@@ -46,7 +46,16 @@ RSpec.describe HudApr::Generators::Apr::Fy2026::QuestionTwentyTwo, type: :model,
     report.update!(question_names: ['Question 22'], started_at: Time.current)
     generator = HudApr::Generators::Apr::Fy2026::Generator.new(report)
     described_class.new(generator, report).run_question!
+    report
+  end
+
+  def apr_clients_for(source_client, project_ids: [project.id])
+    report = run_question_22(project_ids: project_ids)
     HudApr::Fy2020::AprClient.where(report_instance_id: report.id, client_id: source_client.id)
+  end
+
+  def q22e_summary(report, cell)
+    report.answer(question: 'Q22e', cell: cell).summary
   end
 
   def time_to_move_in_for(source_client, project_ids: [project.id])
@@ -169,6 +178,30 @@ RSpec.describe HudApr::Generators::Apr::Fy2026::QuestionTwentyTwo, type: :model,
 
     it 'disregards the member\'s date and uses the date of their head of household' do
       expect(time_to_move_in_for(member)).to eq([(Date.new(2025, 11, 1) - date_to_street).to_i])
+    end
+
+    it 'places the member in the Q22e bucket for the head\'s move-in date' do
+      report = run_question_22
+
+      # Member: 2025-09-01 to 2025-11-01 is 61 days. The head has no date homelessness started,
+      # so counts as data not collected.
+      expect(
+        {
+          '8 to 14 days' => q22e_summary(report, 'B3'),
+          '61 to 90 days' => q22e_summary(report, 'B7'),
+          'Total (persons moved into housing)' => q22e_summary(report, 'B12'),
+          'Data not collected' => q22e_summary(report, 'B14'),
+          'Total persons' => q22e_summary(report, 'B15'),
+        },
+      ).to eq(
+        {
+          '8 to 14 days' => 0,
+          '61 to 90 days' => 1,
+          'Total (persons moved into housing)' => 1,
+          'Data not collected' => 1,
+          'Total persons' => 2,
+        },
+      )
     end
   end
 
