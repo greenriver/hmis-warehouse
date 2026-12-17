@@ -8,8 +8,8 @@
     Clients with Unconfirmed Consent
   = render 'table', rows: @report.unconfirmed, show_signed_on: true
   %h3
-    Clients with Consent Expiring Within 30 Days
+    Clients with Consent Expiring Within #{GrdaWarehouse::WarehouseReports::ExpiringConsent::EXPIRING_WINDOW.in_days.to_i} Days
   = render 'table', rows: @report.expiring
   %h3
-    Clients with Consent Expired in the Last 180 Days
+    Clients with Consent Expired in the Last #{GrdaWarehouse::WarehouseReports::ExpiringConsent::EXPIRED_WINDOW.in_days.to_i} Days
   = render 'table', rows: @report.expired

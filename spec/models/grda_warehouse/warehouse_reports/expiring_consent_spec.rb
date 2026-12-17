@@ -94,6 +94,22 @@ RSpec.describe GrdaWarehouse::WarehouseReports::ExpiringConsent, type: :model do
       expect(report.unconfirmed.map(&:signed_on)).to eq([today - 1.month])
     end
 
+    it 'omits a client whose newest consent form is revoked' do
+      revoked = touch_file(consent_file(signed_on: today - 2.months), 5.days.ago).client
+      touch_file(consent_file(client: revoked, signed_on: today - 1.month, confirmed: true, revoked_at: today - 2.days), 2.days.ago)
+      live = consent_file(signed_on: today - 1.month).client
+
+      expect(ids(report.unconfirmed)).to eq([live.id])
+    end
+
+    it 'lists a client again when a form is uploaded after the revocation' do
+      client = touch_file(consent_file(signed_on: today - 2.months), 5.days.ago).client
+      touch_file(consent_file(client: client, signed_on: today - 1.month, confirmed: true, revoked_at: today - 3.days), 3.days.ago)
+      touch_file(consent_file(client: client, signed_on: today - 1.week), 1.day.ago)
+
+      expect(report.unconfirmed.map { |row| [row.client_id, row.signed_on] }).to eq([[client.id, today - 1.week]])
+    end
+
     it 'lists active releases expiring in the next 30 days' do
       today_roi = roi(create(:grda_warehouse_hud_client), expires_at: today)
       last_day_roi = roi(create(:grda_warehouse_hud_client), expires_at: today + 29.days)

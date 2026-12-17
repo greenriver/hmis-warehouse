@@ -27,7 +27,9 @@ module GrdaWarehouse::WarehouseReports
     # An unsigned form is dated by its upload.
     def unconfirmed
       @unconfirmed ||= begin
-        files = consent_files.unconfirmed.where(consent_revoked_at: nil).select(*FILE_COLUMNS).to_a
+        files = consent_files.unconfirmed.where(consent_revoked_at: nil).where(unconfirmed_window_condition).select(*FILE_COLUMNS).to_a
+        revoked = newest_form_revoked_client_ids(files.map(&:client_id).uniq)
+        files.reject! { |file| revoked.include?(file.client_id) }
         renewal_starts = active_full_rois.
           where(destination_client_id: files.map(&:client_id).uniq).
           pluck(:destination_client_id, :starts_at).to_h
@@ -92,10 +94,22 @@ module GrdaWarehouse::WarehouseReports
     private def expired_window_condition(window_start)
       table = GrdaWarehouse::ClientFile.arel_table
       if @release_duration == 'Use Expiration Date'
-        table[:expiration_date].gteq(window_start)
+        table[:expiration_date].between(window_start...@date)
       else
-        table[:consent_form_signed_on].gteq(window_start - GrdaWarehouse::Hud::Client.consent_validity_period)
+        period = GrdaWarehouse::Hud::Client.consent_validity_period
+        table[:consent_form_signed_on].between((window_start - period)...(@date - period))
       end
+    end
+
+    # Loose prefilter: the upload cutoff is a day early so a time-zone difference on the boundary day
+    # still reaches grantable?, which decides.
+    private def unconfirmed_window_condition
+      return Arel.sql('TRUE') unless @release_duration.in?(['One Year', 'Two Years'])
+
+      table = GrdaWarehouse::ClientFile.arel_table
+      cutoff = @date - GrdaWarehouse::Hud::Client.consent_validity_period
+      table[:consent_form_signed_on].gteq(cutoff).
+        or(table[:consent_form_signed_on].eq(nil).and(table[:created_at].gteq(cutoff - 1.day)))
     end
 
     # Under implied consent every client without a signed release holds an active partial ROI, so only
