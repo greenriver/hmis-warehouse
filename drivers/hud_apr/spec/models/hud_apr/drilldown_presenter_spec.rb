@@ -372,6 +372,10 @@ RSpec.describe HudApr::DrilldownPresenter, 'household member DOBs', type: :model
     { 'client_id' => client.id, 'dob' => dob, 'age' => age }.merge(extra.stringify_keys)
   end
 
+  def unlinked_client_id
+    create(:grda_warehouse_hud_client).id
+  end
+
   def build_record(members)
     report = create(:hud_reports_report_instance, user: user)
     create(
@@ -386,6 +390,13 @@ RSpec.describe HudApr::DrilldownPresenter, 'household member DOBs', type: :model
 
   def presenter_for(record, format: :html)
     described_class.new(HudApr::Fy2020::AprClient.where(id: record.id), record.report_instance, user, question: 'Question 7', format: format)
+  end
+
+  def display_members(record, format:)
+    user.policy_context.preload_client_dependencies(
+      [record.destination_client_id_for_pii] + described_class.household_member_client_ids([record]),
+    )
+    presenter_for(record, format: format).display_value(record, 'household_members')
   end
 
   def allow_download_pii(allowed)
@@ -417,7 +428,7 @@ RSpec.describe HudApr::DrilldownPresenter, 'household member DOBs', type: :model
             expect(output).not_to include(first_member_dob)
             expect(output).not_to include(second_member_dob)
             expect(output.scan('Redacted').size).to eq(2)
-            expect(output).to include('45').and include('15')
+            expect(CGI.unescapeHTML(output)).to include('"age" => 45').and include('"age" => 15')
           end
         end
 
@@ -463,8 +474,10 @@ RSpec.describe HudApr::DrilldownPresenter, 'household member DOBs', type: :model
     let!(:hmis_ds) { create(:hmis_primary_data_source) }
     let!(:hmis_user) { create(:hmis_user, data_source: hmis_ds) }
     let!(:restricted_source_client) { create(:hmis_hud_client, data_source: hmis_ds, first_name: 'Restricted', last_name: 'Client') }
+    let(:unrestricted_member) { member_hash(second_member_client, second_member_dob, age: 15, source_client_id: unlinked_client_id) }
 
     before do
+      allow_download_pii(true)
       grant_project_access(user, create(:role, can_view_projects: true, can_view_full_dob: true), [project], mode: :acl)
       GrdaWarehouse::WarehouseClient.create!(
         destination_id: first_member_client.id,
@@ -475,36 +488,88 @@ RSpec.describe HudApr::DrilldownPresenter, 'household member DOBs', type: :model
       restricted_source_client.mark_as_restricted!(user: hmis_user)
     end
 
+    def expect_only_first_member_redacted(record)
+      [:html, :xlsx].each do |format|
+        output = display_members(record, format: format)
+
+        expect(output).not_to include(first_member_dob)
+        expect(output).to include(second_member_dob)
+        expect(output.scan('Redacted').size).to eq(1)
+      end
+    end
+
     it 'redacts only the restricted member\'s DOB' do
-      record = build_record(
-        [
-          member_hash(first_member_client, first_member_dob, age: 45),
-          member_hash(second_member_client, second_member_dob, age: 15),
-        ],
-      )
+      record = build_record([member_hash(first_member_client, first_member_dob, age: 45), unrestricted_member])
 
-      output = presenter_for(record).display_value(record, 'household_members')
-
-      expect(output).not_to include(first_member_dob)
-      expect(output).to include(second_member_dob)
-      expect(output.scan('Redacted').size).to eq(1)
+      expect_only_first_member_redacted(record)
     end
 
     it 'redacts a restricted member stored with only a source client id' do
-      record = build_record(
-        [
-          { 'source_client_id' => restricted_source_client.id, 'dob' => first_member_dob, 'age' => 45 },
-          member_hash(second_member_client, second_member_dob, age: 15),
-        ],
-      )
-      presenter = presenter_for(record)
+      record = build_record([{ 'source_client_id' => restricted_source_client.id, 'dob' => first_member_dob, 'age' => 45 }, unrestricted_member])
 
-      output = presenter.display_value(record, 'household_members')
-
-      expect(output).not_to include(first_member_dob)
-      expect(output).to include(second_member_dob)
+      expect_only_first_member_redacted(record)
       all_fields_presenter = described_class.new(HudApr::Fy2020::AprClient.where(id: record.id), record.report_instance, user)
       expect(all_fields_presenter.display_value(record, 'dob')).to eq(hoh_dob)
+    end
+
+    it 'redacts a member whose restriction is only reachable from the stored source id' do
+      merged_away = create(:grda_warehouse_hud_client)
+      record = build_record(
+        [member_hash(merged_away, first_member_dob, age: 45, source_client_id: restricted_source_client.id), unrestricted_member],
+      )
+
+      expect_only_first_member_redacted(record)
+    end
+
+    it 'redacts a member with no client id when the row\'s client is restricted' do
+      hoh_source = create(:hmis_hud_client, data_source: hmis_ds)
+      GrdaWarehouse::WarehouseClient.create!(
+        destination_id: hoh_client.id,
+        source_id: hoh_source.id,
+        data_source_id: hmis_ds.id,
+        id_in_source: hoh_source.id.to_s,
+      )
+      hoh_source.mark_as_restricted!(user: hmis_user)
+      record = build_record([{ 'dob' => first_member_dob, 'age' => 45 }, unrestricted_member])
+
+      expect_only_first_member_redacted(record)
+    end
+  end
+
+  context 'with a member restricted only on the stored destination id' do
+    let(:user) { create(:acl_user) }
+    let(:source_data_source) { create(:grda_warehouse_data_source) }
+    let(:restricted_destination) { create(:grda_warehouse_hud_client) }
+    let(:source_client) { create(:grda_warehouse_hud_client, data_source: source_data_source) }
+
+    before do
+      allow_download_pii(true)
+      grant_project_access(user, create(:role, can_view_projects: true, can_view_full_dob: true), [project], mode: :acl)
+      link = GrdaWarehouse::WarehouseClient.create!(
+        destination_id: restricted_destination.id,
+        source_id: source_client.id,
+        data_source_id: source_data_source.id,
+        id_in_source: source_client.id.to_s,
+      )
+      DestinationClientRestriction.new(restricted_destination).restrict!(user: user)
+      link.update!(deleted_at: Time.current)
+    end
+
+    it 'redacts a member whose restriction is only on the stored destination id' do
+      record = build_record(
+        [
+          member_hash(restricted_destination, first_member_dob, age: 45, source_client_id: source_client.id),
+          member_hash(second_member_client, second_member_dob, age: 15, source_client_id: unlinked_client_id),
+        ],
+      )
+
+      [:html, :xlsx].each do |format|
+        output = display_members(record, format: format)
+
+        expect(output).not_to include(first_member_dob)
+        expect(output).to include(second_member_dob)
+        expect(output.scan('Redacted').size).to eq(1)
+      end
     end
   end
 end

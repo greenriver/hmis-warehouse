@@ -34,14 +34,14 @@ module HudApr
         members = record.try(:household_members)
         next [] unless members.is_a?(Array)
 
-        members.filter_map { |member| member_client_id(member) }
+        members.flat_map { |member| member_client_ids(member) }
       end.uniq
     end
 
-    def self.member_client_id(member)
-      return unless member.is_a?(Hash)
+    def self.member_client_ids(member)
+      return [] unless member.is_a?(Hash)
 
-      member['source_client_id'] || member['client_id']
+      [member['source_client_id'], member['client_id']].compact
     end
 
     def display_value(record, field_name)
@@ -307,7 +307,10 @@ module HudApr
       members.map do |member|
         next member unless member.is_a?(Hash) && member.key?('dob')
 
-        member_policy = pii_policy_for(record, client_id: self.class.member_client_id(member) || record.destination_client_id_for_pii)
+        # A restriction can sit on either stored id, so a restricted one decides.
+        ids = self.class.member_client_ids(member)
+        client_id = ids.find { |id| @user.policy_context.client_restricted?(id) } || ids.first || record.destination_client_id_for_pii
+        member_policy = pii_policy_for(record, client_id: client_id)
         member.merge('dob' => GrdaWarehouse::PiiProvider.viewable_dob(member['dob'], policy: member_policy))
       end
     end
