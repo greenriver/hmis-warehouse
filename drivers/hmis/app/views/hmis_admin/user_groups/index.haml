@@ -4,13 +4,7 @@
 = render 'hmis_admin/tabs', active_tab: :user_groups
 
 = render 'admin/user_groups/description', entity_type: 'HMIS'
-.d-flex.mb-4
-  = link_to new_hmis_admin_user_group_path, class: 'btn btn-primary mr-auto' do
-    %span.icon-plus
-    Add a User Group
-  .w-50.ml-auto
-    - @prompt = 'Search user groups...'
-    = render_generic_search_form prompt: @prompt
+= render 'admin/user_groups/index_toolbar', new_path: new_hmis_admin_user_group_path, sort: @sort
 - if @pagy.count.positive?
   = render 'common/pagination_top', item_name: 'user group'
   .table-responsive

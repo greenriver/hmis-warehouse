@@ -11,6 +11,7 @@ class Hmis::UserGroup < ApplicationRecord
   has_paper_trail
   include UserPermissionCache
   include HistoryDescriptions
+  include UserGroupSorting
 
   has_many :access_controls, inverse_of: :user_group
   has_many :user_group_members, class_name: '::Hmis::UserGroupMember', inverse_of: :user_group

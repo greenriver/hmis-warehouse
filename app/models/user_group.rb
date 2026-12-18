@@ -15,6 +15,7 @@ class UserGroup < ApplicationRecord
   has_paper_trail
   include UserPermissionCache
   include HistoryDescriptions
+  include UserGroupSorting
 
   has_many :access_controls, inverse_of: :user_group
   has_many :user_group_members, inverse_of: :user_group

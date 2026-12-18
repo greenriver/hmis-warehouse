@@ -179,6 +179,23 @@ RSpec.describe HmisUtil::JsonForms do
         end.to change(Hmis::Form::Definition.where(role: :INTAKE), :count).from(0).to(1)
       end
     end
+
+    it 'applies AZ disability table labels to every HUD assessment' do
+      described_class.new(env_key: 'az', data_source_id: data_source.id).seed_all
+
+      [:INTAKE, :UPDATE, :ANNUAL, :EXIT].each do |role|
+        definition = Hmis::Form::Definition.managed_in_version_control.
+          where(identifier: "base-#{role.to_s.downcase}", role: role).sole
+        items = {}
+        definition.walk_definition_nodes { |node| items[node['link_id']] = node }
+
+        expect(items.fetch('disability_table')['column_labels']).to eq(['Disabling Condition', 'Indefinite and Impairs']), "Expected column labels on #{role}"
+        expect(items.fetch('disability_info')['text']).to include("Select YES to 'Indefinite and Impairs'"), "Expected directions text on #{role}"
+        ['q_4_05_A', 'q_4_07_A', 'q_4_09_A', 'q_4_10_A'].each do |link_id|
+          expect(items.fetch(link_id)['text']).to eq('Indefinite and Impairs'), "Expected mobile label for #{link_id} on #{role}"
+        end
+      end
+    end
   end
 
   describe 'patches result in universal item visibility' do

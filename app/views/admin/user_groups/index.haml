@@ -3,13 +3,7 @@
   %h1= content_for :title
 
 = render 'admin/user_groups/description', entity_type: 'warehouse'
-.mb-4.d-flex
-  = link_to new_admin_user_group_path, class: 'btn btn-primary' do
-    %span.icon-plus
-    Add User Group
-  .w-50.ml-auto
-    - @prompt = 'Search user groups...'
-    = render_generic_search_form prompt: @prompt
+= render 'admin/user_groups/index_toolbar', new_path: new_admin_user_group_path, sort: @sort
 - if @pagy.count.positive?
   = render 'common/pagination_top', item_name: 'user group'
   .table-responsive

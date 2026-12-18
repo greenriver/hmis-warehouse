@@ -12,7 +12,8 @@ module Admin
     before_action :set_group, only: [:edit, :update, :destroy]
 
     def index
-      @groups = user_group_scope.without_source_entity.order(:name)
+      @sort = params[:sort].presence_in(UserGroupSorting::SORT_OPTIONS.keys) || UserGroupSorting::DEFAULT_SORT
+      @groups = user_group_scope.without_source_entity.sort_by_option(@sort)
       @groups = @groups.text_search(params[:q]) if params[:q].present?
       @pagy, @groups = pagy(@groups)
     end
