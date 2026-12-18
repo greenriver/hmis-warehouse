@@ -103,7 +103,8 @@ module Types
     def household_members
       household = load_ar_association(object.enrollment, :household)
       household_members = load_ar_association(household, :enrollments)
-      household_members
+      # Head of household first, then by id, so the order is stable across queries
+      household_members.sort_by { |member| [member.head_of_household? ? 0 : 1, member.id] }
     end
 
     def household_size
