@@ -69,7 +69,7 @@ RSpec.shared_context 'ce system test helper' do
 
   before do
     allow_any_instance_of(Hmis::Ce::Configuration).to receive(:enabled?).and_return(true)
-    sign_in(admin) # sign in as admin; use impersonation in tests to complete provider steps
+    sign_in(admin) # sign in as admin; use in_session_as in tests to complete provider steps
   end
 
   # Shared helper for completing a CE step. Yields to the block to allow for filling in custom fields.

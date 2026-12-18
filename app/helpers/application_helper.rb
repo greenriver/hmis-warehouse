@@ -624,7 +624,8 @@ module ApplicationHelper
     aria_label: nil,
     autofocus: true,
     input_type: 'search',
-    input_name: 'q'
+    input_name: 'q',
+    hidden_params: {}
   )
     raise ArgumentError, "Method must be 'get' or 'post'" unless ['get', 'post'].include?(method.to_s)
 
@@ -645,6 +646,7 @@ module ApplicationHelper
       url_for_options: url_for_options,
       form_options: form_options,
       input_attrs: input_attrs,
+      hidden_params: hidden_params,
     )
   end
 

@@ -16,6 +16,8 @@ require 'support/shared_contexts/timing_attack_mitigation_context'
 # Devise-only: drivers/hmis/config/routes.rb mounts Hmis::SessionsController under
 # AuthMethod.devise?; the jwt arm serves hmis/logout from Hmis::Idp::SessionsController instead.
 RSpec.describe 'Hmis::SessionsController', :devise_only, type: :request do
+  include SessionStoreHelpers
+
   let(:user) { create :user }
   let(:hmis_user) { user.as_hmis_user.tap(&:reload) }
   let(:user_2fa) { create :user_2fa }
@@ -72,6 +74,286 @@ RSpec.describe 'Hmis::SessionsController', :devise_only, type: :request do
 
       let(:post_auth_user) { hmis_user }
       include_context 'with post-authentication hooks'
+    end
+  end
+
+  describe 'Sign-out' do
+    let(:headers) { { 'HOST' => GraphqlHelpers::HMIS_HOSTNAME } }
+
+    # The payload has no id when nobody is signed in.
+    def user_payload
+      get hmis_user_path(format: :json), headers: headers
+      JSON.parse(response.body)
+    end
+
+    def signed_in_user_id
+      user_payload['id']
+    end
+
+    context 'when a request that read the session before sign-out writes it back afterwards' do
+      let!(:sid) do
+        hmis_login(user)
+        current_session_id
+      end
+      let!(:session_before_sign_out) { read_stored_session(sid) }
+
+      it 'signs out when nothing is written back (control)' do
+        expect(signed_in_user_id).to eq(user.id.to_s)
+        hmis_logout
+        expect(signed_in_user_id).to be_nil
+      end
+
+      it 'is signed out on the next request' do
+        expect(session_before_sign_out).to have_key('warden.user.hmis_user.key')
+        hmis_logout
+        write_stored_session(sid, session_before_sign_out)
+
+        expect(signed_in_user_id).to be_nil
+      end
+
+      it 'is rejected by the API on the next request' do
+        expect(session_before_sign_out).to have_key('warden.user.hmis_user.key')
+        hmis_logout
+        write_stored_session(sid, session_before_sign_out)
+
+        expect(api_query_response.status).to eq 401
+      end
+    end
+
+    context 'when a request fails CSRF verification and a write that began earlier restores the session' do
+      # Process-wide setting, off in the test environment; on only for the request under test.
+      def with_forgery_protection
+        original = ActionController::Base.allow_forgery_protection
+        ActionController::Base.allow_forgery_protection = true
+        yield
+      ensure
+        ActionController::Base.allow_forgery_protection = original
+      end
+
+      def send_with_bad_csrf_token
+        with_forgery_protection do
+          send(*request_args, headers: headers.merge('X-CSRF-Token' => 'not-the-session-token'))
+        end
+      end
+
+      shared_examples 'a CSRF failure that ends the session for good' do
+        it 'is signed out after the pre-failure session is written back' do
+          hmis_login(user)
+          sid = current_session_id
+          session_before_failure = read_stored_session(sid)
+          expect(session_before_failure).to have_key('warden.user.hmis_user.key')
+
+          send_with_bad_csrf_token
+          aggregate_failures do
+            expect(response).to have_http_status(:unauthorized)
+            expect(JSON.parse(response.body).dig('error', 'type')).to eq('unverified_request')
+          end
+          write_stored_session(sid, session_before_failure)
+
+          expect(signed_in_user_id).to be_nil
+        end
+
+        it 'leaves a session displaced by a newer sign-in alone' do
+          hmis_login(user)
+          displaced_sid = current_session_id
+          reset!
+          hmis_login(user)
+          newer_sid = current_session_id
+
+          cookies[session_cookie_key] = displaced_sid
+          send_with_bad_csrf_token
+          aggregate_failures do
+            expect(response).to have_http_status(:unauthorized)
+            expect(JSON.parse(response.body).dig('error', 'type')).to eq('unverified_request')
+          end
+          cookies[session_cookie_key] = newer_sid
+
+          expect(signed_in_user_id).to eq(user.id.to_s)
+        end
+      end
+
+      context 'with the sign-out endpoint' do
+        let(:request_args) { [:delete, destroy_hmis_user_session_path] }
+
+        it_behaves_like 'a CSRF failure that ends the session for good'
+      end
+
+      context 'with an Hmis::BaseController endpoint' do
+        let(:request_args) { [:post, hmis_impersonations_path] }
+
+        it_behaves_like 'a CSRF failure that ends the session for good'
+      end
+    end
+
+    context 'when the warehouse signs out on its own host' do
+      # One cookie jar per host, as a browser keeps them; the example's own session shares a single jar.
+      let(:hmis_browser) { open_session { |s| s.host! GraphqlHelpers::HMIS_HOSTNAME } }
+      let(:warehouse_browser) { open_session { |s| s.host! 'warehouse.example.com' } }
+
+      it 'leaves the HMIS session on the HMIS host signed in' do
+        hmis_browser.post hmis_user_session_path(hmis_user: { email: user.email, password: user.password })
+        warehouse_browser.post user_session_path(user: { email: user.email, password: user.password })
+
+        warehouse_browser.post session_keepalive_path, xhr: true
+        expect(warehouse_browser.response).to have_http_status(:ok)
+
+        warehouse_browser.delete destroy_user_session_path
+        warehouse_browser.post session_keepalive_path, xhr: true
+        warehouse_unauthorized = warehouse_browser.response.status
+        hmis_browser.get hmis_user_path(format: :json)
+
+        aggregate_failures do
+          expect(warehouse_unauthorized).to eq(401)
+          expect(JSON.parse(hmis_browser.response.body)['id']).to eq(user.id.to_s)
+        end
+      end
+    end
+
+    context 'when the session was displaced by a newer sign-in of the same user' do
+      it 'leaves the newer session signed in' do
+        hmis_login(user)
+        displaced_sid = current_session_id
+        reset!
+        hmis_login(user)
+        newer_sid = current_session_id
+        expect(newer_sid).not_to eq(displaced_sid)
+
+        cookies[session_cookie_key] = displaced_sid
+        hmis_logout
+        cookies[session_cookie_key] = newer_sid
+
+        expect(signed_in_user_id).to eq(user.id.to_s)
+      end
+    end
+
+    context 'when the warehouse and HMIS share a host' do
+      def sign_in_warehouse
+        post user_session_path(user: { email: user.email, password: user.password }), headers: headers
+      end
+
+      # The warehouse keepalive answers 401 without a signed-in warehouse user.
+      def warehouse_signed_in?
+        post session_keepalive_path, xhr: true, headers: headers
+        response.status == 200
+      end
+
+      def sign_in_both_scopes
+        hmis_login(user)
+        sign_in_warehouse
+      end
+
+      context 'when a request that read the session before a warehouse sign-out writes it back afterwards' do
+        let!(:sid) do
+          sign_in_both_scopes
+          current_session_id
+        end
+        let!(:session_before_sign_out) { read_stored_session(sid) }
+
+        it 'signs out the HMIS session when nothing is written back (control)' do
+          expect(signed_in_user_id).to eq(user.id.to_s)
+          delete destroy_user_session_path, headers: headers
+
+          expect(signed_in_user_id).to be_nil
+        end
+
+        it 'keeps the HMIS session signed out' do
+          expect(session_before_sign_out).to have_key('warden.user.hmis_user.key')
+          delete destroy_user_session_path, headers: headers
+          write_stored_session(sid, session_before_sign_out)
+
+          expect(signed_in_user_id).to be_nil
+        end
+      end
+
+      it 'leaves the newer HMIS session signed in when a displaced session signs out through the warehouse' do
+        sign_in_both_scopes
+        displaced_sid = current_session_id
+        reset!
+        sign_in_both_scopes
+        newer_sid = current_session_id
+        expect(newer_sid).not_to eq(displaced_sid)
+
+        cookies[session_cookie_key] = displaced_sid
+        delete destroy_user_session_path, headers: headers
+        cookies[session_cookie_key] = newer_sid
+
+        expect(signed_in_user_id).to eq(user.id.to_s)
+      end
+
+      it 'leaves the warehouse session signed in after an HMIS sign-out' do
+        sign_in_both_scopes
+        expect(warehouse_signed_in?).to be(true)
+
+        hmis_logout(headers: headers)
+
+        aggregate_failures do
+          expect(signed_in_user_id).to be_nil
+          expect(warehouse_signed_in?).to be(true)
+        end
+      end
+    end
+
+    context 'when an impersonating admin signs out' do
+      let(:user_group) { create(:hmis_user_group) }
+      let(:admin) do
+        create(:hmis_user, data_source: ds1).tap do |u|
+          create_access_control(u, ds1, with_permission: [:can_impersonate_users], user_group: user_group)
+        end
+      end
+      let(:target) { create(:hmis_user, data_source: ds1).tap { |u| user_group.add(u) } }
+      let(:next_user) { create(:hmis_user, data_source: ds1) }
+
+      it 'does not leave the next user on the same browser impersonating' do
+        hmis_login(admin)
+        post hmis_impersonations_path, params: { user_id: target.id }, headers: headers
+        expect(signed_in_user_id).to eq(target.id.to_s)
+        hmis_logout
+        expect(read_stored_session(current_session_id)).not_to have_key('impersonated_hmis_user_id')
+
+        hmis_login(next_user)
+
+        payload = user_payload
+        aggregate_failures do
+          expect(payload['id']).to eq(next_user.id.to_s)
+          expect(payload['impersonating']).to be(false)
+        end
+      end
+
+      it 'keeps the impersonated user\'s own session signed in and ends the admin session for good' do
+        hmis_login(target)
+        target_sid = current_session_id
+        reset!
+
+        hmis_login(admin)
+        admin_sid = current_session_id
+        post hmis_impersonations_path, params: { user_id: target.id }, headers: headers
+        session_before_sign_out = read_stored_session(admin_sid)
+        expect(session_before_sign_out).to include('warden.user.hmis_user.key', 'impersonated_hmis_user_id' => target.id)
+        hmis_logout
+
+        write_stored_session(admin_sid, session_before_sign_out)
+        admin_session_user_id = signed_in_user_id
+        cookies[session_cookie_key] = target_sid
+        target_session_user_id = signed_in_user_id
+
+        expect([admin_session_user_id, target_session_user_id]).to eq([nil, target.id.to_s])
+      end
+
+      it 'does not leave the next user impersonating when the session left the signed-in state without a sign-out' do
+        hmis_login(admin)
+        post hmis_impersonations_path, params: { user_id: target.id }, headers: headers
+        stored = read_stored_session(current_session_id)
+        expect(stored).to have_key('impersonated_hmis_user_id')
+        write_stored_session(current_session_id, stored.except('warden.user.hmis_user.key', 'warden.user.hmis_user.session'))
+
+        hmis_login(next_user)
+
+        payload = user_payload
+        aggregate_failures do
+          expect(payload['id']).to eq(next_user.id.to_s)
+          expect(payload['impersonating']).to be(false)
+        end
+      end
     end
   end
 

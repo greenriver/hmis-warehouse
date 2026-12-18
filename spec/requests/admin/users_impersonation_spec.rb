@@ -92,6 +92,36 @@ RSpec.describe 'Admin user impersonation and Superset sessions', type: :request 
       end
     end
 
+    describe 'Stop impersonating when a request that read the session earlier writes it back afterwards' do
+      include SessionStoreHelpers
+
+      # The keepalive answers 401 without a signed-in user.
+      def signed_in?
+        post session_keepalive_path, xhr: true
+        response.status == 200
+      end
+
+      let!(:sid) do
+        become(target)
+        current_session_id
+      end
+      let!(:session_while_impersonating) { read_stored_session(sid) }
+
+      it 'keeps the admin signed in when nothing is written back (control)' do
+        post stop_impersonating_admin_users_path
+
+        expect(signed_in?).to be(true)
+      end
+
+      it 'signs the session out instead of resuming the impersonation' do
+        expect(session_while_impersonating).to include('impersonated_user_id' => target.id)
+        post stop_impersonating_admin_users_path
+        write_stored_session(sid, session_while_impersonating)
+
+        expect(signed_in?).to be(false)
+      end
+    end
+
     describe 'sign-out while impersonating' do
       it 'redirects through the Superset logout after a Superset login, even when neither user has Superset access' do
         stub_superset(available: true)
@@ -152,6 +182,14 @@ RSpec.describe 'Admin user impersonation and Superset sessions', type: :request 
       stub_superset(available: true, user_access: [admin, target])
 
       become(target)
+
+      expect(response).to redirect_to(root_path)
+    end
+
+    it 'redirects Stop impersonating to root under JWT' do
+      become(target)
+
+      post stop_impersonating_admin_users_path
 
       expect(response).to redirect_to(root_path)
     end

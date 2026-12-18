@@ -13,7 +13,8 @@ class HmisAdmin::UserGroupsController < ApplicationController
   before_action :set_user_group, only: [:edit, :update, :destroy]
 
   def index
-    @user_groups = user_group_scope.order(:name)
+    @sort = params[:sort].presence_in(UserGroupSorting::SORT_OPTIONS.keys) || UserGroupSorting::DEFAULT_SORT
+    @user_groups = user_group_scope.sort_by_option(@sort)
     @user_groups = @user_groups.text_search(params[:q]) if params[:q].present?
     @pagy, @user_groups = pagy(@user_groups)
   end

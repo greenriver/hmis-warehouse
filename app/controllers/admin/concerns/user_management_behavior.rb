@@ -79,6 +79,9 @@ module Admin
 
       def stop_impersonating
         stop_impersonating_user
+        # A copy of the session still impersonating, written back by a request that began earlier, is
+        # signed out on its next request instead of resuming the impersonation.
+        renew_session_token
         redirect_after_impersonation_change
       end
 

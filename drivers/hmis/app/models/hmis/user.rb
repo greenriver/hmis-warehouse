@@ -76,6 +76,10 @@ class Hmis::User < ApplicationRecord
   end
   alias_attribute(:unique_session_id, :hmis_unique_session_id)
 
+  def unique_session_id_column
+    :hmis_unique_session_id
+  end
+
   # load a hash of global permission names (e.g. 'can_view_all_reports')
   # to a boolean true if the user has the permission through one
   # of their roles

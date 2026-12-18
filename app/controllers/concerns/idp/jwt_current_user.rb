@@ -119,6 +119,12 @@ module Idp::JwtCurrentUser
       nil # no-op for jwt: L2/MFA assurance is gated upstream by the IdP, not the warehouse
     end
 
+    # no-op under JWT: there is no warehouse-side session token to renew. Admin::Concerns::UserManagementBehavior
+    # calls it on both arms.
+    def renew_session_token
+      nil
+    end
+
     # Devise (unloaded on this arm) is what defines devise_controller?; stub it false so the
     # Devise-only before_action :configure_permitted_parameters no-ops instead of raising.
     def devise_controller?

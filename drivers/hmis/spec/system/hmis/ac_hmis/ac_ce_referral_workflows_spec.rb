@@ -179,7 +179,7 @@ RSpec.feature 'AC CE Referral Workflows', type: :system do
       end
 
       # Provider opens referral and completes the Provider Outcome task
-      with_user_impersonated(provider.id) do
+      in_session_as(provider) do
         confirm_provider_functionality(
           client_name: 'Alice A',
           previous_step_name: 'Admin Assign',
@@ -344,8 +344,8 @@ RSpec.feature 'AC CE Referral Workflows', type: :system do
       expect(event.referral_result).to be_nil
 
       # Provider Outcome step is now available but unassigned.
-      # Impersonate Paul Provider. Since they are not assigned, they can't see the referral yet
-      with_user_impersonated(provider.id) do
+      # As Paul Provider in a separate session. Since they are not assigned, they can't see the referral yet
+      in_session_as(provider) do
         click_link 'Dashboard'
         expect(page).to have_content('PAUL PROVIDER HMIS Dashboard')
         expect(page).to have_content('No referral tasks assigned to you')
@@ -364,8 +364,8 @@ RSpec.feature 'AC CE Referral Workflows', type: :system do
     it 'completes the happy path' do
       ce_staff_complete_initial_steps
 
-      # Impersonate Paul Provider and verify they can see the referral
-      with_user_impersonated(provider.id) do
+      # As Paul Provider in a separate session, verify they can see the referral
+      in_session_as(provider) do
         confirm_provider_functionality(
           client_name: 'Alice A',
           previous_step_name: 'Initial Review',
@@ -396,8 +396,8 @@ RSpec.feature 'AC CE Referral Workflows', type: :system do
     it 'completes the denial -> send back path' do
       ce_staff_complete_initial_steps
 
-      # Impersonate Paul Provider and verify they can see the referral
-      with_user_impersonated(provider.id) do
+      # As Paul Provider in a separate session, verify they can see the referral
+      in_session_as(provider) do
         confirm_provider_functionality(
           client_name: 'Alice A',
           previous_step_name: 'Initial Review',
@@ -429,7 +429,7 @@ RSpec.feature 'AC CE Referral Workflows', type: :system do
 
       expect(page).to have_content('Provider Outcome (Second Attempt)')
 
-      with_user_impersonated(provider.id) do
+      in_session_as(provider) do
         expect(page).to have_content('Provider Outcome (Second Attempt) Available Today Assigned to you')
 
         complete_ce_step('Provider Outcome (Second Attempt)') do
@@ -447,8 +447,8 @@ RSpec.feature 'AC CE Referral Workflows', type: :system do
     it 'completes the change provider outcome => denied path' do
       ce_staff_complete_initial_steps
 
-      # Impersonate Paul Provider and verify they can see the referral
-      with_user_impersonated(provider.id) do
+      # As Paul Provider in a separate session, verify they can see the referral
+      in_session_as(provider) do
         confirm_provider_functionality(
           client_name: 'Alice A',
           previous_step_name: 'Initial Review',

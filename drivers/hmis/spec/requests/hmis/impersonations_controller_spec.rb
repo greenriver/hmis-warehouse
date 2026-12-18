@@ -97,4 +97,38 @@ RSpec.describe Hmis::ImpersonationsController, type: :request do
       expect(controller.current_hmis_user).to eq(admin_user)
     end
   end
+
+  # Devise-only: under JWT the session holds no session_limitable token.
+  describe 'DELETE /destroy when a request that read the session earlier writes it back afterwards', :devise_only do
+    include SessionStoreHelpers
+
+    # The payload has no id when nobody is signed in.
+    def signed_in_user_id
+      get hmis_user_path(format: :json), headers: headers
+      JSON.parse(response.body)['id']
+    end
+
+    let!(:sid) do
+      hmis_login admin_user
+      current_session_id
+    end
+    let!(:session_while_impersonating) do
+      post hmis_impersonations_path, params: { user_id: target_user.id }, headers: headers
+      read_stored_session(sid)
+    end
+
+    it 'keeps the admin signed in when nothing is written back (control)' do
+      delete hmis_impersonations_path, headers: headers
+
+      expect(signed_in_user_id).to eq(admin_user.id.to_s)
+    end
+
+    it 'signs the session out instead of resuming the impersonation' do
+      expect(session_while_impersonating).to include('impersonated_hmis_user_id' => target_user.id)
+      delete hmis_impersonations_path, headers: headers
+      write_stored_session(sid, session_while_impersonating)
+
+      expect(signed_in_user_id).to be_nil
+    end
+  end
 end

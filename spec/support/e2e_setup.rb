@@ -40,15 +40,22 @@ RSpec.shared_context 'SystemSpecHelper' do
     assert_text user.full_name # user's name should appear in the header
 
     # Refresh page to address intermittent "_cuprite is not defined" failures on CI https://github.com/rubycdp/cuprite/issues/219
-    page.driver.wait_for_network_idle
+    wait_for_network_quiet
     page.driver.refresh
     assert_text user.full_name
+    signed_in_user_ids[Capybara.session_name] = user.id
+  end
+
+  # User id last signed in through sign_in, by Capybara session name.
+  def signed_in_user_ids
+    @signed_in_user_ids ||= {}
   end
 
   def sign_out
     find('#userMenuToggle').click
     # FIXME: sign out button needs a11y
     find('span', text: 'Sign Out').click
+    signed_in_user_ids.delete(Capybara.session_name)
   end
 
   def set_hidden_field_value(id, value)
@@ -172,66 +179,70 @@ RSpec.shared_context 'SystemSpecHelper' do
     checkbox_label.find('input[type="checkbox"]', visible: :all).click
   end
 
-  # Impersonate the given user by making an API call to the impersonation endpoint using JS fetch,
-  # instead of navigating to the Admin page and impersonating the user manually.
-  # (impersonate_hmis_user can't be used directly outside of the impersonations controller)
-  def with_user_impersonated(user_id)
-    user = Hmis::User.find(user_id)
-
-    # Same in-flight session write-back race as the DELETE in the ensure block below
-    page.driver.wait_for_network_idle
-
-    # Make a POST request to start impersonation using JavaScript fetch
-    result = page.evaluate_async_script(<<~JS)
-      const done = arguments[arguments.length - 1];
-      const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content;
-      fetch('/hmis/impersonations', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-CSRF-Token': csrfToken,
-        },
-        body: JSON.stringify({ user_id: #{user.id} })
-      }).then(async (r) => {
-        const body = await r.text();
-        done({ ok: r.ok, status: r.status, body: body });
-      });
-    JS
-    raise "Failed to start impersonation: #{result['status']} #{result['body']}" unless result['ok']
-
-    visit current_path # reload the page
-    page.driver.wait_for_network_idle
-    expect(page).to have_content("Acting as #{user.full_name}")
-
-    begin
-      yield
-    ensure
-      # Let the page's in-flight requests finish first. Each authenticated request writes the whole
-      # session back when it completes, so one that loaded the session before the DELETE and
-      # finishes after it would put the impersonation back.
-      page.driver.wait_for_network_idle
-
-      # Stop impersonating by making a DELETE request
-      true_user_payload = page.evaluate_async_script(<<~JS)
-        const done = arguments[arguments.length - 1];
-        const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content;
-        fetch('/hmis/impersonations', {
-          method: 'DELETE',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-CSRF-Token': csrfToken,
-          }
-        }).then(async (r) => done(r.ok ? await r.json() : null));
-      JS
-      raise 'Failed to stop impersonation' unless true_user_payload
-
-      visit current_path # reload the page
-      page.driver.wait_for_network_idle
-      # Assert on the true user's name rather than the absence of "Acting as": a negative
-      # assertion passes immediately while the SPA is still loading.
-      expect(page).to have_content(true_user_payload['name'])
-      expect(page).not_to have_content("Acting as #{user.full_name}")
+  def wait_for_network_quiet(quiet_for: 0.5, timeout: Capybara.default_max_wait_time)
+    network = page.driver.browser.network
+    deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + timeout
+    quiet_since = nil
+    loop do
+      now = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+      if network.idle?
+        quiet_since ||= now
+        return if now - quiet_since >= quiet_for
+      else
+        quiet_since = nil
+      end
+      if now > deadline
+        pending = network.traffic.select(&:pending?).map { |exchange| exchange.request&.url }
+        raise E2eTests::NetworkStillBusy, "Network still busy after #{timeout}s: #{pending.join(', ')}"
+      end
+      sleep 0.05
     end
+  end
+
+  def current_request_path
+    URI.parse(current_url).request_uri
+  end
+
+  # Run the block as another user in a separate browser session with its own cookies. That session
+  # is shared across calls and signs in again only when the user changes. The calling session stays
+  # signed in as it was and is reloaded afterward so it shows what the block changed.
+  # The block must leave that session signed in as `user`; the next call for the same user skips sign-in.
+  # If the block raises, the reload is skipped. A failed expectation, missing element, browser error or
+  # busy network in the extra session, during sign-in or in the block, saves a screenshot of the extra
+  # session next to the failure screenshot of the calling session.
+  # `user` must differ from the calling session's user: session_limitable signs out the older session.
+  def in_session_as(user)
+    raise ArgumentError, "in_session_as: the calling session is already signed in as user #{user.id}" if signed_in_user_ids[Capybara.session_name] == user.id
+
+    return_path = current_request_path
+
+    Capybara.using_driver(E2eTests::EXTRA_SESSION_DRIVER_NAME) do
+      Capybara.using_session(:extra_session) do
+        unless signed_in_user_ids[Capybara.session_name] == user.id
+          # Clears the previous user's cookies. Its wait for pending requests and server-error check
+          # do nothing here: requests reach the server started by the first session, not this one's.
+          reset_session!
+          sign_in(user)
+        end
+        visit return_path
+        yield
+      rescue RSpec::Expectations::ExpectationNotMetError, Capybara::ElementNotFound, Ferrum::Error, E2eTests::NetworkStillBusy
+        save_extra_session_screenshot(user)
+        raise
+      end
+    end
+
+    visit return_path
+    wait_for_network_quiet
+  end
+
+  def save_extra_session_screenshot(user)
+    FileUtils.mkdir_p(File.join(Capybara.save_path, 'screenshots'))
+    # A relative path is resolved under Capybara.save_path.
+    page.save_screenshot("screenshots/failures_extra_session_user_#{user.id}_#{Time.current.to_i}.png") # rubocop:disable Lint/Debugger
+  rescue Ferrum::Error, SystemCallError => e
+    # A failed screenshot logs a warning and does not replace the original failure.
+    warn "Extra-session screenshot failed: #{e.class}: #{e.message}"
   end
 
   def with_hidden
