@@ -18,15 +18,14 @@
 module Hmis::Ce
   class ProcessPoolsJob < BaseJob
     include NotifierConfig
+    include Hmis::Ce::SelfSchedulingJob
 
     queue_as ENV.fetch('DJ_LONG_QUEUE_NAME', :long_running)
 
-    # Enqueues the job only if no other instance is currently queued or running.
-    # This prevents job queue buildup while ensuring the processing continues.
-    #
-    # @param args [Hash] Arguments to pass to perform_later
-    def self.enqueue_if_not_already_running(...)
-      perform_later(...) if Delayed::Job.jobs_for_class(name).empty?
+    # The job stops rescheduling itself when no pools are dirty, so the hourly safety net
+    # only starts a new one when there is work to do.
+    def self.should_enqueue?
+      Hmis::Ce::ChangeMarker.dirty.pools.exists?
     end
 
     # Processes batches of dirty candidate pools for CE eligibility updates.
@@ -128,11 +127,6 @@ module Hmis::Ce
       end
 
       max_processed_trackable_id ? max_processed_trackable_id + 1 : 0
-    end
-
-    def with_lock(&block)
-      lock_name = self.class.name.to_s
-      ::GrdaWarehouseBase.with_advisory_lock(lock_name, timeout_seconds: 0, &block)
     end
 
     private

@@ -81,7 +81,30 @@ RSpec.describe Hmis::Ce::ProcessClientsJob, type: :job do
   end
 
   it_behaves_like 'a self-scheduling job', wait_time: 1.minute
-  it_behaves_like 'a job that can be enqueued if not already running', wait_time: 1.minute
+  it_behaves_like 'a self-scheduling job with hourly recovery',
+                  wait_time: 1.minute,
+                  lock_held_hook: :reconcile_untracked_clients
+
+  describe '.ensure_running' do
+    before { Delayed::Job.delete_all }
+
+    it 'enqueues when no row exists' do
+      expect { described_class.ensure_running(wait_time: 1.minute) }.
+        to have_enqueued_job(described_class).with(wait_time: 1.minute)
+    end
+  end
+
+  describe 'maintenance task alerting' do
+    it 'sets a 3 hour completion alert threshold' do
+      described_class.perform_now
+
+      task_table = GrdaWarehouse::Tasks::SystemMaintenanceTask.arel_table
+      task = GrdaWarehouse::Tasks::SystemMaintenanceTask.
+        where(task_table[:name].matches('Hmis::Ce::ProcessClientsJob#%')).
+        sole
+      expect(task.completion_alert_minutes).to eq(180)
+    end
+  end
 
   context 'with dangling markers' do
     it 'removes markers for deleted clients' do

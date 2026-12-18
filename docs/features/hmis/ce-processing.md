@@ -4,6 +4,7 @@ sources:
   - drivers/hmis/app/models/concerns/hmis/mark_client_as_dirty_behavior.rb
   - drivers/hmis/app/jobs/hmis/ce/process_pools_job.rb
   - drivers/hmis/app/jobs/hmis/ce/process_clients_job.rb
+  - drivers/hmis/app/jobs/hmis/ce/self_scheduling_job.rb
   - drivers/hmis/app/models/hmis/ce/match/candidate_pool_builder.rb
   - drivers/hmis/app/models/hmis/ce/referral.rb
   - drivers/hmis/app/models/hmis/project_ce_config.rb
@@ -24,7 +25,7 @@ This is achieved through a versioning system managed by the `Hmis::Ce::ChangeMar
 
 - **`Hmis::Ce::ChangeMarker`**: A polymorphic model that tracks the state of other records (currently `GrdaWarehouse::Hud::Client` and `Hmis::Ce::Match::CandidatePool`). It uses `current_version` and `processed_version` to determine if a record is "dirty."
 - **`Hmis::Ce::Match::CandidatePoolBuilder`**: A service object that serves as the main component for maintaining candidate pools. It is triggered synchronously by model callbacks and a daily Rake task to create pools and associate them with `UnitGroup`s.
-- **`Hmis::Ce::ProcessPoolsJob`**: A self-scheduling job that processes dirty candidate pools on the long-running queue. It is enqueued by the `CandidatePoolBuilder` or the nightly Rake task.
+- **`Hmis::Ce::ProcessPoolsJob`**: A self-scheduling job that processes dirty candidate pools on the long-running queue. It is enqueued by the `CandidatePoolBuilder`, the nightly Rake task, and the hourly task when dirty pools exist and no job is pending.
 - **`Hmis::Ce::ProcessClientsJob`**: A self-scheduling job that processes dirty clients on the short-running queue for fast updates. It uses non-blocking per-pool locks to coordinate with the pool processor.
 - **`Hmis::MarkClientAsDirtyBehavior`**: A concern included in various HUD models to automatically mark a client as dirty whenever their data is saved. Enrollment and Exit changes also mark the other open members of the affected household.
 - **`Hmis::Ce::Match::UnitGroupRuleResolver` & `Hmis::Ce::Match::CandidatePoolRepository`**: Service classes used by the builder to resolve rule hierarchies and manage the persistence of candidate pools.
@@ -39,7 +40,7 @@ The following table summarizes the key events that trigger actions within the CE
 | **`Rule` or `UnitGroup` is created/updated/destroyed**   | An ActiveRecord callback acquires a lock and runs `CandidatePoolBuilder.call`. The builder creates/updates pools, associates them with unit groups, and marks any newly created pools as dirty.                 | `CandidatePoolBuilder` enqueues `ProcessPoolsJob` to evaluate the newly dirtied pools.              |
 | **`markUnitsAvailable` mutation is called**              | A new `Opportunity` is created. | None directly. The associated pool is processed by `ProcessPoolsJob` when it is marked dirty.     |
 | **Nightly Cron Task** (`driver:hmis:ce_candidate_pool_builder`) | The Rake task acquires a maintenance lock and runs `CandidatePoolBuilder.call(force_reprocessing: true)`. This rebuilds all pool associations and marks all existing `CandidatePool` records as dirty. | The builder enqueues `ProcessPoolsJob` to re-evaluate all pools. |
-| **Hourly Cron Task** (`grda_warehouse:hourly`) | None. | Ensures `ProcessClientsJob` is running via `enqueue_if_not_already_running`. |
+| **Hourly Cron Task** (`grda_warehouse:hourly`) | None. | Calls `ensure_running` on `ProcessClientsJob` and `ProcessPoolsJob` to recover a job left locked by a dead worker, or enqueue one when none is pending. |
 
 ### Workflow
 
@@ -118,7 +119,7 @@ The CE system uses two specialized jobs that run concurrently for optimal perfor
 - When a pool is locked by this job, client processing will skip it gracefully
 
 **`Hmis::Ce::ProcessClientsJob` (Client Processing)**
-- Runs on the default queue with shorter intervals (e.g., 2 minutes) for fast updates
+- Runs on the short-running queue with shorter intervals (e.g., 2 minutes) for fast updates
 - Processes client eligibility changes quickly (evaluating a single client against all pools)
 - Uses non-blocking advisory locks - skips pools that are busy being processed
 - Provides low-latency updates for client-matching scenarios
@@ -128,7 +129,7 @@ The CE system uses two specialized jobs that run concurrently for optimal perfor
 - Per-pool advisory locks coordinate access between the two jobs safely
 - Both jobs include data integrity safeguards to ensure all records have change markers
 - Self-scheduling: jobs re-enqueue themselves with configurable delays after batch completion
-- Cron calls `enqueue_if_not_already_running` periodically to ensure jobs remain active
+- The hourly task calls `ensure_running` (`Hmis::Ce::SelfSchedulingJob`) to keep both chains alive. A worker killed mid-run leaves its delayed job locked until `Delayed::Worker.max_run_time`. `ensure_running` unlocks such a job, so a worker reruns it with its original arguments, when it has been locked longer than a 5-minute grace period and no session holds the job's advisory lock. A run whose DB connection dropped and reconnected no longer holds the lock and can be recovered while still running; the resulting duplicate chain ends the first time two runs overlap.
 
 #### 3. Integration with Application Models
 
