@@ -17,7 +17,7 @@ class HmisCsvImporter::ImportStopsController < ApplicationControllerV2
     # The importer writes its importing status under this same row lock, so a stop is either
     # recorded before ingest starts or refused here.
     outcome = job.with_lock do
-      @import.importer_log&.reload if @import.has_attribute?('importer_log_id')
+      @import.reload
       if job.cancellation_requested_at.present?
         :already_requested
       elsif @import.past_stop_cutoff?

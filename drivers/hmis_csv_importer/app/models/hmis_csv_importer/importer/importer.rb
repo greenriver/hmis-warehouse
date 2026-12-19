@@ -155,8 +155,8 @@ module HmisCsvImporter::Importer
 
     # Needs to return an import_log instance
     def import!(import_log = nil)
-      start_import
       @import_log = import_log
+      start_import
       log_timing :analyze_tables
       log_timing :pre_process!
       log_timing :validate_data_set!
@@ -1769,6 +1769,7 @@ module HmisCsvImporter::Importer
       db_transaction do
         importer_log.update(status: :started, started_at: Time.current)
         @loader_log.update(importer_log_id: importer_log.id)
+        @import_log&.update!(importer_log: importer_log)
         @started_at = Time.current
         log("Starting import for #{hash_as_log_str log_ids}.")
       end

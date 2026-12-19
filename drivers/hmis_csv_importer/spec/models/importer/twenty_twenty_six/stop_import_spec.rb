@@ -11,7 +11,7 @@ require 'rails_helper'
 # Sets cancellation_requested_at on stop_row_id's delayed_jobs row when the importer enters
 # stop_at, before the original method runs. Inert while stop_row_id is nil.
 module StopImportSpecHook
-  mattr_accessor :stop_row_id, :stop_at
+  mattr_accessor :stop_row_id, :stop_at, :cutoff_seen
 
   def self.request_stop(point)
     return unless stop_row_id && stop_at == point
@@ -25,6 +25,7 @@ module StopImportSpecHook
   end
 
   def mark_tree_as_dead
+    StopImportSpecHook.cutoff_seen = GrdaWarehouse::ImportLog.where(data_source_id: @data_source.id).order(:id).last.past_stop_cutoff?
     StopImportSpecHook.request_stop(:mark_tree_as_dead)
     super
   end
@@ -132,6 +133,7 @@ RSpec.describe 'Stopping an HMIS CSV import', type: :model do
     after(:all) do
       StopImportSpecHook.stop_at = nil
       StopImportSpecHook.stop_row_id = nil
+      StopImportSpecHook.cutoff_seen = nil
       Delayed::Job.where(id: @job.provider_job_id).delete_all
       HmisCsvImporter::Utility.clear!
       GrdaWarehouse::Utility.clear!
@@ -231,6 +233,10 @@ RSpec.describe 'Stopping an HMIS CSV import', type: :model do
 
     it 'applies the removals' do
       expect(GrdaWarehouse::Hud::Enrollment.only_deleted.where(data_source_id: @data_source.id, EnrollmentID: removed_enrollment_id).count).to eq(1)
+    end
+
+    it 'reports the stop cutoff as passed while the first run of its import log is still ingesting' do
+      expect(StopImportSpecHook.cutoff_seen).to be(true)
     end
   end
 
