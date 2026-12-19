@@ -12,6 +12,10 @@ module Importing::HudZip
     queue_as ENV.fetch('DJ_IMPORT_EXPORT_QUEUE_NAME', :import_export)
     WAIT_MINUTES = 15
 
+    def self.interruptible?
+      true
+    end
+
     def supports_idempotent_retry?
       false
     end
@@ -31,6 +35,7 @@ module Importing::HudZip
           dry_run: dry_run,
           source_id_override: source_id_override,
         )
+        importer.active_job = self
         importer.import!
         lock_obtained = true
       end

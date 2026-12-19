@@ -26,6 +26,10 @@ module Importing::HudZip
       requeue_at(Time.current + WAIT_MINUTES.minutes, "Import of Data Source: #{data_source_id} already running...re-queuing resume for #{WAIT_MINUTES} minutes from now") unless lock_obtained
     end
 
+    def self.interruptible?
+      true
+    end
+
     def max_attempts
       1
     end
@@ -34,15 +38,20 @@ module Importing::HudZip
       importer_log = HmisCsvImporter::Importer::ImporterLog.find(import.importer_log_id)
       return unless importer_log.resuming?
 
+      import.upload&.update!(delayed_job_id: provider_job_id) if provider_job_id.present?
       import.update!(completed_at: nil)
       importer = HmisCsvImporter::Importer::Importer.new(
         loader_id: import.loader_log.id,
         data_source_id: import.data_source_id,
       )
       importer.importer_log = importer_log
+      importer.active_job = self
       importer.resume!
       # The importer only updates its own log on resume; nothing else sets the import's completed_at.
       import.update!(completed_at: Time.current) if importer_log.reload.status.to_s == 'complete'
+    rescue ApplicationJob::JobCancelled
+      import.update!(completed_at: Time.current)
+      raise
     end
   end
 end

@@ -204,4 +204,36 @@ RSpec.describe 'Stopping an HMIS CSV import', type: :model do
       expect(GrdaWarehouse::Hud::Enrollment.only_deleted.where(data_source_id: @data_source.id, EnrollmentID: removed_enrollment_id).count).to eq(1)
     end
   end
+
+  context 'when a resumed import is stopped' do
+    include_context 'with a clean warehouse'
+
+    before(:all) do
+      import_hmis_csv_fixture(full_fixture, data_source: @data_source, version: 'AutoMigrate', run_jobs: false, stop_version: '2026', dry_run: true)
+      @import = import_log_for(@data_source)
+      @import.update_column(:completed_at, 1.hour.ago)
+      @paused_completed_at = @import.reload.completed_at
+      @import.importer_log.update!(status: 'resuming')
+
+      resume_class = Class.new(Importing::HudZip::ResumeHmisImportJob) { self.queue_adapter = :delayed_job }
+      @job = resume_class.new(import_id: @import.id)
+      @job.provider_job_id = Delayed::Job.create!(handler: '--- {}').id
+      StopImportSpecHook.stop_at = :ingest
+      StopImportSpecHook.stop_row_id = @job.provider_job_id
+      @job.perform_now
+    end
+
+    it 'records the resumed importer log as cancelled and the import as finished' do
+      @import.reload
+      expect(@import.importer_log.status).to eq('cancelled')
+      expect(@import.completed_at).to be > @paused_completed_at
+    end
+
+    it 'shows the import as Stopped and does not offer to resume it' do
+      @import.reload
+      expect(@import.import_time).to eq('Stopped')
+      expect(@import.upload.import_time).to eq('Stopped')
+      expect(@import.resumable?).to be(false)
+    end
+  end
 end

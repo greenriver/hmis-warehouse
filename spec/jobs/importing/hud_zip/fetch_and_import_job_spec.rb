@@ -21,11 +21,14 @@ module Importing
         before do
           allow(importer_class).to receive(:new).with(options).and_return(importer_instance)
           allow(importer_instance).to receive(:import!)
+          allow(importer_instance).to receive(:active_job=)
         end
 
         it 'calls the importer' do
-          described_class.new._perform(klass: importer_class_name, options: options)
+          job = described_class.new
+          job._perform(klass: importer_class_name, options: options)
           expect(importer_instance).to have_received(:import!)
+          expect(importer_instance).to have_received(:active_job=).with(job)
         end
       end
     end
