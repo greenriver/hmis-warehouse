@@ -18,12 +18,21 @@ module HmisCsvImporter::Importer
     # phase_metrics can be large, use this scope for more performant selects
     scope :without_phase_metrics, -> { select(column_names - ['phase_metrics']) }
 
+    STOP_WARNING = 'Stop this import? It has not written to the warehouse yet, so stopping leaves the warehouse unchanged. ' \
+      'A file fetched from S3 is not fetched again until a new file arrives; upload it by hand to re-run it.'
+    STOP_UNAVAILABLE = "This import is already writing to the warehouse and can't be stopped."
+
     def paused?
       status.to_s == 'paused'
     end
 
     def cancelled?
       status.to_s == 'cancelled'
+    end
+
+    # Ingest has started, so the import can no longer be stopped.
+    def past_stop_cutoff?
+      status.to_s.in?(['importing', 'complete'])
     end
 
     def resuming?

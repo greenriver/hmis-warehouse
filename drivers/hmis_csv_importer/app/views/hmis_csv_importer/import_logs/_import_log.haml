@@ -49,6 +49,16 @@
                     Resume Import
                   - if warning
                     .alert.alert-warning.mt-2= warning
+              - if @import.running_import_job.present? && current_user.policy_for(@import.data_source).can_stop_imports?
+                - if @import.past_stop_cutoff?
+                  %button.btn.btn-danger.btn-sm.ml-4{ type: 'button', disabled: true, title: HmisCsvImporter::Importer::ImporterLog::STOP_UNAVAILABLE } Stop Import
+                  %span.text-muted.ml-2= HmisCsvImporter::Importer::ImporterLog::STOP_UNAVAILABLE
+                - elsif @import.stop_requested?
+                  %span.text-muted.ml-4 Stop requested
+                - elsif @import.stoppable_job
+                  = link_to hmis_csv_importer_import_stop_path(@import), class: 'ml-4 btn btn-danger btn-sm', method: :put, data: { confirm: HmisCsvImporter::Importer::ImporterLog::STOP_WARNING } do
+                    %i.icon-cross
+                    Stop Import
           %tr
             %th Files Found
             %td

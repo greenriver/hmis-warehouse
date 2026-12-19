@@ -238,6 +238,25 @@ RSpec.describe GrdaWarehouse::AuthPolicies::DataSourcePolicy, type: :model do
     end
   end
 
+  describe '#can_stop_imports?' do
+    let(:user) { create(:acl_user) }
+    let(:policy) { User.find(user.id).policy_for(data_source) }
+    let(:collection) { create(:collection) }
+
+    before { collection.set_viewables({ data_sources: [data_source.id] }) }
+
+    it 'allows a user with the upload permission from a grant on the data source' do
+      setup_access_control(user, upload_only_role, collection)
+      expect(policy.can_stop_imports?).to be true
+    end
+
+    it 'denies a user whose upload permission comes from a grant on another data source' do
+      setup_access_control(user, edit_only_role, collection)
+      setup_access_control(user, upload_only_role, create(:collection))
+      expect(policy.can_stop_imports?).to be false
+    end
+  end
+
   describe 'import monitoring checks' do
     let(:user) { create(:acl_user) }
     let(:collection) { create(:collection) }

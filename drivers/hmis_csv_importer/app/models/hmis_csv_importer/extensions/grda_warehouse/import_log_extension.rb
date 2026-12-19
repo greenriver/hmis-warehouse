@@ -10,6 +10,12 @@ module HmisCsvImporter::GrdaWarehouse
   module ImportLogExtension
     extend ActiveSupport::Concern
 
+    IMPORT_JOB_CLASS_NAMES = [
+      'Importing::HudZip::HmisAutoMigrateJob',
+      'Importing::HudZip::FetchAndImportJob',
+      'Importing::HudZip::ResumeHmisImportJob',
+    ].freeze
+
     included do
       belongs_to :importer_log, class_name: 'HmisCsvImporter::Importer::ImporterLog', optional: true
       belongs_to :loader_log, class_name: 'HmisCsvImporter::Loader::LoaderLog', optional: true
@@ -18,6 +24,32 @@ module HmisCsvImporter::GrdaWarehouse
         (has_attribute?('importer_log_id') && importer_log&.cancelled?) ||
           (has_attribute?('loader_log_id') && loader_log&.cancelled?) ||
           false
+      end
+
+      # The upload's job row, only when it is one of the import jobs.
+      def running_import_job
+        job = upload&.delayed_job
+        return unless job.present? && job.failed_at.nil?
+
+        job if JobDetail.new(job).job_name.in?(IMPORT_JOB_CLASS_NAMES)
+      end
+
+      def past_stop_cutoff?
+        has_attribute?('importer_log_id') && importer_log&.past_stop_cutoff? == true
+      end
+
+      def stoppable_job
+        job = running_import_job
+        return unless job&.cancellable?
+        return if past_stop_cutoff?
+        return if importer_log&.status.to_s.in?(['paused', 'cancelled'])
+        return if loader_log&.status.to_s.in?(['failed', 'cancelled'])
+
+        job
+      end
+
+      def stop_requested?
+        running_import_job&.cancellation_requested_at.present?
       end
 
       def import_time(details: false)

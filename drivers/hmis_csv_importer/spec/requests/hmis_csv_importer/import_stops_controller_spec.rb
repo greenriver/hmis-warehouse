@@ -1,0 +1,177 @@
+###
+# Copyright Green River Data Group, Inc.
+#
+# License detail: https://github.com/greenriver/hmis-warehouse/blob/production/LICENSE.md
+###
+
+# frozen_string_literal: true
+
+require 'rails_helper'
+
+RSpec.describe HmisCsvImporter::ImportStopsController, type: :request do
+  let!(:data_source) { create(:grda_warehouse_data_source) }
+  let!(:other_data_source) { create(:grda_warehouse_data_source) }
+  let!(:user) { create(:acl_user) }
+  let(:role) { create(:role, can_view_imports: true, can_upload_hud_zips: true) }
+  let!(:collection) { create(:collection) }
+  let!(:upload) { create(:grda_warehouse_upload, data_source: data_source) }
+  # cleaning is the last importer status before ingest, so the import can still be stopped
+  let!(:importer_log) { create(:hmis_csv_importer_log, data_source: data_source, status: 'cleaning', completed_at: nil) }
+  let!(:running_import) do
+    create(:grda_warehouse_import_log, data_source: data_source, importer_log_id: importer_log.id, upload: upload, completed_at: nil, type: 'HmisCsvImporter::ImportLog')
+  end
+  let!(:running_row) do
+    previous_adapter = ActiveJob::Base.queue_adapter
+    ActiveJob::Base.queue_adapter = :delayed_job
+    queued = Importing::HudZip::HmisAutoMigrateJob.perform_later(upload_id: upload.id, data_source_id: data_source.id)
+    ActiveJob::Base.queue_adapter = previous_adapter
+    Delayed::Job.find(queued.provider_job_id).tap do |row|
+      row.update!(locked_at: Time.current, locked_by: 'spec worker')
+      upload.update!(delayed_job_id: row.id)
+    end
+  end
+
+  def stop_link
+    Nokogiri::HTML(response.body).at_css("a[href='#{hmis_csv_importer_import_stop_path(running_import)}']")
+  end
+
+  def page
+    Nokogiri::HTML(response.body)
+  end
+
+  before do
+    collection.set_viewables({ data_sources: [data_source.id] })
+    setup_access_control(user, role, collection)
+    sign_in user
+  end
+
+  it 'shows an enabled Stop button that warns before stopping' do
+    get import_path(running_import)
+    expect(stop_link['data-confirm']).to eq(HmisCsvImporter::Importer::ImporterLog::STOP_WARNING)
+  end
+
+  it 'requests a stop on the running job and returns to the import log' do
+    put hmis_csv_importer_import_stop_path(running_import)
+
+    expect(running_row.reload.cancellation_requested_at).to be_within(1.minute).of(Time.current)
+    expect(response).to redirect_to(import_path(running_import))
+  end
+
+  it 'logs who requested the stop' do
+    allow(Rails.logger).to receive(:info).and_call_original
+
+    put hmis_csv_importer_import_stop_path(running_import)
+
+    expect(Rails.logger).to have_received(:info).with("Stop requested for import #{running_import.id} (data source #{data_source.id}) by user #{user.id} (#{user.name})")
+  end
+
+  it 'shows Stop requested instead of the button once a stop is requested' do
+    put hmis_csv_importer_import_stop_path(running_import)
+    get import_path(running_import)
+
+    expect(stop_link).to be_nil
+    expect(Nokogiri::HTML(response.body).text).to include('Stop requested')
+  end
+
+  it 'returns not found for a second request and keeps the first request time' do
+    put hmis_csv_importer_import_stop_path(running_import)
+    first_requested_at = running_row.reload.cancellation_requested_at
+
+    put hmis_csv_importer_import_stop_path(running_import)
+
+    expect(response).to have_http_status(:not_found)
+    expect(running_row.reload.cancellation_requested_at).to eq(first_requested_at)
+  end
+
+  it 'returns not found for a paused import' do
+    importer_log.update!(status: 'paused')
+
+    put hmis_csv_importer_import_stop_path(running_import)
+
+    expect(response).to have_http_status(:not_found)
+    expect(running_row.reload.cancellation_requested_at).to be_nil
+  end
+
+  it 'returns not found when the upload points at a running job that is not an import job' do
+    stub_const('InterruptibleSpecJob', Class.new(ApplicationJob) do
+      def self.interruptible? = true
+      def perform; end
+    end)
+    previous_adapter = ActiveJob::Base.queue_adapter
+    ActiveJob::Base.queue_adapter = :delayed_job
+    other_row = Delayed::Job.find(InterruptibleSpecJob.perform_later.provider_job_id)
+    ActiveJob::Base.queue_adapter = previous_adapter
+    other_row.update!(locked_at: Time.current, locked_by: 'spec worker')
+    upload.update!(delayed_job_id: other_row.id)
+
+    put hmis_csv_importer_import_stop_path(running_import)
+
+    expect(response).to have_http_status(:not_found)
+    expect(other_row.reload.cancellation_requested_at).to be_nil
+  end
+
+  context 'when ingest has started' do
+    before { importer_log.update!(status: 'importing') }
+
+    it 'shows a disabled Stop button that explains why and cannot submit' do
+      get import_path(running_import)
+
+      button = page.at_css('button[disabled]')
+      expect(button.text.strip).to eq('Stop Import')
+      expect(button['title']).to eq(HmisCsvImporter::Importer::ImporterLog::STOP_UNAVAILABLE)
+      expect(page.text).to include(HmisCsvImporter::Importer::ImporterLog::STOP_UNAVAILABLE)
+      expect(stop_link).to be_nil
+      expect(page.at_css("form[action='#{hmis_csv_importer_import_stop_path(running_import)}']")).to be_nil
+    end
+
+    it 'refuses the request without requesting a stop' do
+      put hmis_csv_importer_import_stop_path(running_import)
+
+      expect(response).to redirect_to(import_path(running_import))
+      expect(flash[:alert]).to eq(HmisCsvImporter::Importer::ImporterLog::STOP_UNAVAILABLE)
+      expect(running_row.reload.cancellation_requested_at).to be_nil
+    end
+  end
+
+  it 'returns not found for an import in a data source the user cannot view' do
+    running_import.update!(data_source: other_data_source)
+
+    put hmis_csv_importer_import_stop_path(running_import)
+
+    expect(response).to have_http_status(:not_found)
+    expect(running_row.reload.cancellation_requested_at).to be_nil
+  end
+
+  # authorize_with false -> not_authorized! -> NotAuthorizedError -> redirect to the user's root path with an alert
+  context 'when the user can view imports but not upload HUD zips' do
+    let(:role) { create(:role, can_view_imports: true) }
+
+    it 'hides the button and redirects away without stopping the import' do
+      get import_path(running_import)
+      expect(stop_link).to be_nil
+
+      put hmis_csv_importer_import_stop_path(running_import)
+      expect(response).to redirect_to(user.my_root_path)
+      expect(running_row.reload.cancellation_requested_at).to be_nil
+    end
+  end
+
+  context 'when the user can upload HUD zips only for another data source' do
+    let(:role) { create(:role, can_view_imports: true) }
+
+    before do
+      upload_collection = create(:collection)
+      upload_collection.set_viewables({ data_sources: [other_data_source.id] })
+      setup_access_control(user, create(:role, can_upload_hud_zips: true), upload_collection)
+    end
+
+    it 'hides the button and redirects away without stopping the import' do
+      get import_path(running_import)
+      expect(stop_link).to be_nil
+
+      put hmis_csv_importer_import_stop_path(running_import)
+      expect(response).to redirect_to(user.my_root_path)
+      expect(running_row.reload.cancellation_requested_at).to be_nil
+    end
+  end
+end
