@@ -44,8 +44,8 @@ module HmisCsvImporter::GrdaWarehouse
         job = running_import_job
         return unless job&.cancellable?
         return if past_stop_cutoff?
-        return if importer_log&.status.to_s.in?(['paused', 'cancelled'])
-        return if loader_log&.status.to_s.in?(['failed', 'cancelled'])
+        return if has_attribute?('importer_log_id') && importer_log&.status.to_s.in?(['paused', 'cancelled'])
+        return if has_attribute?('loader_log_id') && loader_log&.status.to_s.in?(['failed', 'cancelled'])
 
         job
       end

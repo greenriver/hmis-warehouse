@@ -11,26 +11,37 @@ class HmisCsvImporter::ImportStopsController < ApplicationControllerV2
 
   def update
     @import = import_for_authorization
-    raise ActiveRecord::RecordNotFound unless @import.running_import_job
+    job = @import.running_import_job
+    raise ActiveRecord::RecordNotFound unless job
 
-    if @import.past_stop_cutoff?
+    # The importer writes its importing status under this same row lock, so a stop is either
+    # recorded before ingest starts or refused here.
+    outcome = job.with_lock do
+      @import.importer_log&.reload if @import.has_attribute?('importer_log_id')
+      if job.cancellation_requested_at.present?
+        :already_requested
+      elsif @import.past_stop_cutoff?
+        :unavailable
+      else
+        raise ActiveRecord::RecordNotFound unless @import.stoppable_job
+
+        job.update!(cancellation_requested_at: Time.current)
+        :requested
+      end
+    end
+
+    case outcome
+    when :already_requested
+      flash[:notice] = 'A stop was already requested for this import.'
+      return redirect_to(import_path(@import))
+    when :unavailable
       flash[:alert] = HmisCsvImporter::Importer::ImporterLog::STOP_UNAVAILABLE
       return redirect_to(import_path(@import))
     end
 
-    job = @import.stoppable_job
-    raise ActiveRecord::RecordNotFound unless job
-
-    # Lock and recheck so two simultaneous requests set the flag once.
-    job.with_lock do
-      raise ActiveRecord::RecordNotFound unless job.cancellable?
-
-      job.update!(cancellation_requested_at: Time.current)
-    end
-
     Rails.logger.info("Stop requested for import #{@import.id} (data source #{@import.data_source_id}) by user #{user_for_paper_trail} (#{current_user.name})")
     flash[:notice] = "Stop requested for the import from #{@import.data_source.name}. " \
-      'It stops at its next checkpoint, before it writes to the warehouse; a request that arrives as it starts writing is not applied. ' \
+      'It stops at its next checkpoint, before it writes to the warehouse. ' \
       'A file fetched from S3 is not fetched again until a new file arrives.'
     redirect_to(import_path(@import))
   end

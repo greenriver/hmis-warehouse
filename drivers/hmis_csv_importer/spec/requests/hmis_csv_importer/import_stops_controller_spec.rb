@@ -73,13 +73,14 @@ RSpec.describe HmisCsvImporter::ImportStopsController, type: :request do
     expect(Nokogiri::HTML(response.body).text).to include('Stop requested')
   end
 
-  it 'returns not found for a second request and keeps the first request time' do
+  it 'redirects with an already-requested notice for a second request and keeps the first request time' do
     put hmis_csv_importer_import_stop_path(running_import)
     first_requested_at = running_row.reload.cancellation_requested_at
 
     put hmis_csv_importer_import_stop_path(running_import)
 
-    expect(response).to have_http_status(:not_found)
+    expect(response).to redirect_to(import_path(running_import))
+    expect(flash[:notice]).to eq('A stop was already requested for this import.')
     expect(running_row.reload.cancellation_requested_at).to eq(first_requested_at)
   end
 
@@ -126,6 +127,28 @@ RSpec.describe HmisCsvImporter::ImportStopsController, type: :request do
       expect(page.text).to include(HmisCsvImporter::Importer::ImporterLog::STOP_UNAVAILABLE)
       expect(stop_link).to be_nil
       expect(page.at_css("form[action='#{hmis_csv_importer_import_stop_path(running_import)}']")).to be_nil
+    end
+
+    it 'refuses a request that arrives after the status flips while the job row is being locked' do
+      importer_log.update!(status: 'cleaning')
+      flipped = false
+      subscriber = ActiveSupport::Notifications.subscribe('sql.active_record') do |*, payload|
+        next if flipped || !payload[:sql].include?('FOR UPDATE') || !payload[:sql].include?('delayed_jobs')
+
+        flipped = true
+        HmisCsvImporter::Importer::ImporterLog.where(id: importer_log.id).update_all(status: 'importing')
+      end
+
+      begin
+        put hmis_csv_importer_import_stop_path(running_import)
+      ensure
+        ActiveSupport::Notifications.unsubscribe(subscriber)
+      end
+
+      expect(flipped).to be(true)
+      expect(response).to redirect_to(import_path(running_import))
+      expect(flash[:alert]).to eq(HmisCsvImporter::Importer::ImporterLog::STOP_UNAVAILABLE)
+      expect(running_row.reload.cancellation_requested_at).to be_nil
     end
 
     it 'refuses the request without requesting a stop' do

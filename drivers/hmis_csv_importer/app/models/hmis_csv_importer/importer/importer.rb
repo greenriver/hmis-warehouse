@@ -203,6 +203,21 @@ module HmisCsvImporter::Importer
       raise
     end
 
+    # Last chance to stop. The job row lock orders this check and the status write against a
+    # stop request, which checks the status under the same lock.
+    private def begin_ingest!
+      job_row = Delayed::Job.find_by(id: active_job.provider_job_id) if active_job&.provider_job_id.present?
+      return start_ingest! unless job_row
+
+      job_row.with_lock { start_ingest! }
+    end
+
+    private def start_ingest!
+      check_cancellation!
+      @cancellation_checks_closed = true
+      importer_log.update(status: :importing)
+    end
+
     private def check_cancellation!
       return if @cancellation_checks_closed
 
@@ -703,13 +718,10 @@ module HmisCsvImporter::Importer
     # GrdaWarehouse::Tasks::ServiceHistory::Enrollment.batch_process_date_range!(range)
     # In here, add history_generated_on date to enrollment record
     def ingest!
-      # Last chance to stop. From here the import writes to the warehouse and runs to the end.
-      check_cancellation!
-      @cancellation_checks_closed = true
+      begin_ingest!
 
       # Reset add/remove counts used for import thresholds
       reset_import_counts
-      importer_log.update(status: :importing)
       # Record everything that exists in the warehouse, that would be covered by this import,
       # as pending deletion.  We'll remove the pending where appropriate
       log_timing :mark_tree_as_dead
