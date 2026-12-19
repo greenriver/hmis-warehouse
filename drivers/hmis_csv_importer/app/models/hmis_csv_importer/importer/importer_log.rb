@@ -22,6 +22,10 @@ module HmisCsvImporter::Importer
       status.to_s == 'paused'
     end
 
+    def cancelled?
+      status.to_s == 'cancelled'
+    end
+
     def resuming?
       status.to_s == 'resuming'
     end

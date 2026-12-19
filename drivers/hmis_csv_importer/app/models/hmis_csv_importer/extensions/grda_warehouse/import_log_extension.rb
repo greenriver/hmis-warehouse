@@ -14,10 +14,17 @@ module HmisCsvImporter::GrdaWarehouse
       belongs_to :importer_log, class_name: 'HmisCsvImporter::Importer::ImporterLog', optional: true
       belongs_to :loader_log, class_name: 'HmisCsvImporter::Loader::LoaderLog', optional: true
 
+      def stopped?
+        (has_attribute?('importer_log_id') && importer_log&.cancelled?) ||
+          (has_attribute?('loader_log_id') && loader_log&.cancelled?) ||
+          false
+      end
+
       def import_time(details: false)
         return unless persisted?
 
         if completed_at.present?
+          return 'Stopped' if stopped?
           return 'Paused for review' if has_attribute?('importer_log_id') && importer_log&.paused?
           return 'failed' if has_attribute?('loader_log_id') && loader_log&.status.to_s == 'failed'
 

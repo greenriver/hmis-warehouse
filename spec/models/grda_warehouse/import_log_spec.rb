@@ -46,4 +46,30 @@ RSpec.describe GrdaWarehouse::ImportLog, type: :model do
       expect { import_log.update!(summary: 'not a hash') }.to raise_error(ActiveRecord::SerializationTypeMismatch)
     end
   end
+
+  describe 'a stopped import' do
+    let(:data_source) { create(:grda_warehouse_data_source) }
+
+    it 'shows Stopped and is not resumable when the importer was stopped' do
+      importer_log = create(:hmis_csv_importer_log, data_source: data_source, status: 'cancelled', version: '2026')
+      import = create(:grda_warehouse_import_log, data_source: data_source, importer_log_id: importer_log.id, completed_at: Time.current)
+
+      expect(import.import_time).to eq('Stopped')
+      expect(import.resumable?).to be(false)
+    end
+
+    it 'shows the duration for a completed import' do
+      importer_log = create(:hmis_csv_importer_log, data_source: data_source, status: 'complete')
+      import = create(:grda_warehouse_import_log, data_source: data_source, importer_log_id: importer_log.id, completed_at: Time.current)
+
+      expect(import.import_time).to match(/ to /)
+    end
+
+    it 'reports Stopped for a diet row of a stopped import' do
+      importer_log = create(:hmis_csv_importer_log, data_source: data_source, status: 'cancelled')
+      import = create(:grda_warehouse_import_log, data_source: data_source, importer_log_id: importer_log.id, completed_at: Time.current)
+
+      expect(GrdaWarehouse::ImportLog.diet.find(import.id).import_time).to eq('Stopped')
+    end
+  end
 end
