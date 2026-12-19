@@ -164,23 +164,28 @@ RSpec.describe 'Stopping an HMIS CSV import', type: :model do
   end
 
   context 'when the stop is requested part way through pre-processing' do
-    include_context 'with a clean warehouse'
+    let(:data_source) { create(:source_data_source) }
+    let(:job) { build_stopping_job { HmisCsvTwentyTwentySix::Importer::Client.exists? } }
 
-    before(:all) do
-      @job = build_stopping_job { HmisCsvTwentyTwentySix::Importer::Client.exists? }
-      @error = run_import_capturing_stop(full_fixture, @data_source, @job)
+    before do
+      stub_const('HmisCsvImporter::Importer::Importer::SELECT_BATCH_SIZE', 1)
+      stub_const('HmisCsvImporter::Importer::Importer::INSERT_BATCH_SIZE', 1)
     end
 
-    it 'stops before the remaining files are pre-processed and records the importer log as cancelled' do
-      expect(@error).to be_a(ApplicationJob::JobCancelled)
-      expect(HmisCsvTwentyTwentySix::Importer::Client.exists?).to be(true)
+    it 'stops after the first batch of a file and records the importer log as cancelled' do
+      expect { run_import(full_fixture, data_source, job) }.to raise_error(ApplicationJob::JobCancelled)
+
+      expect(import_log_for(data_source).loader_log.summary['Client.csv']['lines_loaded']).to eq(3)
+      expect(HmisCsvTwentyTwentySix::Importer::Client.count).to eq(1)
       expect(HmisCsvTwentyTwentySix::Importer::Enrollment.exists?).to be(false)
-      expect(import_log_for(@data_source).importer_log.status).to eq('cancelled')
+      expect(import_log_for(data_source).importer_log.status).to eq('cancelled')
     end
 
     it 'writes nothing to the warehouse' do
-      expect(GrdaWarehouse::Hud::Client.where(data_source_id: @data_source.id).count).to eq(0)
-      expect(GrdaWarehouse::Hud::Enrollment.where(data_source_id: @data_source.id).count).to eq(0)
+      expect { run_import(full_fixture, data_source, job) }.to raise_error(ApplicationJob::JobCancelled)
+
+      expect(GrdaWarehouse::Hud::Client.where(data_source_id: data_source.id).count).to eq(0)
+      expect(GrdaWarehouse::Hud::Enrollment.where(data_source_id: data_source.id).count).to eq(0)
     end
   end
 
