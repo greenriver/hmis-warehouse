@@ -43,6 +43,12 @@ RSpec.describe 'Cohorts::ClientsController edit/pre_destroy', type: :request do
     expect(response.body).to include('Name Redacted')
   end
 
+  it 'names the cohort in the pre_destroy modal title' do
+    get pre_destroy_cohort_cohort_client_path(cohort, cohort_client)
+
+    expect(response.body).to include("Removing Name Redacted from #{cohort.name}")
+  end
+
   context 'when the user can view the cohort but cannot add cohort clients' do
     let!(:viewer) { create(:acl_user) }
     let!(:viewer_role) { create(:role, name: 'cohort viewer', can_view_clients: true, can_view_cohorts: true) }
