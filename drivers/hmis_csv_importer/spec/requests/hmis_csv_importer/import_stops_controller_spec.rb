@@ -86,6 +86,18 @@ RSpec.describe HmisCsvImporter::ImportStopsController, type: :request do
     expect(response).to redirect_to(import_path(running_import))
   end
 
+  it 'shows a data source name containing markup as text in the confirmation' do
+    markup_name = '<a href="https://example.com">x</a>'
+    data_source.update!(name: markup_name)
+
+    put hmis_csv_importer_import_stop_path(running_import)
+    follow_redirect!
+
+    alert = page.at_css('.alert.notice')
+    expect(alert.at_css('a[href="https://example.com"]')).to be_nil
+    expect(alert.text).to include("Stop requested for the import from #{markup_name}.")
+  end
+
   it 'logs who requested the stop' do
     allow(Rails.logger).to receive(:info).and_call_original
 

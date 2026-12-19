@@ -50,7 +50,7 @@ class HmisCsvImporter::ImportStopsController < ApplicationControllerV2
     end
 
     Rails.logger.info("Stop requested for import #{@import.id} (data source #{@import.data_source_id}) by user #{user_for_paper_trail} (#{current_user.name})")
-    flash[:notice] = "Stop requested for the import from #{@import.data_source.name}. " \
+    flash[:notice] = "Stop requested for the import from #{ERB::Util.html_escape(@import.data_source.name)}. " \
       'It stops at its next checkpoint, before it writes to the warehouse. ' \
       'A file fetched from S3 is not fetched again until a new file arrives.'
     redirect_to(import_path(@import))
