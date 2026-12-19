@@ -58,9 +58,14 @@ class ApplicationJob < ActiveJob::Base
       raise JobInterrupted, msg
     end
 
+    check_cancellation!
+  end
+
+  # Mid-run checkpoint for manual cancellation. Ignores a stopping worker.
+  def check_cancellation!
+    return unless self.class.queue_adapter_name == 'delayed_job'
     return unless provider_job_id.present?
 
-    # Check for manual cancellation
     requested_at = nil
     Delayed::Job.uncached do
       requested_at = Delayed::Job.where(id: provider_job_id).pluck(:cancellation_requested_at).first
