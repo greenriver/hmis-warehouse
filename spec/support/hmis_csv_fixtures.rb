@@ -7,7 +7,7 @@
 # frozen_string_literal: true
 
 module HmisCsvFixtures
-  def import_hmis_csv_fixture(
+  def import_hmis_csv_fixture( # rubocop:disable Metrics/ParameterLists
     file_path,
     data_source: nil,
     version: 'AutoMigrate',
