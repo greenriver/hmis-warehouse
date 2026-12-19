@@ -2,6 +2,7 @@
 - status = @import.import_time(details: true)
 - ds_name = @import.data_source.name
 - loader_failed = @import.loader_log&.status.to_s == 'failed'
+- stopped = @import.stopped?
 
 %h1= Translation.translate("Import Log from #{ds_name}")
 - if loader_failed
@@ -13,6 +14,8 @@
         %div= message
     - else
       The import failed before any data reached the warehouse.
+- if stopped
+  .alert.alert-warning Import stopped before it wrote to the warehouse. The warehouse is unchanged.
 = render 'hmis_csv_importer/import_logs/import_threshold_description'
 .row
   .col
@@ -28,11 +31,12 @@
           - import_time = @import&.importer_log&.import_time
           - if import_time
             %tr
-              %th Imported
+              %th= stopped ? 'Ran before stopping' : 'Imported'
               %td= import_time
-            %tr
-              %th Post-Processing
-              %td= @import&.importer_log&.post_processing_time(@import)
+            - unless stopped
+              %tr
+                %th Post-Processing
+                %td= @import&.importer_log&.post_processing_time(@import)
           %tr
             %th Completed In
             %td
