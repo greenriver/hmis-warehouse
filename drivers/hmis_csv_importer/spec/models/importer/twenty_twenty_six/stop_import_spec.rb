@@ -163,6 +163,27 @@ RSpec.describe 'Stopping an HMIS CSV import', type: :model do
     end
   end
 
+  context 'when the stop is requested part way through pre-processing' do
+    include_context 'with a clean warehouse'
+
+    before(:all) do
+      @job = build_stopping_job { HmisCsvTwentyTwentySix::Importer::Client.exists? }
+      @error = run_import_capturing_stop(full_fixture, @data_source, @job)
+    end
+
+    it 'stops before the remaining files are pre-processed and records the importer log as cancelled' do
+      expect(@error).to be_a(ApplicationJob::JobCancelled)
+      expect(HmisCsvTwentyTwentySix::Importer::Client.exists?).to be(true)
+      expect(HmisCsvTwentyTwentySix::Importer::Enrollment.exists?).to be(false)
+      expect(import_log_for(@data_source).importer_log.status).to eq('cancelled')
+    end
+
+    it 'writes nothing to the warehouse' do
+      expect(GrdaWarehouse::Hud::Client.where(data_source_id: @data_source.id).count).to eq(0)
+      expect(GrdaWarehouse::Hud::Enrollment.where(data_source_id: @data_source.id).count).to eq(0)
+    end
+  end
+
   context 'when the stop is requested as ingest is about to start on a re-import' do
     include_context 'with a clean warehouse'
 

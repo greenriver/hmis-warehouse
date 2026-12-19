@@ -527,29 +527,32 @@ module HmisCsvImporter::Importer
         row_failures = []
         # Set any import overrides for this class and data source so we avoid going back to the db
         klass.import_overrides = import_overrides_for(file_name, @data_source.id)
-        scope.find_each(batch_size: SELECT_BATCH_SIZE) do |source|
-          row_failures = []
+        scope.find_in_batches(batch_size: SELECT_BATCH_SIZE) do |sources|
+          check_cancellation!
+          sources.each do |source|
+            row_failures = []
 
-          # Avoiding newing up a AR model here is faster
-          # run_row_validations and process_batch are both fine
-          # to with with the raw source.hmis_data as a ActiveSupport::HashWithIndifferentAccess
-          destination = klass.attrs_from(source, deidentified: @deidentified)
-          destination['importer_log_id'] = importer_log_id
-          destination['pre_processed_at'] = pre_processed_at
+            # Avoiding newing up a AR model here is faster
+            # run_row_validations and process_batch are both fine
+            # to with with the raw source.hmis_data as a ActiveSupport::HashWithIndifferentAccess
+            destination = klass.attrs_from(source, deidentified: @deidentified)
+            destination['importer_log_id'] = importer_log_id
+            destination['pre_processed_at'] = pre_processed_at
 
-          destination['source_hash'] = klass.new(destination).calculate_source_hash
+            destination['source_hash'] = klass.new(destination).calculate_source_hash
 
-          row_failures = run_row_validations(klass, destination, file_name, importer_log)
-          failures.concat row_failures.compact
-          # Don't insert any where we have actual errors
-          batch << destination unless validation_failures_contain_errors?(row_failures)
-          if batch.count == INSERT_BATCH_SIZE
-            process_batch!(klass, batch, file_name, type: 'pre_processed', upsert: klass.upsert?)
-            batch = []
-          end
-          if failures.count == INSERT_BATCH_SIZE
-            HmisCsvImporter::HmisCsvValidation::Base.import(failures, validate: use_ar_model_validations)
-            failures = []
+            row_failures = run_row_validations(klass, destination, file_name, importer_log)
+            failures.concat row_failures.compact
+            # Don't insert any where we have actual errors
+            batch << destination unless validation_failures_contain_errors?(row_failures)
+            if batch.count == INSERT_BATCH_SIZE
+              process_batch!(klass, batch, file_name, type: 'pre_processed', upsert: klass.upsert?)
+              batch = []
+            end
+            if failures.count == INSERT_BATCH_SIZE
+              HmisCsvImporter::HmisCsvValidation::Base.import(failures, validate: use_ar_model_validations)
+              failures = []
+            end
           end
         end
         process_batch!(klass, batch, file_name, type: 'pre_processed', upsert: klass.upsert?) if batch.present? # ensure we get the last batch
