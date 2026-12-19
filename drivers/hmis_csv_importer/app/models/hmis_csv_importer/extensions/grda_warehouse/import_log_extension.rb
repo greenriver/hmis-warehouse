@@ -21,8 +21,9 @@ module HmisCsvImporter::GrdaWarehouse
       belongs_to :loader_log, class_name: 'HmisCsvImporter::Loader::LoaderLog', optional: true
 
       def stopped?
-        (has_attribute?('importer_log_id') && importer_log&.cancelled?) ||
-          (has_attribute?('loader_log_id') && loader_log&.cancelled?) ||
+        # Compares status strings because retired-version logs share this extension without the predicates.
+        (has_attribute?('importer_log_id') && importer_log&.status.to_s == 'cancelled') ||
+          (has_attribute?('loader_log_id') && loader_log&.status.to_s == 'cancelled') ||
           false
       end
 
@@ -34,8 +35,9 @@ module HmisCsvImporter::GrdaWarehouse
         job if JobDetail.new(job).job_name.in?(IMPORT_JOB_CLASS_NAMES)
       end
 
+      # Ingest has started, so the import can no longer be stopped.
       def past_stop_cutoff?
-        has_attribute?('importer_log_id') && importer_log&.past_stop_cutoff? == true
+        has_attribute?('importer_log_id') && importer_log&.status.to_s.in?(['importing', 'complete']) == true
       end
 
       def stoppable_job

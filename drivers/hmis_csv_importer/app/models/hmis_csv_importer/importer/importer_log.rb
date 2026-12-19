@@ -26,15 +26,6 @@ module HmisCsvImporter::Importer
       status.to_s == 'paused'
     end
 
-    def cancelled?
-      status.to_s == 'cancelled'
-    end
-
-    # Ingest has started, so the import can no longer be stopped.
-    def past_stop_cutoff?
-      status.to_s.in?(['importing', 'complete'])
-    end
-
     def resuming?
       status.to_s == 'resuming'
     end

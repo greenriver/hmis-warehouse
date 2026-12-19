@@ -19,10 +19,6 @@ module HmisCsvImporter::Loader
       status.to_s == 'loaded'
     end
 
-    def cancelled?
-      status.to_s == 'cancelled'
-    end
-
     def load_time
       return unless persisted?
 

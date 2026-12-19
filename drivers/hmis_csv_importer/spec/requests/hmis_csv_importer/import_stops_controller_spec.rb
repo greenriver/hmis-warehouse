@@ -94,8 +94,12 @@ RSpec.describe HmisCsvImporter::ImportStopsController, type: :request do
 
   it 'returns not found when the upload points at a running job that is not an import job' do
     stub_const('InterruptibleSpecJob', Class.new(ApplicationJob) do
-      def self.interruptible? = true
-      def perform; end
+      def self.interruptible?
+        true
+      end
+
+      def perform
+      end
     end)
     previous_adapter = ActiveJob::Base.queue_adapter
     ActiveJob::Base.queue_adapter = :delayed_job
