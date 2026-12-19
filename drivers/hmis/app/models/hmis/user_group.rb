@@ -46,19 +46,30 @@ class Hmis::UserGroup < ApplicationRecord
   def add(users)
     # Force individual queries for paper_trail
     Array.wrap(users).uniq.each do |user|
-      member = user_group_members.with_deleted.where(user_id: user.id).first_or_create!
-      member.restore if member.deleted?
+      add_member(user)
     end
   end
 
   def remove(users)
     # Force individual queries for paper_trail
     Array.wrap(users).uniq.each do |user|
-      user_group_members.find_by(user_id: user.id)&.destroy
+      user_group_members.where(user_id: user.id).to_a.each(&:destroy)
     end
   end
 
   def self.options_for_select
     order(name: :asc).pluck(:name, :id)
+  end
+
+  # Restoring through paper_trail.update_columns records a version; Paranoia's restore does not
+  private def add_member(user)
+    return if user_group_members.exists?(user_id: user.id)
+
+    removed = user_group_members.only_deleted.where(user_id: user.id).order(:id).last
+    if removed
+      removed.paper_trail.update_columns('deleted_at' => nil, 'updated_at' => Time.current)
+    else
+      user_group_members.create!(user_id: user.id)
+    end
   end
 end

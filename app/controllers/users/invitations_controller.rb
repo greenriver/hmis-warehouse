@@ -7,7 +7,9 @@
 # frozen_string_literal: true
 
 class Users::InvitationsController < Devise::InvitationsController
+  include Admin::Concerns::AdminRoleGrantLock
   prepend_before_action :require_can_edit_users!, only: [:new, :create, :confirm]
+  around_action :with_admin_role_grant_lock, only: [:confirm, :create]
   include ViewableEntities # TODO: START_ACL remove when ACL transition complete
 
   # GET /resource/invitation/new
@@ -28,7 +30,7 @@ class Users::InvitationsController < Devise::InvitationsController
   def create
     # if the account will be an admin, check that the current user has confirmed this action with their password
     if creating_admin? && current_user.confirm_password_for_admin_actions? && !current_user.valid_password?(confirmation_params[:confirmation_password])
-      flash[:error] = 'User not updated. Incorrect password'
+      flash.now[:error] = 'User not updated. Incorrect password'
       @user = User.new
       render :confirm
       return
@@ -54,9 +56,9 @@ class Users::InvitationsController < Devise::InvitationsController
   end
 
   private def invite_and_find_or_create_user
-    # if a deleted account matches the email, restore it so devise's invitable will find it
-    email = invite_params[:email]
-    User.with_deleted.find_by_email(email)&.restore
+    # if only a deleted account matches the email, restore it so devise's invitable will find it
+    account = existing_account
+    account.restore if account&.deleted?
 
     # will find or create a user record
     user = User.invite!(invite_params.except(:legacy_role_ids), current_user) do |u|
@@ -74,6 +76,30 @@ class Users::InvitationsController < Devise::InvitationsController
     copy_user_groups(user: user) if user.using_acls?
 
     return user
+  end
+
+  # The account the invitation will use. Normalizes the email as Devise does, and prefers a live account.
+  private def existing_account
+    email = invite_params[:email].to_s.strip.downcase
+    User.find_by(email: email) || User.only_deleted.where(email: email).order(:id).last
+  end
+
+  # An administrative role already stored on the account that the invitation would put into effect
+  private def stored_admin_role_to_confirm
+    account = existing_account
+    return unless account
+
+    # TODO: START_ACL replace when ACL transition complete
+    # Keep only the user group branch. The deleted-account check below stays.
+    acls = invite_params.key?(:permission_context) ? invite_params[:permission_context] == 'acls' : account.using_acls?
+    # A submitted list replaces the stored one and is checked separately
+    return if invite_params.key?(acls ? :user_group_ids : :legacy_role_ids)
+
+    stored = acls ? account.roles : account.legacy_roles
+    in_effect_now = account.using_acls? ? account.roles : account.legacy_roles
+    # END_ACL
+    in_effect_now_ids = account.deleted? ? [] : in_effect_now.pluck(:id)
+    Role.where(id: stored.pluck(:id) - in_effect_now_ids).detect(&:administrative?)
   end
 
   private def copy_user_groups(user:)
@@ -194,6 +220,10 @@ class Users::InvitationsController < Devise::InvitationsController
         end
       end
       # END_ACL
+      if !adming_admin && (role = stored_admin_role_to_confirm)
+        @admin_role_name = role.role_name
+        adming_admin = true
+      end
       adming_admin
     end
   end

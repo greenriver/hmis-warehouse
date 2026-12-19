@@ -128,6 +128,7 @@ class DocumentExportsControllerBase < ApplicationController
       'TxClientReports::AttachmentThreeReportExports::AttachmentThreeReportExcelExport',
       'HopwaCaper::DocumentExports::HopwaCaperExport',
       'GrdaWarehouse::DocumentExports::AccessControlsAuditExport',
+      'GrdaWarehouse::DocumentExports::HmisAccessControlsAuditExport',
       'HudSpmReport::DocumentExports::CellDetailExport',
       'HudApr::DocumentExports::CellDetailExport',
       'GrdaWarehouse::WarehouseReports::DocumentExports::ClientLookupExport',

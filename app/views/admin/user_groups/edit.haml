@@ -1,7 +1,7 @@
 = render 'breadcrumbs'
 
 .d-flex
-  %h1 Edit User Group #{@group.name}
+  %h1 Edit User Group #{@group.name_in_database}
   .ml-auto
     = link_to admin_user_group_audit_path(@group), class: 'btn btn-info mb-3' do
       %i.fa.fa-history
