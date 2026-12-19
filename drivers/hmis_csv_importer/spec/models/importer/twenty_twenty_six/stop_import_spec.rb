@@ -8,8 +8,33 @@
 
 require 'rails_helper'
 
+# Sets cancellation_requested_at on stop_row_id's delayed_jobs row when the importer enters
+# stop_at, before the original method runs. Inert while stop_row_id is nil.
+module StopImportSpecHook
+  mattr_accessor :stop_row_id, :stop_at
+
+  def self.request_stop(point)
+    return unless stop_row_id && stop_at == point
+
+    Delayed::Job.where(id: stop_row_id).update_all(cancellation_requested_at: Time.current)
+  end
+
+  def ingest!
+    StopImportSpecHook.request_stop(:ingest)
+    super
+  end
+
+  def mark_tree_as_dead
+    StopImportSpecHook.request_stop(:mark_tree_as_dead)
+    super
+  end
+end
+HmisCsvImporter::Importer::Importer.prepend(StopImportSpecHook)
+
 RSpec.describe 'Stopping an HMIS CSV import', type: :model do
   full_fixture = 'drivers/hmis_csv_importer/spec/fixtures/files/twenty_twenty_six/enrollment_test_files'
+  subset_fixture = 'drivers/hmis_csv_importer/spec/fixtures/files/twenty_twenty_six/enrollment_test_files_subset'
+  removed_enrollment_id = '559123' # in scope in the full fixture, absent from the subset
 
   # A job whose delayed_jobs row is flagged for cancellation once stop_when returns true, so the
   # importer's checkpoints run the real ApplicationJob#check_cancellation! against the real flag.
@@ -31,6 +56,17 @@ RSpec.describe 'Stopping an HMIS CSV import', type: :model do
 
   def run_import(fixture, data_source, job)
     import_hmis_csv_fixture(fixture, data_source: data_source, version: 'AutoMigrate', run_jobs: false, stop_version: '2026', active_job: job)
+  end
+
+  def importer_logs_for(data_source_id)
+    HmisCsvImporter::Importer::ImporterLog.without_phase_metrics.where(data_source_id: data_source_id)
+  end
+
+  def run_import_capturing_stop(fixture, data_source, job)
+    run_import(fixture, data_source, job)
+    nil
+  rescue ApplicationJob::JobCancelled => e
+    e
   end
 
   def import_log_for(data_source)
@@ -83,6 +119,89 @@ RSpec.describe 'Stopping an HMIS CSV import', type: :model do
       expect { run_import(full_fixture, data_source, failing_job) }.to raise_error(ArgumentError, 'checkpoint failed')
 
       expect(notifier).to have_received(:ping).with('checkpoint failed', hash_including(:exception))
+    end
+  end
+
+  shared_context 'with a clean warehouse' do
+    before(:all) do
+      HmisCsvImporter::Utility.clear!
+      GrdaWarehouse::Utility.clear!
+      @data_source = FactoryBot.create(:source_data_source)
+    end
+
+    after(:all) do
+      StopImportSpecHook.stop_at = nil
+      StopImportSpecHook.stop_row_id = nil
+      Delayed::Job.where(id: @job.provider_job_id).delete_all
+      HmisCsvImporter::Utility.clear!
+      GrdaWarehouse::Utility.clear!
+    end
+  end
+
+  context 'when the stop is requested during pre-processing' do
+    include_context 'with a clean warehouse'
+
+    before(:all) do
+      ds_id = @data_source.id
+      @job = build_stopping_job { importer_logs_for(ds_id).where(status: 'pre_processing').exists? }
+      @error = run_import_capturing_stop(full_fixture, @data_source, @job)
+    end
+
+    it 'stops at the next phase and records the importer log as cancelled' do
+      import_log = import_log_for(@data_source)
+      expect(@error).to be_a(ApplicationJob::JobCancelled)
+      expect(import_log.importer_log.status).to eq('cancelled')
+      expect(import_log.completed_at).to be_within(1.minute).of(Time.current)
+      expect(import_log.upload.import_time).to eq('Stopped')
+    end
+
+    it 'writes nothing to the warehouse, not even the export row' do
+      expect(GrdaWarehouse::Hud::Export.where(data_source_id: @data_source.id).count).to eq(0)
+      expect(GrdaWarehouse::Hud::Enrollment.where(data_source_id: @data_source.id).count).to eq(0)
+    end
+  end
+
+  context 'when the stop is requested as ingest is about to start on a re-import' do
+    include_context 'with a clean warehouse'
+
+    before(:all) do
+      import_hmis_csv_fixture(full_fixture, data_source: @data_source, version: 'AutoMigrate', run_jobs: false, stop_version: '2026')
+      @job = build_stopping_job { false }
+      StopImportSpecHook.stop_at = :ingest
+      StopImportSpecHook.stop_row_id = @job.provider_job_id
+      @error = run_import_capturing_stop(subset_fixture, @data_source, @job)
+    end
+
+    it 'stops before ingest and records the importer log as cancelled' do
+      expect(@error).to be_a(ApplicationJob::JobCancelled)
+      expect(import_log_for(@data_source).importer_log.status).to eq('cancelled')
+    end
+
+    it 'leaves the warehouse as the first import left it' do
+      expect(GrdaWarehouse::Hud::Enrollment.where(data_source_id: @data_source.id, EnrollmentID: removed_enrollment_id).count).to eq(1)
+      expect(GrdaWarehouse::Hud::Export.where(data_source_id: @data_source.id).count).to eq(1)
+    end
+  end
+
+  context 'when the stop is requested after ingest starts' do
+    include_context 'with a clean warehouse'
+
+    before(:all) do
+      import_hmis_csv_fixture(full_fixture, data_source: @data_source, version: 'AutoMigrate', run_jobs: false, stop_version: '2026')
+      @job = build_stopping_job { false }
+      StopImportSpecHook.stop_at = :mark_tree_as_dead
+      StopImportSpecHook.stop_row_id = @job.provider_job_id
+      @error = run_import_capturing_stop(subset_fixture, @data_source, @job)
+    end
+
+    it 'runs the import to completion although a stop was requested' do
+      expect(Delayed::Job.find(@job.provider_job_id).cancellation_requested_at).to be_within(5.minutes).of(Time.current)
+      expect(@error).to be_nil
+      expect(import_log_for(@data_source).importer_log.status).to eq('complete')
+    end
+
+    it 'applies the removals' do
+      expect(GrdaWarehouse::Hud::Enrollment.only_deleted.where(data_source_id: @data_source.id, EnrollmentID: removed_enrollment_id).count).to eq(1)
     end
   end
 end

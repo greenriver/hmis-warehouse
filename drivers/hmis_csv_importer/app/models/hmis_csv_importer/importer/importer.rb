@@ -73,7 +73,16 @@ module HmisCsvImporter::Importer
     include ArelHelper
     include Memery
 
-    attr_accessor :import, :range, :data_source, :importer_log
+    # HmisCsv defines log_timing directly on the class, so the checkpoint wraps it by prepending.
+    module CancellationCheckpoint
+      def log_timing(message)
+        check_cancellation!
+        super
+      end
+    end
+    prepend CancellationCheckpoint
+
+    attr_accessor :import, :range, :data_source, :importer_log, :active_job
 
     SELECT_BATCH_SIZE = 10_000
     INSERT_BATCH_SIZE = 5_000
@@ -171,6 +180,9 @@ module HmisCsvImporter::Importer
       log_timing :invalidate_aggregated_enrollments!
       complete_import
       post_process
+    rescue ApplicationJob::JobCancelled
+      record_cancellation
+      raise
     end
 
     def resume!
@@ -186,6 +198,21 @@ module HmisCsvImporter::Importer
       log_timing :invalidate_aggregated_enrollments!
       complete_import
       post_process
+    rescue ApplicationJob::JobCancelled
+      record_cancellation
+      raise
+    end
+
+    private def check_cancellation!
+      return if @cancellation_checks_closed
+
+      active_job&.check_cancellation!
+    end
+
+    private def record_cancellation
+      Rails.logger.info("Import stopped by request #{hash_as_log_str log_ids}")
+      importer_log.update!(status: :cancelled, completed_at: Time.current)
+      @import_log&.update!(importer_log: importer_log)
     end
 
     ##
@@ -676,6 +703,10 @@ module HmisCsvImporter::Importer
     # GrdaWarehouse::Tasks::ServiceHistory::Enrollment.batch_process_date_range!(range)
     # In here, add history_generated_on date to enrollment record
     def ingest!
+      # Last chance to stop. From here the import writes to the warehouse and runs to the end.
+      check_cancellation!
+      @cancellation_checks_closed = true
+
       # Reset add/remove counts used for import thresholds
       reset_import_counts
       importer_log.update(status: :importing)

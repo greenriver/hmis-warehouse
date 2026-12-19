@@ -108,6 +108,7 @@ module HmisCsvImporter::Loader
         dry_run: @dry_run,
       )
 
+      @importer.active_job = active_job
       @importer.import!(import_log)
       # puts summary_as_log_str(importer_log.summary)
     end
