@@ -101,12 +101,12 @@ module HudPathReport::Fy2020
       end
     end
 
-    # Stored as { date => [service type, ...] }
+    # Stored as { date => [service type, ...] }. Generators before FY2026 wrote dates as "Jan 29, 2025".
     private def service_rows(services)
       return services unless services.is_a?(Hash)
 
-      services.sort.flat_map do |date, types|
-        Array.wrap(types).map { |type| { 'date' => date, 'service' => HudHelper.util.path_services(type) } }
+      services.transform_keys { |date| Date.parse(date) }.sort.flat_map do |date, types|
+        Array.wrap(types).map { |type| { 'date' => date.iso8601, 'service' => HudHelper.util.path_services(type) } }
       end
     end
 
@@ -114,10 +114,10 @@ module HudPathReport::Fy2020
     private def referral_rows(referrals)
       return referrals unless referrals.is_a?(Hash)
 
-      referrals.sort.flat_map do |date, pairs|
+      referrals.transform_keys { |date| Date.parse(date) }.sort.flat_map do |date, pairs|
         Array.wrap(pairs).map do |type, outcome|
           {
-            'date' => date,
+            'date' => date.iso8601,
             'referral' => HudHelper.util.path_referral(type),
             'outcome' => outcome.nil? ? nil : HudHelper.util.path_referral_outcome(outcome),
           }

@@ -45,6 +45,26 @@ RSpec.describe HudPathReport::Fy2020::PathClient, type: :model do
     )
   end
 
+  it 'orders "Jan 29, 2025" style service and referral dates by date and shows them as ISO dates' do
+    client = described_class.new(
+      services: { 'Dec 1, 2025' => [4], 'Nov 15, 2025' => [1] },
+      referrals: { 'Jan 20, 2026' => [[3, 2]], 'Nov 15, 2025' => [[1, 1]] },
+    )
+
+    expect(rendered(client, 'services')[:rows]).to eq(
+      [
+        ['2025-11-15', HudHelper.util.path_services(1)],
+        ['2025-12-01', HudHelper.util.path_services(4)],
+      ],
+    )
+    expect(rendered(client, 'referrals')[:rows]).to eq(
+      [
+        ['2025-11-15', HudHelper.util.path_referral(1), 'Attained'],
+        ['2026-01-20', HudHelper.util.path_referral(3), 'Not attained'],
+      ],
+    )
+  end
+
   it 'labels income fields with their HUD names and translates yes/no responses' do
     client = described_class.new(incomes_at_entry: { 'SSI' => 0, 'Earned' => 1, 'EarnedAmount' => '450.0', 'SNAP' => 99 })
     page = Capybara.string(client.display_value('incomes_at_entry', pii_policy: pii_policy))
