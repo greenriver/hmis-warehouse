@@ -124,13 +124,53 @@ RSpec.describe HmisCsvImporter::ImportStopsController, type: :request do
     expect(running_row.reload.cancellation_requested_at).to eq(first_requested_at)
   end
 
-  it 'returns not found for a paused import' do
+  it 'redirects with a not-running notice for a paused import' do
     importer_log.update!(status: 'paused')
 
     put hmis_csv_importer_import_stop_path(running_import)
 
-    expect(response).to have_http_status(:not_found)
+    expect(response).to redirect_to(import_path(running_import))
+    expect(flash[:notice]).to eq('This import is no longer running.')
     expect(running_row.reload.cancellation_requested_at).to be_nil
+  end
+
+  it 'redirects with a not-running notice when the job has failed' do
+    running_row.update!(failed_at: Time.current)
+
+    put hmis_csv_importer_import_stop_path(running_import)
+
+    expect(response).to redirect_to(import_path(running_import))
+    expect(flash[:notice]).to eq('This import is no longer running.')
+    expect(running_row.reload.cancellation_requested_at).to be_nil
+  end
+
+  it 'redirects with a not-running notice when the job row is already gone' do
+    running_row.destroy!
+
+    put hmis_csv_importer_import_stop_path(running_import)
+
+    expect(response).to redirect_to(import_path(running_import))
+    expect(flash[:notice]).to eq('This import is no longer running.')
+  end
+
+  it 'redirects with a not-running notice when the job row is deleted between the lookup and the lock' do
+    deleted = false
+    subscriber = ActiveSupport::Notifications.subscribe('sql.active_record') do |*, payload|
+      next if deleted || !payload[:sql].include?('FROM "delayed_jobs"')
+
+      deleted = true
+      Delayed::Job.where(id: running_row.id).delete_all
+    end
+
+    begin
+      put hmis_csv_importer_import_stop_path(running_import)
+    ensure
+      ActiveSupport::Notifications.unsubscribe(subscriber)
+    end
+
+    expect(deleted).to be(true)
+    expect(response).to redirect_to(import_path(running_import))
+    expect(flash[:notice]).to eq('This import is no longer running.')
   end
 
   it 'returns not found when the upload points at a running job that is not an import job' do

@@ -28,26 +28,38 @@ module HmisCsvImporter::GrdaWarehouse
       end
 
       # The upload's job row, only when it is one of the import jobs.
-      def running_import_job
+      def import_job
         job = upload&.delayed_job
-        return unless job.present? && job.failed_at.nil?
+        job if job.present? && JobDetail.new(job).job_name.in?(IMPORT_JOB_CLASS_NAMES)
+      end
 
-        job if JobDetail.new(job).job_name.in?(IMPORT_JOB_CLASS_NAMES)
+      def running_import_job
+        job = import_job
+        job if job.present? && job.failed_at.nil?
       end
 
       # Ingest has started, so the import can no longer be stopped.
       def past_stop_cutoff?
-        has_attribute?('importer_log_id') && importer_log&.status.to_s.in?(['importing', 'complete']) == true
+        cutoff_importer_log&.status.to_s.in?(['importing', 'complete']) == true
       end
 
       def stoppable_job
         job = running_import_job
         return unless job&.cancellable?
         return if past_stop_cutoff?
-        return if has_attribute?('importer_log_id') && importer_log&.status.to_s.in?(['paused', 'cancelled'])
+        return if cutoff_importer_log&.status.to_s.in?(['paused', 'cancelled'])
         return if has_attribute?('loader_log_id') && loader_log&.status.to_s.in?(['failed', 'cancelled'])
 
         job
+      end
+
+      # The importer log is linked to the import log only when the import ends, so a running import
+      # is read through the loader log, which links to it as soon as the importer starts.
+      private def cutoff_importer_log
+        return importer_log if has_attribute?('importer_log_id') && importer_log.present?
+        return unless has_attribute?('loader_log_id')
+
+        loader_log.try(:importer_log)
       end
 
       def stop_requested?
