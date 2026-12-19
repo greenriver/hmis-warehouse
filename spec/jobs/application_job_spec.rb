@@ -266,6 +266,17 @@ RSpec.describe ApplicationJob do
       expect(job.check_cancellation!).to be_nil
     end
 
+    it 'sees a request made after the job started when the query cache is on' do
+      Delayed::Job.cache do
+        expect(job.check_cancellation!).to be_nil
+
+        # A raw statement skips the cache invalidation an ActiveRecord write would trigger.
+        Delayed::Job.connection.raw_connection.exec("UPDATE delayed_jobs SET cancellation_requested_at = now() WHERE id = #{queued_row.id}")
+
+        expect { job.check_cancellation! }.to raise_error(ApplicationJob::JobCancelled, "Job #{queued_row.id} cancelled")
+      end
+    end
+
     context 'when the worker is stopping' do
       before { allow(SignalHandlerPlugin).to receive(:current_worker_stopping?).and_return(true) }
 

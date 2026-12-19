@@ -56,6 +56,13 @@ RSpec.describe GrdaWarehouse::Upload, type: :model do
       expect(upload.reload.import_time).to eq('Stopped')
     end
 
+    it 'keeps reporting Stopped after the upload is more than 2 days old' do
+      attach_import_log(loader_status: :loaded, importer_status: 'cancelled')
+      upload.update_columns(updated_at: 3.days.ago)
+
+      expect(upload.reload.import_time).to eq('Stopped')
+    end
+
     it 'reports processing while the importer is still running' do
       attach_import_log(loader_status: :loaded, importer_status: 'importing', completed_at: nil)
       expect(upload.reload.import_time).to eq('processing...')

@@ -166,6 +166,7 @@ RSpec.describe 'Stopping an HMIS CSV import', type: :model do
 
     before(:all) do
       import_hmis_csv_fixture(full_fixture, data_source: @data_source, version: 'AutoMigrate', run_jobs: false, stop_version: '2026')
+      @enrollment_count_after_first_import = GrdaWarehouse::Hud::Enrollment.where(data_source_id: @data_source.id).count
       @job = build_stopping_job { false }
       StopImportSpecHook.stop_at = :ingest
       StopImportSpecHook.stop_row_id = @job.provider_job_id
@@ -180,6 +181,34 @@ RSpec.describe 'Stopping an HMIS CSV import', type: :model do
     it 'leaves the warehouse as the first import left it' do
       expect(GrdaWarehouse::Hud::Enrollment.where(data_source_id: @data_source.id, EnrollmentID: removed_enrollment_id).count).to eq(1)
       expect(GrdaWarehouse::Hud::Export.where(data_source_id: @data_source.id).count).to eq(1)
+      enrollments = GrdaWarehouse::Hud::Enrollment.where(data_source_id: @data_source.id)
+      expect(enrollments.count).to eq(@enrollment_count_after_first_import)
+      expect(enrollments.where.not(pending_date_deleted: nil)).to be_empty
+    end
+  end
+
+  context 'when ingest begins on a re-import' do
+    include_context 'with a clean warehouse'
+
+    before(:all) do
+      import_hmis_csv_fixture(full_fixture, data_source: @data_source, version: 'AutoMigrate', run_jobs: false, stop_version: '2026')
+      @job = build_stopping_job { false }
+      @statements = []
+      subscriber = ActiveSupport::Notifications.subscribe('sql.active_record') { |*, payload| @statements << payload[:sql] }
+      begin
+        run_import(subset_fixture, @data_source, @job)
+      ensure
+        ActiveSupport::Notifications.unsubscribe(subscriber)
+      end
+    end
+
+    it 'locks the job row, then reads the cancellation flag, then marks the importer log importing' do
+      lock = @statements.index { |sql| sql.include?('delayed_jobs') && sql.include?('FOR UPDATE') }
+      expect(lock).not_to be_nil
+      flag_read = @statements.index.with_index { |sql, i| i > lock && sql.include?('delayed_jobs') && sql.include?('cancellation_requested_at') && sql.start_with?('SELECT') }
+      expect(flag_read).not_to be_nil
+      status_write = @statements.index.with_index { |sql, i| i > flag_read && sql.start_with?('UPDATE "hmis_csv_importer_logs"') }
+      expect(status_write).not_to be_nil
     end
   end
 
@@ -227,6 +256,7 @@ RSpec.describe 'Stopping an HMIS CSV import', type: :model do
       @import.reload
       expect(@import.importer_log.status).to eq('cancelled')
       expect(@import.completed_at).to be > @paused_completed_at
+      expect(GrdaWarehouse::Hud::Enrollment.where(data_source_id: @data_source.id).count).to eq(0)
     end
 
     it 'shows the import as Stopped and does not offer to resume it' do

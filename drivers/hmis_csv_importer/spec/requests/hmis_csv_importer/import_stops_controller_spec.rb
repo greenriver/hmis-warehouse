@@ -50,6 +50,35 @@ RSpec.describe HmisCsvImporter::ImportStopsController, type: :request do
     expect(stop_link['data-confirm']).to eq(HmisCsvImporter::Importer::ImporterLog::STOP_WARNING)
   end
 
+  it 'submits the Stop link as a PUT' do
+    get import_path(running_import)
+    expect(stop_link['data-method']).to eq('put')
+  end
+
+  it 'does not stop the import on a GET to the stop path' do
+    get hmis_csv_importer_import_stop_path(running_import)
+
+    expect(response).to have_http_status(:not_found)
+    expect(running_row.reload.cancellation_requested_at).to be_nil
+  end
+
+  context 'with forgery protection on' do
+    around do |example|
+      forgery = ActionController::Base.allow_forgery_protection
+      ActionController::Base.allow_forgery_protection = true
+      example.run
+    ensure
+      ActionController::Base.allow_forgery_protection = forgery
+    end
+
+    it 'does not stop the import when the request has no authenticity token' do
+      put hmis_csv_importer_import_stop_path(running_import)
+
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(running_row.reload.cancellation_requested_at).to be_nil
+    end
+  end
+
   it 'requests a stop on the running job and returns to the import log' do
     put hmis_csv_importer_import_stop_path(running_import)
 
@@ -65,12 +94,23 @@ RSpec.describe HmisCsvImporter::ImportStopsController, type: :request do
     expect(Rails.logger).to have_received(:info).with("Stop requested for import #{running_import.id} (data source #{data_source.id}) by user #{user.id} (#{user.name})")
   end
 
-  it 'shows Stop requested instead of the button once a stop is requested' do
+  it 'logs the impersonator and the impersonated user when an admin stops the import while impersonating' do
+    admin = create(:user).tap { |u| u.legacy_roles << create(:admin_role, can_impersonate_users: true) }
+    sign_in admin
+    post impersonate_admin_user_path(admin, become_id: user.id)
+    allow(Rails.logger).to receive(:info).and_call_original
+
     put hmis_csv_importer_import_stop_path(running_import)
+
+    expect(Rails.logger).to have_received(:info).with("Stop requested for import #{running_import.id} (data source #{data_source.id}) by user #{admin.id} as #{user.id} (#{user.name})")
+  end
+
+  it 'shows Stop requested instead of the button once a stop is requested' do
+    running_row.update!(cancellation_requested_at: Time.current)
     get import_path(running_import)
 
     expect(stop_link).to be_nil
-    expect(Nokogiri::HTML(response.body).text).to include('Stop requested')
+    expect(page.at_css('span.text-muted')&.text&.strip).to eq('Stop requested')
   end
 
   it 'redirects with an already-requested notice for a second request and keeps the first request time' do
@@ -127,6 +167,18 @@ RSpec.describe HmisCsvImporter::ImportStopsController, type: :request do
       expect(page.text).to include(HmisCsvImporter::Importer::ImporterLog::STOP_UNAVAILABLE)
       expect(stop_link).to be_nil
       expect(page.at_css("form[action='#{hmis_csv_importer_import_stop_path(running_import)}']")).to be_nil
+    end
+
+    context 'when the user can only view imports' do
+      let(:role) { create(:role, can_view_imports: true) }
+
+      it 'shows neither an enabled nor a disabled Stop button' do
+        get import_path(running_import)
+
+        expect(stop_link).to be_nil
+        expect(page.at_css('button[disabled]')).to be_nil
+        expect(page.text).not_to include(HmisCsvImporter::Importer::ImporterLog::STOP_UNAVAILABLE)
+      end
     end
 
     it 'refuses a request that arrives after the status flips while the job row is being locked' do

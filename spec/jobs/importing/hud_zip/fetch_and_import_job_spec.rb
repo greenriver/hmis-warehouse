@@ -30,6 +30,29 @@ module Importing
           expect(importer_instance).to have_received(:import!)
           expect(importer_instance).to have_received(:active_job=).with(job)
         end
+
+        context 'when the import is stopped' do
+          let(:lock_name) { GrdaWarehouse::DataSource.import_advisory_lock_name(data_source.id) }
+          let(:job) { described_class.new(klass: importer_class_name, options: options) }
+
+          before do
+            allow(job).to receive(:requeue_at)
+            allow(importer_instance).to receive(:import!).and_raise(ApplicationJob::JobCancelled, 'Job 1 cancelled')
+          end
+
+          it 'releases the data source lock and does not requeue' do
+            job.perform_now
+
+            expect(GrdaWarehouse::DataSource.advisory_lock_exists?(lock_name)).to be(false)
+            expect(job).not_to have_received(:requeue_at)
+          end
+
+          it 'leaves the maintenance run incomplete so the stalled-import alert can fire' do
+            expect { job.perform_now }.to change(GrdaWarehouse::Tasks::SystemMaintenanceTaskRun, :count).by(1)
+
+            expect(GrdaWarehouse::Tasks::SystemMaintenanceTaskRun.order(:id).last.completed_at).to be_nil
+          end
+        end
       end
     end
   end

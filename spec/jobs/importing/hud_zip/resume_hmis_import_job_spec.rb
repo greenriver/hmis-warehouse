@@ -63,16 +63,19 @@ module Importing
         expect(GrdaWarehouse::DataSource.advisory_lock_exists?(lock_name)).to be(false)
       end
 
-      it 'points the upload at the running resume job' do
-        upload = create(:grda_warehouse_upload, data_source: data_source)
+      it 'replaces the upload job id with the running resume job before the resume starts' do
+        stale_row = Delayed::Job.create!(handler: '--- {}')
+        upload = create(:grda_warehouse_upload, data_source: data_source, delayed_job_id: stale_row.id)
         import.update!(upload: upload)
         queued_row = Delayed::Job.create!(handler: '--- {}')
         job = described_class.new(import_id: import.id)
         job.provider_job_id = queued_row.id
+        claimed_during_resume = nil
+        allow(importer).to receive(:resume!) { claimed_during_resume = upload.reload.delayed_job_id }
 
         job.perform_now
 
-        expect(upload.reload.delayed_job_id).to eq(queued_row.id)
+        expect(claimed_during_resume).to eq(queued_row.id)
       end
 
       it 'sets the import completed_at when the resumed import completes' do
