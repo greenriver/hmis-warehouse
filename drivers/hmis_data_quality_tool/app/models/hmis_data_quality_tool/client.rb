@@ -24,7 +24,6 @@ module HmisDataQualityTool
 
     REDACTED_PROJECT_NAME = '(Project Name Redacted)'
     REDACTED_IDENTIFIER = '(Redacted)'
-    EMPTY_OVERLAP_LOOKUP = { project_names: {}, real_name_project_ids: Set.new, identifiers: {} }.freeze
     OVERLAP_DETAIL_COLUMNS = [
       :overlapping_entry_exit_details,
       :overlapping_nbn_details,
@@ -79,7 +78,7 @@ module HmisDataQualityTool
     def resolve_overlap_details(key, value, lookup)
       return value unless key.to_sym.in?(OVERLAP_DETAIL_COLUMNS)
 
-      self.class.resolve_overlap_details(value, lookup || EMPTY_OVERLAP_LOOKUP)
+      self.class.resolve_overlap_details(value, lookup || OverlapDetailsLookup::NONE)
     end
 
     def self.structured_value_spec(key)
@@ -98,10 +97,6 @@ module HmisDataQualityTool
     end
 
     # Swaps each project_id for the name the viewing user may see and adds the enrollment's identifiers.
-    # Identifiers are redacted along with the project name, decided by the stored project_id, but stay
-    # visible when the name is only masked as confidential. Redaction fails closed:
-    # an entry outside the report with no project_id is redacted. Entries without a project_id that are
-    # in the report were stored with a name and keep their identifiers.
     def self.resolve_overlap_details(details, lookup)
       Array.wrap(details).map do |pair|
         pair.map { |en| resolve_overlap_entry(en.transform_keys(&:to_s), lookup) }
@@ -111,16 +106,9 @@ module HmisDataQualityTool
     def self.resolve_overlap_entry(entry, lookup)
       project_id = entry.delete('project_id')
       outside = entry.delete('outside_report').present?
-      entry['project'] = lookup[:project_names].fetch(project_id, REDACTED_PROJECT_NAME) if project_id
+      entry['project'] = lookup.project_name(project_id) if project_id
       entry['in_report'] = outside ? 'No' : 'Yes'
-
-      identifiers_visible = project_id ? lookup[:real_name_project_ids].include?(project_id) : !outside
-      identifiers = lookup[:identifiers].fetch(entry['id'], {})
-      entry.merge(
-        'personal_id' => identifiers_visible ? identifiers[:personal_id] : REDACTED_IDENTIFIER,
-        'hmis_enrollment_id' => identifiers_visible ? identifiers[:hmis_enrollment_id] : REDACTED_IDENTIFIER,
-        'data_source' => identifiers_visible ? identifiers[:data_source] : REDACTED_IDENTIFIER,
-      )
+      entry.merge(lookup.identifiers_for(entry['id'], project_id: project_id, outside: outside))
     end
 
     def self.detail_headers

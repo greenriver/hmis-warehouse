@@ -267,10 +267,6 @@ module HmisDataQualityTool
       GrdaWarehouse::Hud::Project.with_deleted.where(id: project_ids).to_h { |project| [project.id, project.name(user)] }
     end
 
-    # Everything needed to display overlap details for the viewing user:
-    # - project_names: {project_id => name}, redacted where the user may not see the project
-    # - real_name_project_ids: projects whose enrollment identifiers the user may see
-    # - identifiers: {enrollment id => {personal_id:, hmis_enrollment_id:, data_source:}}
     # Projects outside the report are redacted unless the user can report on them.
     def overlap_details_lookup(items:, user:)
       entries = items.flat_map { |item| item.try(:overlap_entries) || [] }
@@ -278,13 +274,13 @@ module HmisDataQualityTool
       projects = overlap_projects(in_report_ids | outside_ids, user)
       real_name_ids = real_name_project_ids(projects, in_report_ids: in_report_ids, outside_ids: outside_ids, user: user)
 
-      {
+      OverlapDetailsLookup.new(
         project_names: projects.to_h do |project|
           [project.id, real_name_ids.include?(project.id) ? project.name(user) : HmisDataQualityTool::Client::REDACTED_PROJECT_NAME]
         end,
         real_name_project_ids: real_name_ids,
         identifiers: overlap_enrollment_identifiers(entries.map { |en| en['id'] }.compact.uniq),
-      }
+      )
     end
 
     private def overlap_project_ids_by_location(entries)
