@@ -67,6 +67,8 @@ module HmisCsvImporter::Loader
       @source_id_override = source_id_override
     end
 
+    attr_accessor :active_job
+
     def load!(import_log = nil)
       start_load
       @import_log = import_log
@@ -78,6 +80,9 @@ module HmisCsvImporter::Loader
 
         load_source_files!
         complete_load(status: :loaded)
+      rescue ApplicationJob::JobCancelled
+        complete_load(status: :cancelled)
+        raise
       rescue StandardError => e
         complete_load(status: :failed, err: e)
         # Make sure we see these in CI
@@ -165,7 +170,12 @@ module HmisCsvImporter::Loader
       @encoding_detector ||= CharlockHolmes::EncodingDetector.new
     end
 
+    private def check_cancellation!
+      active_job&.check_cancellation!
+    end
+
     private def load_source_files!
+      check_cancellation!
       @loader_log.update(status: :loading)
 
       @current_version = Importers::HmisAutoMigrate.apply_migrations(@file_path, @notifier, stop_version: @stop_version)
@@ -192,6 +202,7 @@ module HmisCsvImporter::Loader
       ProjectFilter.filter(@file_path, @data_source.id, @post_processor, remap_source_id: remap_source_id) if @limit_projects
 
       loadable_files.each do |file_name, klass|
+        check_cancellation!
         source_file_path = File.join(@file_path, file_name)
         next unless File.file?(source_file_path)
 
