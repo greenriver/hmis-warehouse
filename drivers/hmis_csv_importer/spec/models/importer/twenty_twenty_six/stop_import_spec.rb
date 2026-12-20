@@ -19,8 +19,8 @@ module StopImportSpecHook
     Delayed::Job.where(id: stop_row_id).update_all(cancellation_requested_at: Time.current)
   end
 
-  def ingest!
-    StopImportSpecHook.request_stop(:ingest)
+  private def pass_stop_cutoff!(status)
+    StopImportSpecHook.request_stop(:ingest) if status == :importing
     super
   end
 
@@ -33,6 +33,7 @@ module StopImportSpecHook
 
   private def notify_of_import_status
     StopImportSpecHook.notified = true
+    StopImportSpecHook.request_stop(:notify_of_import_status)
     super
   end
 
@@ -285,7 +286,7 @@ RSpec.describe 'Stopping an HMIS CSV import', type: :model do
     end
   end
 
-  context 'when the stop is requested as the last phase before ingest ends' do
+  context 'when the stop is requested after the last pre-ingest analyze' do
     include_context 'with a clean warehouse'
 
     before(:all) do
@@ -301,6 +302,25 @@ RSpec.describe 'Stopping an HMIS CSV import', type: :model do
       expect(@error).to be_a(ApplicationJob::JobCancelled)
       expect(import_log_for(@data_source).importer_log.status).to eq('cancelled')
       expect(StopImportSpecHook.notified).to be_nil
+    end
+  end
+
+  context 'when the stop is requested while notifications go out on an import that ingests' do
+    include_context 'with a clean warehouse'
+
+    before(:all) do
+      @job = build_stopping_job { false }
+      StopImportSpecHook.notified = nil
+      StopImportSpecHook.stop_at = :notify_of_import_status
+      StopImportSpecHook.stop_row_id = @job.provider_job_id
+      @error = run_import_capturing_stop(full_fixture, @data_source, @job)
+    end
+
+    it 'completes the import, because notifications go out only after the stop cutoff' do
+      expect(@error).to be_nil
+      expect(StopImportSpecHook.notified).to be(true)
+      expect(import_log_for(@data_source).importer_log.status).to eq('complete')
+      expect(GrdaWarehouse::Hud::Enrollment.where(data_source_id: @data_source.id)).to exist
     end
   end
 

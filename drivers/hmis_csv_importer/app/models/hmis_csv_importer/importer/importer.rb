@@ -169,15 +169,16 @@ module HmisCsvImporter::Importer
 
       check_cancellation!
 
+      # Notifications go out only after the stop cutoff, so they never describe an import that was then stopped.
       # refuse to proceed with the import if there are any errors and that setting is in effect
       # if this is a dry run, pause, but don't notify unless there are errors
       if should_pause? || @dry_run
-        # Pausing passes the stop cutoff, so notifications never describe an import that was then stopped.
         pause_import
         notify_of_import_status
         return
       end
 
+      pass_stop_cutoff!(:importing)
       # Send any notifications that might be relevant to the error state of this import
       notify_of_import_status
       ingest!
@@ -198,6 +199,7 @@ module HmisCsvImporter::Importer
       # this isn't quite right, but we don't store it,
       # and we may have paused for a significant amount of time
       @started_at = Time.current
+      pass_stop_cutoff!(:importing)
       ingest!
       log_timing :post_ingest_cleanup!
       log_timing :invalidate_aggregated_enrollments!
@@ -726,8 +728,6 @@ module HmisCsvImporter::Importer
     # GrdaWarehouse::Tasks::ServiceHistory::Enrollment.batch_process_date_range!(range)
     # In here, add history_generated_on date to enrollment record
     def ingest!
-      pass_stop_cutoff!(:importing)
-
       # Reset add/remove counts used for import thresholds
       reset_import_counts
       # Record everything that exists in the warehouse, that would be covered by this import,
