@@ -11,7 +11,7 @@ require 'rails_helper'
 # Sets cancellation_requested_at on stop_row_id's delayed_jobs row when the importer enters
 # stop_at, before the original method runs. Inert while stop_row_id is nil.
 module StopImportSpecHook
-  mattr_accessor :stop_row_id, :stop_at, :cutoff_seen
+  mattr_accessor :stop_row_id, :stop_at, :cutoff_seen, :analyze_calls, :notified
 
   def self.request_stop(point)
     return unless stop_row_id && stop_at == point
@@ -24,8 +24,20 @@ module StopImportSpecHook
     super
   end
 
+  # import! analyzes tables twice; the second call is the last phase before the stop cutoff.
+  private def analyze_tables
+    super
+    StopImportSpecHook.analyze_calls = StopImportSpecHook.analyze_calls.to_i + 1
+    StopImportSpecHook.request_stop(:last_analyze_tables) if StopImportSpecHook.analyze_calls == 2
+  end
+
   private def notify_of_import_status
-    StopImportSpecHook.request_stop(:notify_of_import_status)
+    StopImportSpecHook.notified = true
+    super
+  end
+
+  def pause_import
+    StopImportSpecHook.request_stop(:pause_import)
     super
   end
 
@@ -139,6 +151,8 @@ RSpec.describe 'Stopping an HMIS CSV import', type: :model do
       StopImportSpecHook.stop_at = nil
       StopImportSpecHook.stop_row_id = nil
       StopImportSpecHook.cutoff_seen = nil
+      StopImportSpecHook.analyze_calls = nil
+      StopImportSpecHook.notified = nil
       Delayed::Job.where(id: @job.provider_job_id).delete_all
       HmisCsvImporter::Utility.clear!
       GrdaWarehouse::Utility.clear!
@@ -271,12 +285,32 @@ RSpec.describe 'Stopping an HMIS CSV import', type: :model do
     end
   end
 
-  context 'when the stop is requested after the last pre-ingest phase of a dry run' do
+  context 'when the stop is requested as the last phase before ingest ends' do
     include_context 'with a clean warehouse'
 
     before(:all) do
       @job = build_stopping_job { false }
-      StopImportSpecHook.stop_at = :notify_of_import_status
+      StopImportSpecHook.analyze_calls = 0
+      StopImportSpecHook.notified = nil
+      StopImportSpecHook.stop_at = :last_analyze_tables
+      StopImportSpecHook.stop_row_id = @job.provider_job_id
+      @error = run_import_capturing_stop(full_fixture, @data_source, @job)
+    end
+
+    it 'stops before sending import status notifications' do
+      expect(@error).to be_a(ApplicationJob::JobCancelled)
+      expect(import_log_for(@data_source).importer_log.status).to eq('cancelled')
+      expect(StopImportSpecHook.notified).to be_nil
+    end
+  end
+
+  context 'when the stop is requested as a dry run pauses' do
+    include_context 'with a clean warehouse'
+
+    before(:all) do
+      @job = build_stopping_job { false }
+      StopImportSpecHook.notified = nil
+      StopImportSpecHook.stop_at = :pause_import
       StopImportSpecHook.stop_row_id = @job.provider_job_id
       @error = begin
         import_hmis_csv_fixture(full_fixture, data_source: @data_source, version: 'AutoMigrate', run_jobs: false, stop_version: '2026', dry_run: true, active_job: @job)
@@ -292,6 +326,7 @@ RSpec.describe 'Stopping an HMIS CSV import', type: :model do
       expect(import_log.importer_log.status).to eq('cancelled')
       expect(import_log.import_time).to eq('Stopped')
       expect(import_log.resumable?).to be(false)
+      expect(StopImportSpecHook.notified).to be_nil
     end
   end
 

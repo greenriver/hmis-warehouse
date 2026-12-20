@@ -168,14 +168,18 @@ module HmisCsvImporter::Importer
       log_timing :precalculate_change_counts if @data_source.ever_pause_imports_with_errors? || @data_source.ever_notify_for_imports?
 
       check_cancellation!
-      # Send any notifications that might be relevant to the error state of this import
-      notify_of_import_status
 
       # refuse to proceed with the import if there are any errors and that setting is in effect
-      return pause_import if should_pause?
       # if this is a dry run, pause, but don't notify unless there are errors
-      return pause_import if @dry_run
+      if should_pause? || @dry_run
+        # Pausing passes the stop cutoff, so notifications never describe an import that was then stopped.
+        pause_import
+        notify_of_import_status
+        return
+      end
 
+      # Send any notifications that might be relevant to the error state of this import
+      notify_of_import_status
       ingest!
       log_timing :post_ingest_cleanup!
       log_timing :invalidate_aggregated_enrollments!

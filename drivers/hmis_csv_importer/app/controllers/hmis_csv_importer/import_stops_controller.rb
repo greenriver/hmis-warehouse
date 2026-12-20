@@ -18,8 +18,8 @@ class HmisCsvImporter::ImportStopsController < ApplicationControllerV2
       return not_running
     end
 
-    # The importer writes its importing status under this same row lock, so a stop is either
-    # recorded before ingest starts or refused here.
+    # The importer writes its importing or paused status under this same row lock, so a stop is
+    # either recorded before ingest starts or the import pauses, or it is refused here.
     outcome = begin
       job.with_lock do
         @import.reload
