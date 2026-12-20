@@ -167,6 +167,7 @@ module HmisCsvImporter::Importer
       # Determine what changes will be made and make note for alerting and monitoring. This is only needed if the data source is configured to pause on errors.
       log_timing :precalculate_change_counts if @data_source.ever_pause_imports_with_errors? || @data_source.ever_notify_for_imports?
 
+      check_cancellation!
       # Send any notifications that might be relevant to the error state of this import
       notify_of_import_status
 
@@ -203,19 +204,19 @@ module HmisCsvImporter::Importer
       raise
     end
 
-    # Last chance to stop. The job row lock orders this check and the status write against a
-    # stop request, which checks the status under the same lock.
-    private def begin_ingest!
+    # Last chance to stop, before the import either ingests or pauses. The job row lock orders this
+    # check and the status write against a stop request, which checks the status under the same lock.
+    private def pass_stop_cutoff!(status)
       job_row = Delayed::Job.find_by(id: active_job.provider_job_id) if active_job&.provider_job_id.present?
-      return start_ingest! unless job_row
+      return close_cancellation_checks!(status) unless job_row
 
-      job_row.with_lock { start_ingest! }
+      job_row.with_lock { close_cancellation_checks!(status) }
     end
 
-    private def start_ingest!
+    private def close_cancellation_checks!(status)
       check_cancellation!
       @cancellation_checks_closed = true
-      importer_log.update(status: :importing)
+      importer_log.update(status: status)
     end
 
     private def check_cancellation!
@@ -721,7 +722,7 @@ module HmisCsvImporter::Importer
     # GrdaWarehouse::Tasks::ServiceHistory::Enrollment.batch_process_date_range!(range)
     # In here, add history_generated_on date to enrollment record
     def ingest!
-      begin_ingest!
+      pass_stop_cutoff!(:importing)
 
       # Reset add/remove counts used for import thresholds
       reset_import_counts
@@ -1709,7 +1710,7 @@ module HmisCsvImporter::Importer
       Rails.logger.info "pause_import #{hash_as_log_str({ importer_log_id: importer_log.id })}"
 
       @import_log&.update(importer_log: importer_log)
-      importer_log.update(status: :paused)
+      pass_stop_cutoff!(:paused)
     end
 
     def summary_for(file, type)

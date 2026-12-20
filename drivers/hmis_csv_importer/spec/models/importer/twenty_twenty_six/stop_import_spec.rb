@@ -24,6 +24,11 @@ module StopImportSpecHook
     super
   end
 
+  private def notify_of_import_status
+    StopImportSpecHook.request_stop(:notify_of_import_status)
+    super
+  end
+
   def mark_tree_as_dead
     StopImportSpecHook.cutoff_seen = GrdaWarehouse::ImportLog.where(data_source_id: @data_source.id).order(:id).last.past_stop_cutoff?
     StopImportSpecHook.request_stop(:mark_tree_as_dead)
@@ -263,6 +268,30 @@ RSpec.describe 'Stopping an HMIS CSV import', type: :model do
 
     it 'reports the stop cutoff as passed while the first run of its import log is still ingesting' do
       expect(StopImportSpecHook.cutoff_seen).to be(true)
+    end
+  end
+
+  context 'when the stop is requested after the last pre-ingest phase of a dry run' do
+    include_context 'with a clean warehouse'
+
+    before(:all) do
+      @job = build_stopping_job { false }
+      StopImportSpecHook.stop_at = :notify_of_import_status
+      StopImportSpecHook.stop_row_id = @job.provider_job_id
+      @error = begin
+        import_hmis_csv_fixture(full_fixture, data_source: @data_source, version: 'AutoMigrate', run_jobs: false, stop_version: '2026', dry_run: true, active_job: @job)
+        nil
+      rescue ApplicationJob::JobCancelled => e
+        e
+      end
+    end
+
+    it 'records the import as stopped instead of paused, so it cannot be resumed' do
+      import_log = import_log_for(@data_source)
+      expect(@error).to be_a(ApplicationJob::JobCancelled)
+      expect(import_log.importer_log.status).to eq('cancelled')
+      expect(import_log.import_time).to eq('Stopped')
+      expect(import_log.resumable?).to be(false)
     end
   end
 
