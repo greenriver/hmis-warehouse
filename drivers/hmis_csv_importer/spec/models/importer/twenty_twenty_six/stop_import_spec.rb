@@ -9,9 +9,12 @@
 require 'rails_helper'
 
 # Sets cancellation_requested_at on stop_row_id's delayed_jobs row when the importer enters
-# stop_at, before the original method runs. Inert while stop_row_id is nil.
+# stop_at, before the original method runs. The prepend applies to every spec loaded in the same
+# process, so each override calls straight through while stop_row_id is nil.
 module StopImportSpecHook
   mattr_accessor :stop_row_id, :stop_at, :cutoff_seen, :analyze_calls, :notified
+
+  def self.active? = stop_row_id.present?
 
   def self.request_stop(point)
     return unless stop_row_id && stop_at == point
@@ -20,29 +23,39 @@ module StopImportSpecHook
   end
 
   private def pass_stop_cutoff!(status)
+    return super unless StopImportSpecHook.active?
+
     StopImportSpecHook.request_stop(:importing_cutoff) if status == :importing
     super
   end
 
   # import! analyzes tables twice; the second call is the last phase before the stop cutoff.
   private def analyze_tables
+    return super unless StopImportSpecHook.active?
+
     super
     StopImportSpecHook.analyze_calls = StopImportSpecHook.analyze_calls.to_i + 1
     StopImportSpecHook.request_stop(:last_analyze_tables) if StopImportSpecHook.analyze_calls == 2
   end
 
   private def notify_of_import_status
+    return super unless StopImportSpecHook.active?
+
     StopImportSpecHook.notified = true
     StopImportSpecHook.request_stop(:notify_of_import_status)
     super
   end
 
   def pause_import
+    return super unless StopImportSpecHook.active?
+
     StopImportSpecHook.request_stop(:pause_import)
     super
   end
 
   def mark_tree_as_dead
+    return super unless StopImportSpecHook.active?
+
     StopImportSpecHook.cutoff_seen = GrdaWarehouse::ImportLog.where(data_source_id: @data_source.id).order(:id).last.past_stop_cutoff?
     StopImportSpecHook.request_stop(:mark_tree_as_dead)
     super
