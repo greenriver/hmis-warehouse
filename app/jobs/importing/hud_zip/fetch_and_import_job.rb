@@ -22,6 +22,10 @@ module Importing::HudZip
       true
     end
 
+    def self.stoppable_import?
+      true
+    end
+
     def supports_idempotent_retry?
       false
     end

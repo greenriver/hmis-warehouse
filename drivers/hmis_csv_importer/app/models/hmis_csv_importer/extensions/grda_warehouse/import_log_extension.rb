@@ -10,12 +10,6 @@ module HmisCsvImporter::GrdaWarehouse
   module ImportLogExtension
     extend ActiveSupport::Concern
 
-    IMPORT_JOB_CLASS_NAMES = [
-      'Importing::HudZip::HmisAutoMigrateJob',
-      'Importing::HudZip::FetchAndImportJob',
-      'Importing::HudZip::ResumeHmisImportJob',
-    ].freeze
-
     included do
       belongs_to :importer_log, class_name: 'HmisCsvImporter::Importer::ImporterLog', optional: true
       belongs_to :loader_log, class_name: 'HmisCsvImporter::Loader::LoaderLog', optional: true
@@ -30,7 +24,7 @@ module HmisCsvImporter::GrdaWarehouse
       # The upload's job row, only when it is one of the import jobs.
       def import_job
         job = upload&.delayed_job
-        job if job.present? && JobDetail.new(job).job_name.in?(IMPORT_JOB_CLASS_NAMES)
+        job if job.present? && JobDetail.new(job).stoppable_import?
       end
 
       def running_import_job

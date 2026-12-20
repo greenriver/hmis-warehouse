@@ -30,6 +30,10 @@ module Importing::HudZip
       true
     end
 
+    def self.stoppable_import?
+      true
+    end
+
     def max_attempts
       1
     end
