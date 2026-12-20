@@ -20,7 +20,7 @@ module StopImportSpecHook
   end
 
   private def pass_stop_cutoff!(status)
-    StopImportSpecHook.request_stop(:ingest) if status == :importing
+    StopImportSpecHook.request_stop(:importing_cutoff) if status == :importing
     super
   end
 
@@ -216,14 +216,16 @@ RSpec.describe 'Stopping an HMIS CSV import', type: :model do
       import_hmis_csv_fixture(full_fixture, data_source: @data_source, version: 'AutoMigrate', run_jobs: false, stop_version: '2026')
       @enrollment_count_after_first_import = GrdaWarehouse::Hud::Enrollment.where(data_source_id: @data_source.id).count
       @job = build_stopping_job { false }
-      StopImportSpecHook.stop_at = :ingest
+      StopImportSpecHook.notified = nil
+      StopImportSpecHook.stop_at = :importing_cutoff
       StopImportSpecHook.stop_row_id = @job.provider_job_id
       @error = run_import_capturing_stop(subset_fixture, @data_source, @job)
     end
 
-    it 'stops before ingest and records the importer log as cancelled' do
+    it 'stops before ingest and before notifications, and records the importer log as cancelled' do
       expect(@error).to be_a(ApplicationJob::JobCancelled)
       expect(import_log_for(@data_source).importer_log.status).to eq('cancelled')
+      expect(StopImportSpecHook.notified).to be_nil
     end
 
     it 'leaves the warehouse as the first import left it' do
@@ -363,7 +365,7 @@ RSpec.describe 'Stopping an HMIS CSV import', type: :model do
       resume_class = Class.new(Importing::HudZip::ResumeHmisImportJob) { self.queue_adapter = :delayed_job }
       @job = resume_class.new(import_id: @import.id)
       @job.provider_job_id = Delayed::Job.create!(handler: '--- {}').id
-      StopImportSpecHook.stop_at = :ingest
+      StopImportSpecHook.stop_at = :importing_cutoff
       StopImportSpecHook.stop_row_id = @job.provider_job_id
       @job.perform_now
     end
