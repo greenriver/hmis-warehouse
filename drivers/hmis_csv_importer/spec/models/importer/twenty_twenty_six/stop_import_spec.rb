@@ -173,7 +173,7 @@ RSpec.describe 'Stopping an HMIS CSV import', type: :model do
     end
   end
 
-  context 'when the stop is requested during pre-processing' do
+  context 'when the stop is requested during pre-processing batches' do
     include_context 'with a clean warehouse'
 
     before(:all) do
@@ -182,7 +182,7 @@ RSpec.describe 'Stopping an HMIS CSV import', type: :model do
       @error = run_import_capturing_stop(full_fixture, @data_source, @job)
     end
 
-    it 'stops at the next phase and records the importer log as cancelled' do
+    it 'stops at the next pre-process batch and records the importer log as cancelled' do
       import_log = import_log_for(@data_source)
       expect(@error).to be_a(ApplicationJob::JobCancelled)
       expect(import_log.importer_log.status).to eq('cancelled')
@@ -193,6 +193,42 @@ RSpec.describe 'Stopping an HMIS CSV import', type: :model do
     it 'writes nothing to the warehouse, not even the export row' do
       expect(GrdaWarehouse::Hud::Export.where(data_source_id: @data_source.id).count).to eq(0)
       expect(GrdaWarehouse::Hud::Enrollment.where(data_source_id: @data_source.id).count).to eq(0)
+    end
+  end
+
+  context 'when the stop is requested during aggregation' do
+    include_context 'with a clean warehouse'
+
+    before(:all) do
+      ds_id = @data_source.id
+      @job = build_stopping_job { importer_logs_for(ds_id).where(status: 'aggregating').exists? }
+      @error = run_import_capturing_stop(full_fixture, @data_source, @job)
+    end
+
+    it 'stops at the next phase and writes nothing to the warehouse' do
+      expect(@error).to be_a(ApplicationJob::JobCancelled)
+      expect(import_log_for(@data_source).importer_log.status).to eq('cancelled')
+      expect(GrdaWarehouse::Hud::Export.where(data_source_id: @data_source.id).count).to eq(0)
+      expect(GrdaWarehouse::Hud::Enrollment.where(data_source_id: @data_source.id).count).to eq(0)
+    end
+  end
+
+  context 'when the stop is requested between loader files' do
+    include_context 'with a clean warehouse'
+
+    # The first check runs before the file loop; the third is the one before the second file.
+    before(:all) do
+      checks = 0
+      @job = build_stopping_job { (checks += 1) == 3 }
+      @error = run_import_capturing_stop(full_fixture, @data_source, @job)
+    end
+
+    it 'stops the load before the importer starts' do
+      import_log = import_log_for(@data_source)
+      expect(@error).to be_a(ApplicationJob::JobCancelled)
+      expect(import_log.loader_log.status).to eq('cancelled')
+      expect(import_log.importer_log).to be_nil
+      expect(GrdaWarehouse::Hud::Client.where(data_source_id: @data_source.id).count).to eq(0)
     end
   end
 
