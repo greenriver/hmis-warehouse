@@ -44,7 +44,9 @@ module Hmis
               length: { maximum: 100 },
               uniqueness: { scope: :data_source_id, conditions: -> { where(deleted_at: nil) } },
               allow_nil: true
+    validate :slug_unchanged_while_referenced, if: -> { will_save_change_to_slug? && slug_in_database.present? }
     before_destroy :prevent_destroy_if_used_for_ce_eligibility
+    before_destroy :prevent_destroy_if_referenced_by_forms
 
     belongs_to :data_source, class_name: 'GrdaWarehouse::DataSource'
     has_and_belongs_to_many :projects, class_name: 'Hmis::Hud::Project', join_table: :hmis_project_project_groups, foreign_key: :hmis_project_group_id
@@ -145,6 +147,33 @@ module Hmis
       return unless used_for_ce_eligibility?
 
       errors.add(:base, 'Cannot delete project group configured as the CE eligibility project group')
+      throw(:abort)
+    end
+
+    # Draft and published form definitions in this data source whose rules reference the slug.
+    # Retired definitions are excluded: they are no longer served for new data entry.
+    def referencing_form_definitions(slug_value = slug_in_database)
+      return [] if slug_value.blank?
+
+      Hmis::Form::Definition.
+        in_data_source(data_source_id).
+        where(status: [Hmis::Form::Definition::DRAFT, Hmis::Form::Definition::PUBLISHED]).
+        where('definition::text LIKE ?', '%"projectGroups"%').
+        select { |definition| Hmis::Form::ProjectGroupRuleReferences.call(definition.definition).key?(slug_value) }
+    end
+
+    def slug_unchanged_while_referenced
+      referencing = referencing_form_definitions
+      return if referencing.empty?
+
+      errors.add(:slug, "cannot be changed while used by form rules: #{referencing.map(&:identifier).uniq.join(', ')}")
+    end
+
+    def prevent_destroy_if_referenced_by_forms
+      referencing = referencing_form_definitions
+      return if referencing.empty?
+
+      errors.add(:base, "Cannot delete project group used by form rules: #{referencing.map(&:identifier).uniq.join(', ')}")
       throw(:abort)
     end
 
