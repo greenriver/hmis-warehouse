@@ -21,15 +21,7 @@ For the definition model and its statuses, see [Form definitions](hmis-form-defi
 
 `Hmis::Form::Instance` (table `hmis_form_instances`), called a **Form Rule** in the UI, binds a form to a scope. A rule references a definition by `definition_identifier`, **not** by `id`, so publishing a new version changes which definition is live without any rule being touched.
 
-A rule's scope is expressed through these columns, all optional:
-
-| Column | Scope |
-| --- | --- |
-| `entity_type` / `entity_id` | A specific Project, Project Group, or Organization |
-| `project_type` | HUD project type |
-| `funder` / `other_funder` | HUD funding source |
-| `custom_service_type_id` / `custom_service_category_id` | Which service(s) a `SERVICE` form can collect |
-| `data_collected_about` | Which household members the form is collected for |
+A rule can scope by Project, Project Group, or Organization, plus project type, funder, service type or category, and `data_collected_about`.
 
 A rule with none of the scope columns set is a **default** rule: it matches every project.
 
@@ -49,24 +41,15 @@ Validation enforces two role-specific requirements: a `SERVICE` rule must name a
 
 `InstanceProjectMatch` ranks matches from most to least specific. `detect_best_instance_for_project` sorts by rank and takes the first, with a stable sort so ties resolve by scope order rather than at random.
 
-| Rank | Match | Meaning |
-| --- | --- | --- |
-| 0 | `project` | Rule names this project |
-| 1 | `project_group` | Rule names a project group this project belongs to |
-| 2 | `organization` | Rule names this project's organization |
-| 3 | `project_type_and_funder` | Rule names both, and both match |
-| 4 | `project_type` | Rule names a project type only |
-| 5 | `project_funder` | Rule names a funder only |
-| 6 | `default` | Non-system rule with no scope |
-| 7 | `default_system` | System rule with no scope |
+Order: project > project group > organization > project type and funder > project type > funder > default > system default.
 
 System defaults rank last on purpose, so a community's own default rule beats the HUD-compliance one.
 
 Project group rules have a few limits:
 
-- A group rule cannot also set a project type or funder, and the group must be in the rule's data source. Any user who can configure data collection may target a group in their data source.
+- A group rule cannot also set a project type or funder. Any user who can configure data collection may target a group in their data source, although project groups are otherwise visible only to HMIS admins (`Hmis::ProjectGroup.viewable_by`).
 - Membership is read from the materialized `hmis_project_project_groups` table. A project joins or leaves a group's rules only after the group is saved in admin or `MaintainProjectGroupListsJob` runs.
-- Soft-deleted groups stop matching. A group with an active rule cannot be deleted.
+- A group with an active rule cannot be deleted.
 
 Note that funder matching uses *all* of a project's funders, not just active ones, so a rule can still apply through a funder the project no longer has. That is a known wart, flagged in `instance_project_match.rb`.
 
