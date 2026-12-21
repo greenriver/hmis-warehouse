@@ -86,7 +86,7 @@ Four mechanisms decide whether a user sees an item. They are not interchangeable
 | --- | --- | --- | --- |
 | `hidden` | Front-end, unconditionally | Nothing — a static flag, not a condition | Item is never rendered, but still submits a value |
 | `enable_when` | Front-end, live as the user types | Other answers on this form, or a local constant | Item is disabled; `disabled_display` decides whether it hides |
-| `rule` / `custom_rule` | Server, when the definition is served | The project, its type, and its funders | Item is removed from the returned definition |
+| `rule` / `custom_rule` | Server, when the definition is served | The project, its type, its funders, and its project groups | Item is removed from the returned definition |
 | `data_collected_about` | Front-end, when the form is rendered | The client and their relationship to head of household | Item is removed from the rendered definition |
 
 A disabled item is still in the definition and returns as soon as its dependency changes. A filtered item is gone for that project or client, and no answer for it can be submitted.
@@ -136,6 +136,9 @@ Leaf rules are `{ variable, operator, value }`:
 | `projectFunders` | `INCLUDE`, `NOT_INCLUDE` | HUD funder integer |
 | `projectFunderComponents` | `INCLUDE`, `NOT_INCLUDE` | string such as `"HUD: CoC"` |
 | `projectOtherFunders` | `INCLUDE`, `NOT_INCLUDE` | string, compared case-insensitively |
+| `projectGroups` | `INCLUDE`, `NOT_INCLUDE` | Project Group slug. `custom_rule` only, since `set_hud_requirements` rewrites `rule` on HUD items |
+
+A Project Group's slug is set on its HMIS admin page. The slug can't be changed, cleared, or the group deleted while a draft or published form references it. The validator, and so seeding, rejects a slug with no group in the form's data source, so create the group in each environment before deploying a form that uses it. If a group disappears after a form is loaded, the project counts as a non-member and the problem is reported to Sentry.
 
 Compose with `{ "operator": "ANY", "parts": [ ... ] }` or `ALL`.
 
