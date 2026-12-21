@@ -59,7 +59,7 @@ module HmisUtil
         project = inst.entity if inst.entity_type == 'Hmis::Hud::Project'
         org = inst.entity if inst.entity_type == 'Hmis::Hud::Organization'
         if inst.entity_type && !project && !org
-          puts "SKIPPING, unsupported entity type #{inst.entity_type}: instance #{inst.id}"
+          puts "SKIPPING, missing or unsupported entity (#{inst.entity_type}): instance #{inst.id}"
           next
         end
 
