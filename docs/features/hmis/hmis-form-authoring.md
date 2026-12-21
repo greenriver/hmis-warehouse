@@ -140,6 +140,8 @@ Leaf rules are `{ variable, operator, value }`:
 
 A Project Group's slug is set on its HMIS admin page. The slug can't be changed, cleared, or the group deleted while a draft or published form references it. The validator, and so seeding, rejects a slug with no group in the form's data source, so create the group in each HMIS data source before deploying a form that uses it. Seeding runs for every HMIS data source and stops at the first one that lacks the group.
 
+`projectGroups` reads membership from the `hmis_project_project_groups` join table, not from the group's criteria. The table is rebuilt when the group is saved on its admin page and by the hourly `MaintainProjectGroupListsJob`. Until then, a new project, or one whose type or organization changed, keeps its old membership, and items gated on the group show or hide on that basis.
+
 Compose with `{ "operator": "ANY", "parts": [ ... ] }` or `ALL`.
 
 ### `data_collected_about`
