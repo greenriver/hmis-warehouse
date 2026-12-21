@@ -36,7 +36,7 @@ module Hmis
 
     SLUG_FORMAT = /\A[a-z0-9]+(?:[-_][a-z0-9]+)*\z/
 
-    normalizes :slug, with: ->(slug) { slug.strip.presence }
+    normalizes :slug, with: ->(slug) { slug.strip.downcase.presence }
 
     validate :data_source_must_be_hmis
     validates :slug,
@@ -151,7 +151,9 @@ module Hmis
     end
 
     # Draft and published form definitions in this data source whose rules reference the slug.
-    # Retired definitions are excluded: they are no longer served for new data entry.
+    # Retired versions are excluded on purpose, so a slug can change once no draft or published
+    # version uses it. Records collected on a retired version still render with it; after such a
+    # change their INCLUDE items hide and the filter reports the missing slug to Sentry.
     def referencing_form_definitions(slug_value = slug_in_database)
       return [] if slug_value.blank?
 

@@ -35,12 +35,18 @@ RSpec.describe Hmis::ProjectGroup, type: :model do
       end
     end
 
-    ['MAR', 'mar projects', '-mar', 'mar--x', 'a' * 101].each do |slug|
+    ['mar projects', '-mar', 'mar--x', 'a' * 101].each do |slug|
       it "rejects #{slug.truncate(12).inspect}" do
         group = build_group(slug)
         expect(group).not_to be_valid
         expect(group.errors[:slug]).not_to be_empty
       end
+    end
+
+    it 'strips whitespace and downcases the slug' do
+      group = build_group(' MAR-Projects ')
+      expect(group.slug).to eq('mar-projects')
+      expect(group).to be_valid
     end
 
     it 'accepts a slug of exactly 100 characters' do
