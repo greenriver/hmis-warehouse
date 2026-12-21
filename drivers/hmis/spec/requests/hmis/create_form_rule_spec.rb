@@ -169,6 +169,16 @@ RSpec.describe 'Create Form Rule Mutation', type: :request do
       end
     end
 
+    context 'when the group id does not exist' do
+      let(:group_input) { { projectGroupId: (Hmis::ProjectGroup.maximum(:id) + 1000).to_s } }
+
+      it 'returns the same error as a group in another data source and creates nothing' do
+        expect do
+          expect_gql_error post_graphql(input) { mutation }, message: "Couldn't find Hmis::ProjectGroup"
+        end.not_to change(Hmis::Form::Instance, :count)
+      end
+    end
+
     context 'when the group is combined with a project' do
       let(:group_input) { { projectGroupId: group.id, projectId: p1.id } }
 

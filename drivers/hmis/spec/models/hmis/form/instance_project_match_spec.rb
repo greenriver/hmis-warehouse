@@ -48,25 +48,24 @@ RSpec.describe Hmis::Form::InstanceProjectMatch, type: :model do
       Hmis::ProjectGroup.find(group.id).maintain_projects!
       rule = Hmis::Form::Instance.find(group_rule.id)
 
-      expect(rule.project_match(Hmis::Hud::Project.find(p2.id))).to be_present
+      expect(rule.project_match(Hmis::Hud::Project.find(p2.id)).rank).to eq(described_class::MATCH_RANKS['project_group'])
       expect(rule.project_match(Hmis::Hud::Project.find(p1.id))).to be_nil
     end
   end
 
   describe '.detect_best_instance_for_project' do
-    let!(:project_rule) { create_rule(entity: p1) }
-    let!(:group_rule) { create_rule(entity: group) }
-    let!(:org_rule) { create_rule(entity: o1) }
-    let!(:type_rule) { create_rule(entity: nil, project_type: p1.project_type) }
+    # Created from lowest to highest rank so insertion order cannot produce the expected winner.
     let!(:default_rule) { create_rule(entity: nil) }
+    let!(:type_rule) { create_rule(entity: nil, project_type: p1.project_type) }
+    let!(:org_rule) { create_rule(entity: o1) }
+    let!(:group_rule) { create_rule(entity: group) }
+    let!(:project_rule) { create_rule(entity: p1) }
 
     def best_for_p1
       Hmis::Form::Instance.active.detect_best_instance_for_project(project: Hmis::Hud::Project.find(p1.id))
     end
 
     it 'ranks project over group over organization over project type over default' do
-      expect(p1.project_type).to be_present
-
       picked = [project_rule, group_rule, org_rule, type_rule, default_rule].map do |rule|
         best = best_for_p1
         rule.update!(active: false)
