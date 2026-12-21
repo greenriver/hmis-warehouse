@@ -43,6 +43,15 @@ RSpec.describe 'Cohorts::ClientsController edit/pre_destroy', type: :request do
     expect(response.body).to include('Name Redacted')
   end
 
+  it 'names the cohort, escaped, in the pre_destroy modal title' do
+    cohort.update!(name: 'Outreach & <b>Shelter</b>')
+
+    get pre_destroy_cohort_cohort_client_path(cohort, cohort_client), headers: { 'X-AJAX-MODAL' => 'true', 'X-Requested-With' => 'XMLHttpRequest' }
+
+    expect(response.body).to include('Removing Name Redacted from Outreach &amp; &lt;b&gt;Shelter&lt;/b&gt;')
+    expect(response.body).not_to include('<b>Shelter</b>')
+  end
+
   context 'when the user can view the cohort but cannot add cohort clients' do
     let!(:viewer) { create(:acl_user) }
     let!(:viewer_role) { create(:role, name: 'cohort viewer', can_view_clients: true, can_view_cohorts: true) }
