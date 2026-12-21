@@ -171,7 +171,10 @@ class Hmis::Form::DefinitionItemFilter
     referenced = @referenced_slugs
     existing = Hmis::ProjectGroup.where(data_source_id: data_source_id, slug: referenced).pluck(:slug)
     (referenced - existing).each do |slug|
-      Sentry.capture_message("Form definition #{@definition_id} references unknown project group '#{slug}'")
+      Sentry.capture_message(
+        "Form definition #{@definition_id} references unknown project group '#{slug}'",
+        fingerprint: ['hmis-form-unknown-project-group', @definition_id.to_s, slug],
+      )
     end
   end
 end

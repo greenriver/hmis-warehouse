@@ -62,7 +62,7 @@ RSpec.describe Hmis::Form::DefinitionItemFilter, type: :model do
 
     perform(definition, project_group_slugs: ['known'])
 
-    expect(Sentry).to have_received(:capture_message).once.with(/'unknown'/)
+    expect(Sentry).to have_received(:capture_message).once.with(/'unknown'/, fingerprint: ['hmis-form-unknown-project-group', '1', 'unknown'])
   end
 
   it 'reports an unknown slug once when several rules name it' do
@@ -75,7 +75,7 @@ RSpec.describe Hmis::Form::DefinitionItemFilter, type: :model do
 
     perform(definition, project_group_slugs: [])
 
-    expect(Sentry).to have_received(:capture_message).once.with(/'unknown-slug'/)
+    expect(Sentry).to have_received(:capture_message).once.with(/'unknown-slug'/, fingerprint: ['hmis-form-unknown-project-group', '1', 'unknown-slug'])
   end
 
   describe 'when project group slugs are not passed' do
