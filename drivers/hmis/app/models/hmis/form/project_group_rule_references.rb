@@ -19,6 +19,16 @@ class Hmis::Form::ProjectGroupRuleReferences
     refs.to_h
   end
 
+  # @param references [Hash{String => Array<String>}] output of `call`
+  # @param data_source_id [Integer]
+  # @return [Hash{String => Array<String>}] the references whose slug has no group in the data source
+  def self.unknown(references, data_source_id:)
+    return {} if references.empty?
+
+    existing = Hmis::ProjectGroup.where(data_source_id: data_source_id, slug: references.keys).pluck(:slug)
+    references.except(*existing)
+  end
+
   def self.walk_items(items, refs)
     Array(items).each do |item|
       ['rule', 'custom_rule'].each do |key|

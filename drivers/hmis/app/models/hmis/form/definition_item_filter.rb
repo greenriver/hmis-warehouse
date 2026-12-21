@@ -29,7 +29,7 @@ class Hmis::Form::DefinitionItemFilter
 
   def perform
     # Collected before filtering mutates the definition's items
-    @referenced_slugs = Hmis::Form::ProjectGroupRuleReferences.call(definition).keys
+    @project_group_references = Hmis::Form::ProjectGroupRuleReferences.call(definition)
     eval_items([definition])[0]
   end
 
@@ -134,8 +134,9 @@ class Hmis::Form::DefinitionItemFilter
       # ignore case for Funder.OtherFunder value which is a free text field
       project_funders.map(&:other_funder).compact.map(&:strip).map(&:downcase).compact_blank
     when 'projectGroups'
-      report_missing_project_group_slugs
-      project_group_slugs
+      slugs = project_group_slugs
+      report_missing_project_group_slugs(slugs)
+      slugs
     else
       raise "unknown variable for eval_var_multi #{key}"
     end
@@ -164,13 +165,13 @@ class Hmis::Form::DefinitionItemFilter
   end
 
   # A rule that names a slug with no group is evaluated as non-member; report it once per slug.
-  def report_missing_project_group_slugs
+  # The project's own group slugs exist, so only the other slugs need a lookup.
+  def report_missing_project_group_slugs(member_slugs)
     return if @reported_missing_slugs
 
     @reported_missing_slugs = true
-    referenced = @referenced_slugs
-    existing = Hmis::ProjectGroup.where(data_source_id: data_source_id, slug: referenced).pluck(:slug)
-    (referenced - existing).each do |slug|
+    unresolved = @project_group_references.except(*member_slugs)
+    Hmis::Form::ProjectGroupRuleReferences.unknown(unresolved, data_source_id: data_source_id).each_key do |slug|
       Sentry.capture_message(
         "Form definition #{@definition_id} references unknown project group '#{slug}'",
         fingerprint: ['hmis-form-unknown-project-group', @definition_id.to_s, slug],

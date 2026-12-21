@@ -125,9 +125,8 @@ class Hmis::Form::DefinitionValidator
 
     return add_issue('Cannot validate project group references without a data source') unless @data_source
 
-    existing = Hmis::ProjectGroup.where(data_source_id: @data_source.id, slug: references.keys).pluck(:slug)
-    (references.keys - existing).each do |slug|
-      references[slug].each { |link_id| add_issue("Item '#{link_id}' references unknown project group '#{slug}'") }
+    Hmis::Form::ProjectGroupRuleReferences.unknown(references, data_source_id: @data_source.id).each do |slug, link_ids|
+      link_ids.each { |link_id| add_issue("Item '#{link_id}' references unknown project group '#{slug}'") }
     end
   end
 

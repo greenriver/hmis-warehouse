@@ -78,6 +78,24 @@ RSpec.describe Hmis::Form::DefinitionItemFilter, type: :model do
     expect(Sentry).to have_received(:capture_message).once.with(/'unknown-slug'/, fingerprint: ['hmis-form-unknown-project-group', '1', 'unknown-slug'])
   end
 
+  it 'runs no query when the project is in every group the rules name' do
+    definition = { 'item' => [item('a', custom_rule: group_rule('grp')), item('b', custom_rule: group_rule('other'))] }
+
+    query_count = count_database_queries { perform(definition, project_group_slugs: ['grp', 'other']) }
+
+    expect(query_count).to eq(0)
+  end
+
+  it 'hides the item without a report when the named group exists but does not contain the project' do
+    create(:hmis_project_group, data_source: data_source, slug: 'grp')
+    definition = { 'item' => [item('a', custom_rule: group_rule('grp')), item('b')] }
+
+    result = perform(definition, project_group_slugs: [])
+
+    expect(result['item'].map { |i| i['link_id'] }).to eq(['b'])
+    expect(Sentry).not_to have_received(:capture_message)
+  end
+
   describe 'when project group slugs are not passed' do
     let(:definition) { { 'item' => [item('a', custom_rule: group_rule('grp'))] } }
 

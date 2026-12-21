@@ -166,6 +166,45 @@ RSpec.describe HmisUtil::FormTransfer::Importer do
     end
   end
 
+  describe 'a definition whose rules name a project group' do
+    let(:target) { create(:hmis_data_source) }
+    let(:group_rule) { { 'variable' => 'projectGroups', 'operator' => 'INCLUDE', 'value' => 'mar' } }
+
+    def export_with_group_rule(status:)
+      create(:hmis_project_group, data_source: data_source, slug: 'mar')
+      create(:hmis_form_definition, data_source: data_source, identifier: 'mar_form', role: 'CUSTOM_ASSESSMENT', status: status, definition: { 'item' => [string_item('q1').merge('custom_rule' => group_rule)] })
+      create(:hmis_form_definition, data_source: data_source, identifier: 'pets', role: 'CUSTOM_ASSESSMENT', status: 'published')
+      export(identifiers: ['mar_form', 'pets'], include_projects: false)
+    end
+
+    it 'skips a published definition when the target data source has no group with the slug, and imports the rest' do
+      payload = export_with_group_rule(status: 'published')
+      create(:hmis_project_group, data_source: create(:hmis_data_source), slug: 'mar')
+
+      import(payload, into: target)
+
+      expect(Hmis::Form::Definition.where(data_source_id: target.id).pluck(:identifier)).to contain_exactly('pets')
+      expect(output.string).to include("SKIP definition mar_form: references unknown project group 'mar'")
+    end
+
+    it 'imports a published definition when the target data source has a group with the slug' do
+      payload = export_with_group_rule(status: 'published')
+      create(:hmis_project_group, data_source: target, slug: 'mar')
+
+      import(payload, into: target)
+
+      expect(Hmis::Form::Definition.where(data_source_id: target.id).pluck(:identifier)).to contain_exactly('mar_form', 'pets')
+    end
+
+    it 'imports a retired definition even when the target data source has no group with the slug' do
+      payload = export_with_group_rule(status: 'retired')
+
+      import(payload, into: target)
+
+      expect(Hmis::Form::Definition.where(data_source_id: target.id).pluck(:identifier, :status)).to contain_exactly(['mar_form', 'retired'], ['pets', 'published'])
+    end
+  end
+
   describe 'CDEDs' do
     let(:payload) do
       create(:hmis_form_definition, data_source: data_source, identifier: 'pets', role: 'CUSTOM_ASSESSMENT')

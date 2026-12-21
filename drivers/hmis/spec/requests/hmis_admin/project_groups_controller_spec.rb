@@ -79,6 +79,29 @@ RSpec.describe HmisAdmin::ProjectGroupsController, type: :request do
       end
     end
 
+    describe 'GET edit' do
+      def group_delete_links
+        Nokogiri::HTML(response.body).css("a[data-method='delete'][href='#{hmis_admin_project_group_path(group)}']")
+      end
+
+      it 'shows an enabled delete link for an unreferenced group' do
+        get edit_hmis_admin_project_group_path(group)
+
+        expect(response).to have_http_status(:ok)
+        expect(group_delete_links.size).to eq(1)
+      end
+
+      it 'disables delete and names the form when a form references the slug' do
+        form = create(:hmis_form_definition, data_source: data_source, definition: { 'item' => [{ 'type' => 'STRING', 'link_id' => 'q1', 'text' => 'Q', 'custom_rule' => rule }] })
+
+        get edit_hmis_admin_project_group_path(group)
+
+        expect(response).to have_http_status(:ok)
+        expect(group_delete_links).to be_empty
+        expect(response.body).to include("Form rules: #{form.identifier}")
+      end
+    end
+
     describe 'DELETE destroy' do
       let!(:collection) { create(:hmis_access_group, with_entities: [group]) }
 
