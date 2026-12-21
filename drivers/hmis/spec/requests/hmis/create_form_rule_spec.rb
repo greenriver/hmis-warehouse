@@ -183,6 +183,20 @@ RSpec.describe 'Create Form Rule Mutation', type: :request do
       end
     end
 
+    context 'when the group is combined with an organization' do
+      let(:group_input) { { projectGroupId: group.id, organizationId: o1.id } }
+
+      it 'returns a validation error and creates nothing' do
+        expect do
+          response, result = post_graphql(input) { mutation }
+          expect(response.status).to eq(200), result.inspect
+
+          errors = result.dig('data', 'createFormRule', 'errors')
+          expect(errors.pluck('fullMessage')).to eq(['A rule can target only one of Project, Organization, or Project Group'])
+        end.not_to change(Hmis::Form::Instance, :count)
+      end
+    end
+
     context 'when the group is combined with a project type' do
       let(:group_input) { { projectGroupId: group.id, projectType: 'TH' } }
 

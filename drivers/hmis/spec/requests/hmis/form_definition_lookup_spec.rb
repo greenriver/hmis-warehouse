@@ -236,6 +236,19 @@ RSpec.describe Hmis::GraphqlController, type: :request do
         expect(matches).to contain_exactly(a_hash_including('projectName' => p1.name))
       end
 
+      context 'when the group has several projects' do
+        let!(:p3) { create :hmis_hud_project, data_source: ds1, organization: o1 }
+        let!(:p4) { create :hmis_hud_project, data_source: ds1, organization: o1 }
+        let!(:group) { create :hmis_project_group, data_source: ds1, with_projects: [p1, p2, p3, p4] }
+
+        it 'loads group memberships with one query regardless of how many projects match' do
+          expect do
+            _response, result = post_graphql(id: form.id) { query }
+            expect(result.dig('data', 'formDefinition', 'projectMatches', 'nodes').size).to eq(4), result.inspect
+          end.to make_database_queries(matching: /\ASELECT "hmis_project_project_groups"\.\* FROM/, count: 1)
+        end
+      end
+
       it 'returns the project once, at its project rule, when a project rule also matches' do
         create :hmis_form_instance, definition: form, entity: p1, active: true, data_collected_about: 'HOH_AND_ADULTS'
 

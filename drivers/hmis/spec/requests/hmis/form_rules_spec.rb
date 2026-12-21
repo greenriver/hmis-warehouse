@@ -115,6 +115,7 @@ RSpec.describe Hmis::GraphqlController, type: :request do
         group_rule.update!(active: false)
         group.destroy
 
+        expect(Hmis::ProjectGroup.with_deleted.find(group.id).deleted_at).to be_present
         expect(group_rule_node['projectGroupName']).to eq(group.name)
       end
 
