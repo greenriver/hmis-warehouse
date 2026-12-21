@@ -219165,10 +219165,10 @@ CREATE INDEX index_hmis_form_processors_on_clh_location_id ON public.hmis_form_p
 
 
 --
--- Name: index_hmis_form_processors_on_definition_id; Type: INDEX; Schema: public; Owner: -
+-- Name: index_hmis_form_processors_on_definition_id_and_id; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE INDEX index_hmis_form_processors_on_definition_id ON public.hmis_form_processors USING btree (definition_id, id);
+CREATE INDEX index_hmis_form_processors_on_definition_id_and_id ON public.hmis_form_processors USING btree (definition_id, id);
 
 
 --

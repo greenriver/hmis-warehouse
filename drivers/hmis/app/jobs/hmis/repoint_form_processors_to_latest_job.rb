@@ -24,7 +24,7 @@
 # - Skips work-in-progress assessments, HUD assessment roles and system forms.
 # - Retired definitions with no published version are skipped (reported in the log).
 # - Uses `update_all`: no callbacks and no PaperTrail versions. Safe to stop and re-run; an advisory lock prevents overlap.
-# - Reads processors by `definition_id` (index_hmis_form_processors_on_definition_id, once built), in batches with a
+# - Reads processors by `definition_id` (index_hmis_form_processors_on_definition_id_and_id, once built), in batches with a
 #   transaction each.
 #
 # USAGE

@@ -17,7 +17,7 @@ class AddDefinitionIdIndexToHmisFormProcessors < ActiveRecord::Migration[8.1]
       add_index(
         :hmis_form_processors,
         [:definition_id, :id],
-        name: :index_hmis_form_processors_on_definition_id,
+        name: :index_hmis_form_processors_on_definition_id_and_id,
         if_not_exists: true,
       )
     end

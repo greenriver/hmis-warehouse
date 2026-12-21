@@ -65,7 +65,7 @@ class Hmis::Form::FormProcessor < ::GrdaWarehouseBase
 
   # The migration AddDefinitionIdIndexToHmisFormProcessors builds the same index in development and test.
   # Keep the definitions in sync.
-  DEFINITION_ID_INDEX_NAME = 'index_hmis_form_processors_on_definition_id'
+  DEFINITION_ID_INDEX_NAME = 'index_hmis_form_processors_on_definition_id_and_id'
   DEFINITION_ID_INDEX_COLUMNS = [:definition_id, :id].freeze
 
   class IndexBuildInProgress < StandardError; end
