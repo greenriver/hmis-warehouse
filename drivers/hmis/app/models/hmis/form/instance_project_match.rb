@@ -16,6 +16,7 @@ class Hmis::Form::InstanceProjectMatch
   # Match types ordered by rank, from most specific to least specific. Lower rank number if more specific.
   RANKED_MATCHES = [
     PROJECT_MATCH = 'project',
+    PROJECT_GROUP_MATCH = 'project_group',
     ORGANIZATION_MATCH = 'organization',
     PROJECT_TYPE_AND_FUNDER_MATCH = 'project_type_and_funder',
     PROJECT_TYPE_MATCH = 'project_type',
@@ -48,6 +49,9 @@ class Hmis::Form::InstanceProjectMatch
       case instance.entity_type
       when Hmis::Hud::Project.sti_name
         return instance.entity_id == project.id ? PROJECT_MATCH : nil
+      when Hmis::ProjectGroup.sti_name
+        # Read through the association so the project's groups are loaded once across many rules.
+        return project.project_groups.map(&:id).include?(instance.entity_id) ? PROJECT_GROUP_MATCH : nil
       when Hmis::Hud::Organization.sti_name
         return instance.entity_id == project.organization.id ? ORGANIZATION_MATCH : nil
       else

@@ -22,9 +22,10 @@ module Hmis
   # - CE eligibility scope, where a single project group can
   #   limit which enrollments contribute to enrollment-scoped CE match fields
   #   (via hmis_ce/eligibility_project_group_id)
+  # - Form rules, where a rule can target a group to apply a form to its projects
+  #   (via Hmis::Form::Instance)
   #
-  # Likely future uses include: reporting segmentation, form applicability,
-  # and custom form-rule targeting.
+  # Likely future uses include reporting segmentation.
   #
   # See issue #9097 for broader product context and open questions around using
   # project groups as a general HMIS grouping primitive.
