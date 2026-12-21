@@ -37,11 +37,16 @@ module Hmis
 
     validate :data_source_must_be_hmis
     before_destroy :prevent_destroy_if_used_for_ce_eligibility
+    before_destroy :prevent_destroy_if_used_by_active_form_rules
 
     belongs_to :data_source, class_name: 'GrdaWarehouse::DataSource'
     has_and_belongs_to_many :projects, class_name: 'Hmis::Hud::Project', join_table: :hmis_project_project_groups, foreign_key: :hmis_project_group_id
     has_and_belongs_to_many :warehouse_projects, class_name: 'GrdaWarehouse::Hud::Project', join_table: :hmis_project_project_groups, foreign_key: :hmis_project_group_id
     has_many :workspaces, class_name: 'Hmis::Workspace', dependent: :restrict_with_exception, foreign_key: :hmis_project_group_id
+
+    def active_form_rules
+      Hmis::Form::Instance.active.for_project_groups.where(entity_id: id)
+    end
 
     # GroupViewableEntities that are associated with this project group
     has_many :hmis_group_viewable_entities, -> { where(entity_type: 'Hmis::ProjectGroup') }, class_name: 'Hmis::GroupViewableEntity', foreign_key: :entity_id
@@ -137,6 +142,13 @@ module Hmis
       return unless used_for_ce_eligibility?
 
       errors.add(:base, 'Cannot delete project group configured as the CE eligibility project group')
+      throw(:abort)
+    end
+
+    def prevent_destroy_if_used_by_active_form_rules
+      return unless active_form_rules.exists?
+
+      errors.add(:base, 'Cannot delete project group used by an active form rule')
       throw(:abort)
     end
 
