@@ -44,7 +44,7 @@ module Mutations
       end
 
       # validate without `role` to skip HUD requirement validation, since form has no content yet
-      validation_errors = Hmis::Form::DefinitionValidator.perform(definition.definition, skip_cded_validation: true)
+      validation_errors = Hmis::Form::DefinitionValidator.perform(definition.definition, skip_cded_validation: true, data_source_id: current_user.hmis_data_source_id)
       return { errors: validation_errors } if validation_errors.any?
 
       definition.save!

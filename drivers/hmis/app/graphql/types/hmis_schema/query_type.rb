@@ -288,7 +288,7 @@ module Types
     end
     def parsed_form_definition(input:)
       json = JSON.parse(input)
-      errors = Hmis::Form::DefinitionValidator.perform(json, skip_cded_validation: true)
+      errors = Hmis::Form::DefinitionValidator.perform(json, skip_cded_validation: true, data_source_id: current_user.hmis_data_source_id)
       return { errors: errors.map(&:full_message) } if errors.any?
 
       { definition: json, errors: [] }
