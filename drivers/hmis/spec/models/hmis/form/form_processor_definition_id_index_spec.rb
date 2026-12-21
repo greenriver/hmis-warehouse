@@ -110,6 +110,20 @@ RSpec.describe Hmis::Form::FormProcessor, '.ensure_definition_id_index!' do
     connection.execute('RESET lock_timeout')
   end
 
+  it 'skips a valid index without raising while another session holds the build lock' do
+    described_class.ensure_definition_id_index!
+    original_oid = index_oid
+
+    with_build_lock_held do
+      # A regression that checks the lock before validity would raise here; fail instead of hanging.
+      connection.execute("SET lock_timeout = '5s'")
+      described_class.ensure_definition_id_index!
+      expect([index_oid, index_validity]).to eq([original_oid, true])
+    end
+  ensure
+    connection.execute('RESET lock_timeout')
+  end
+
   it 'raises when the calling role cannot see the lock holder in pg_stat_activity' do
     skip_unless_superuser
     described_class.ensure_definition_id_index!
