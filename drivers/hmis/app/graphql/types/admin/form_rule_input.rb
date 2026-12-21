@@ -13,6 +13,7 @@ module Types
     argument :other_funder, String, required: false
     argument :organization_id, ID, required: false
     argument :project_id, ID, required: false
+    argument :project_group_id, ID, required: false
     argument :data_collected_about, Types::Forms::Enums::DataCollectedAbout, required: false
     argument :service_type_id, ID, required: false
     argument :service_category_id, ID, required: false
@@ -31,6 +32,8 @@ module Types
         Hmis::Hud::Project.viewable_by(current_user).find(project_id)
       elsif organization_id.present?
         Hmis::Hud::Organization.viewable_by(current_user).find(organization_id)
+      elsif project_group_id.present?
+        Hmis::ProjectGroup.where(data_source_id: current_user.hmis_data_source_id).find(project_group_id)
       end
       attrs
     end

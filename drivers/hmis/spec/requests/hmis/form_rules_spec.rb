@@ -97,6 +97,67 @@ RSpec.describe Hmis::GraphqlController, type: :request do
       end
     end
 
+    context 'when a rule targets a project group' do
+      let!(:group) { create(:hmis_project_group, data_source: ds1, with_projects: [p1]) }
+      let!(:group_rule) { create :hmis_form_instance, definition_identifier: 'test-custom-assessment', entity: group, active: true, data_source: ds1 }
+      let!(:access_control) { create_access_control(hmis_user, ds1, with_permission: [:can_configure_data_collection]) }
+
+      def group_rule_node
+        query_form_rules(id: assessment.id).find { |r| r['id'] == group_rule.id.to_s }
+      end
+
+      it 'returns the group id and name and no project id' do
+        node = group_rule_node
+        expect(node).to include('projectGroupId' => group.id.to_s, 'projectGroupName' => group.name, 'projectId' => nil)
+      end
+
+      it 'still returns the group name after the group is deleted' do
+        group_rule.update!(active: false)
+        group.destroy
+
+        expect(group_rule_node['projectGroupName']).to eq(group.name)
+      end
+
+      it 'does not resolve a group in another data source' do
+        other_ds_group = create(:hmis_project_group, data_source: create(:hmis_data_source))
+        group_rule.update_columns(entity_id: other_ds_group.id)
+
+        node = group_rule_node
+        expect(node['projectGroupName']).to be_nil
+      end
+
+      context 'when the user reads the rule through a record form definition without can_configure_data_collection' do
+        let!(:access_control) { create_access_control(hmis_user, ds1, with_permission: [:can_view_project, :can_view_enrollment_details]) }
+        let!(:case_note) { create :hmis_form_definition, identifier: 'test-case-note', role: :CASE_NOTE, data_source: ds1 }
+        let!(:case_note_rule) { create :hmis_form_instance, definition_identifier: 'test-case-note', entity: group, active: true, data_source: ds1 }
+        let(:record_query) do
+          <<~GRAPHQL
+            query recordFormDefinition($projectId: ID, $role: RecordFormRole!) {
+              recordFormDefinition(projectId: $projectId, role: $role) {
+                formRules {
+                  nodes {
+                    id
+                    projectGroupId
+                    projectGroupName
+                  }
+                }
+              }
+            }
+          GRAPHQL
+        end
+
+        it 'returns nil for the group id and name while the group exists' do
+          response, result = post_graphql(project_id: p1.id.to_s, role: 'CASE_NOTE') { record_query }
+          expect(response.status).to eq(200), result.inspect
+
+          nodes = result.dig('data', 'recordFormDefinition', 'formRules', 'nodes')
+          expect(nodes).to contain_exactly(
+            { 'id' => case_note_rule.id.to_s, 'projectGroupId' => nil, 'projectGroupName' => nil },
+          )
+        end
+      end
+    end
+
     context 'when there are many form rules' do
       before do
         50.times do
