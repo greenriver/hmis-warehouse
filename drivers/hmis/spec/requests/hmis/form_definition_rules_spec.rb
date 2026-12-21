@@ -197,6 +197,115 @@ RSpec.describe Hmis::GraphqlController, type: :request do
         it_behaves_like 'context matches rule'
       end
     end
+
+    describe 'form definition with projectGroups custom_rule' do
+      let(:slug) { 'grp' }
+      let(:custom_rule) { { variable: 'projectGroups', operator: operator, value: slug } }
+      let(:operator) { 'INCLUDE' }
+      let!(:group) { create(:hmis_project_group, data_source: ds1, slug: slug) }
+
+      before(:each) { allow(Sentry).to receive(:capture_message) }
+
+      # a fresh instance, because parsed criteria are memoized on the record
+      def add_p1_to_group
+        group.update!(inclusion_criteria: { project_ids: [p1.id.to_s] }.to_json)
+        Hmis::ProjectGroup.find(group.id).maintain_projects!
+      end
+
+      context 'with INCLUDE' do
+        it_behaves_like 'context does not match rule'
+
+        describe 'when the project is in the group' do
+          before(:each) { add_p1_to_group }
+          it_behaves_like 'context matches rule'
+
+          it 'still matches after the group is renamed' do
+            group.update!(name: 'Renamed group')
+            Hmis::ProjectGroup.find(group.id).maintain_projects!
+            link_ids = perform_assessment_query.dig('definition', 'item', 0, 'item').map { |item| item['linkId'] }
+            expect(link_ids).to include('test_question_1')
+          end
+
+          it 'does not report a missing slug' do
+            perform_assessment_query
+            expect(Sentry).not_to have_received(:capture_message)
+          end
+        end
+
+        describe 'when the project is added to the group after it was created' do
+          before(:each) do
+            perform_assessment_query
+            add_p1_to_group
+          end
+          it_behaves_like 'context matches rule'
+        end
+
+        describe 'when the group was soft-deleted' do
+          before(:each) do
+            add_p1_to_group
+            group.update_column(:deleted_at, Time.current)
+          end
+          it_behaves_like 'context does not match rule'
+
+          it 'reports the missing slug once' do
+            perform_assessment_query
+            expect(Sentry).to have_received(:capture_message).once.with(/grp/)
+          end
+        end
+
+        describe 'when only a group in another data source has the slug' do
+          let!(:group) { nil }
+          before(:each) do
+            other_group = create(:hmis_project_group, data_source: create(:hmis_data_source), slug: slug)
+            other_group.projects << p1
+          end
+          it_behaves_like 'context does not match rule'
+        end
+      end
+
+      context 'with NOT_INCLUDE' do
+        let(:operator) { 'NOT_INCLUDE' }
+
+        it_behaves_like 'context matches rule'
+
+        describe 'when the project is in the group' do
+          before(:each) { add_p1_to_group }
+          it_behaves_like 'context does not match rule'
+        end
+
+        describe 'when the group was soft-deleted' do
+          before(:each) { group.update_column(:deleted_at, Time.current) }
+          it_behaves_like 'context matches rule'
+        end
+      end
+
+      context 'combined with other rules' do
+        let(:project_type) { 5 }
+        let(:funder) { 1234 }
+        let(:in_group) { { variable: 'projectGroups', operator: 'INCLUDE', value: slug } }
+        before(:each) { add_p1_to_group }
+
+        describe 'with ALL' do
+          let(:custom_rule) { { operator: 'ALL', parts: [in_group, { variable: 'projectType', operator: 'EQUAL', value: project_type }] } }
+
+          it_behaves_like 'context does not match rule' # in group, wrong type
+          describe 'when the type also matches' do
+            before(:each) { p1.update!(project_type: project_type) }
+            it_behaves_like 'context matches rule'
+          end
+        end
+
+        describe 'with ANY' do
+          let(:custom_rule) { { operator: 'ANY', parts: [{ variable: 'projectGroups', operator: 'INCLUDE', value: 'other' }, { variable: 'projectFunders', operator: 'INCLUDE', value: funder }] } }
+
+          it_behaves_like 'context does not match rule'
+          describe 'when only the funder matches' do
+            before(:each) { create :hmis_hud_funder, data_source: ds1, project: p1, funder: funder }
+            it_behaves_like 'context matches rule'
+          end
+        end
+      end
+    end
   end
 
   describe 'Form definition Project rule application (Enrollment form)' do

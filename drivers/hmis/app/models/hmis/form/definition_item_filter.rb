@@ -13,11 +13,17 @@ class Hmis::Form::DefinitionItemFilter
   end
 
   attr_accessor :definition, :project, :project_funders, :active_date
-  def initialize(definition:, project:, project_funders:, active_date:)
+  # @param project_group_slugs [Array<String>, nil] slugs of the project's groups; loaded from the project when nil
+  # @param data_source_id [Integer, nil] data source the form belongs to; defaults to the project's
+  # @param definition_id [Integer, nil] included in the missing-slug report
+  def initialize(definition:, project:, project_funders:, active_date:, project_group_slugs: nil, data_source_id: nil, definition_id: nil)
     self.definition = definition
     self.project = project
     self.project_funders = project_funders
     self.active_date = active_date
+    @project_group_slugs = project_group_slugs
+    @data_source_id = data_source_id
+    @definition_id = definition_id
   end
 
   def perform
@@ -124,6 +130,9 @@ class Hmis::Form::DefinitionItemFilter
     when 'projectOtherFunders'
       # ignore case for Funder.OtherFunder value which is a free text field
       project_funders.map(&:other_funder).compact.map(&:strip).map(&:downcase).compact_blank
+    when 'projectGroups'
+      report_missing_project_group_slugs
+      project_group_slugs
     else
       raise "unknown variable for eval_var_multi #{key}"
     end
@@ -139,6 +148,26 @@ class Hmis::Form::DefinitionItemFilter
       value.strip.downcase
     else
       value
+    end
+  end
+
+  def data_source_id
+    @data_source_id ||= project&.data_source_id
+  end
+
+  def project_group_slugs
+    @project_group_slugs ||= project.project_groups.where(data_source_id: data_source_id).where.not(slug: nil).pluck(:slug)
+  end
+
+  # A rule that names a slug with no group is evaluated as non-member; report it once per slug.
+  def report_missing_project_group_slugs
+    return if @reported_missing_slugs
+
+    @reported_missing_slugs = true
+    referenced = Hmis::Form::ProjectGroupRuleReferences.call(definition).keys
+    existing = Hmis::ProjectGroup.where(data_source_id: data_source_id, slug: referenced).pluck(:slug)
+    (referenced - existing).each do |slug|
+      Sentry.capture_message("Form definition #{@definition_id} references unknown project group '#{slug}'")
     end
   end
 end
