@@ -41,7 +41,10 @@ RSpec.describe Hmis::Form::FormProcessor, '.ensure_definition_id_index!' do
   after { described_class.ensure_definition_id_index! }
 
   it 'builds the definition_id, id index when it is missing' do
-    expect { described_class.ensure_definition_id_index! }.to change { index_validity }.from(nil).to(true)
+    statements = captured_sql { described_class.ensure_definition_id_index! }
+
+    expect(index_validity).to be(true)
+    expect(statements).to include(a_string_including('CREATE INDEX CONCURRENTLY'))
     expect(connection.select_value("SELECT pg_get_indexdef(#{connection.quote(index_name)}::regclass)")).to eq(
       "CREATE INDEX #{index_name} ON public.hmis_form_processors USING btree (definition_id, id)",
     )
@@ -58,15 +61,14 @@ RSpec.describe Hmis::Form::FormProcessor, '.ensure_definition_id_index!' do
     described_class.ensure_definition_id_index!
     mark_index_invalid
 
-    expect { described_class.ensure_definition_id_index! }.to change { index_validity }.from(false).to(true)
+    statements = captured_sql { described_class.ensure_definition_id_index! }
+
+    expect(index_validity).to be(true)
+    expect(statements).to include(a_string_including('DROP INDEX CONCURRENTLY'), a_string_including('CREATE INDEX CONCURRENTLY'))
   end
 
-  it 'raises and keeps the invalid index while another session holds the lock a concurrent build takes' do
-    skip_unless_superuser
-    described_class.ensure_definition_id_index!
-    mark_index_invalid
-    original_oid = index_oid
-
+  # Holds the lock a concurrent index build takes from a second connection until the block returns.
+  def with_build_lock_held
     locked = Queue.new
     release = Queue.new
     holder = Thread.new do
@@ -79,15 +81,54 @@ RSpec.describe Hmis::Form::FormProcessor, '.ensure_definition_id_index!' do
       end
     end
     expect(locked.pop(timeout: 10)).to be(true)
-
-    # Without the guard, DROP INDEX CONCURRENTLY would wait on the held lock; fail instead of hanging.
-    connection.execute("SET lock_timeout = '5s'")
-    expect { described_class.ensure_definition_id_index! }.to raise_error(described_class::IndexBuildInProgress)
-    expect([index_oid, index_validity]).to eq([original_oid, false])
+    yield
   ensure
-    connection.execute('RESET lock_timeout')
     release&.push(true)
     holder&.join
+  end
+
+  def captured_sql(&block)
+    statements = []
+    callback = ->(*, payload) { statements << payload[:sql] }
+    ActiveSupport::Notifications.subscribed(callback, 'sql.active_record', &block)
+    statements
+  end
+
+  it 'raises and keeps the invalid index while another session holds the lock a concurrent build takes' do
+    skip_unless_superuser
+    described_class.ensure_definition_id_index!
+    mark_index_invalid
+    original_oid = index_oid
+
+    with_build_lock_held do
+      # Without the guard, DROP INDEX CONCURRENTLY would wait on the held lock; fail instead of hanging.
+      connection.execute("SET lock_timeout = '5s'")
+      expect { described_class.ensure_definition_id_index! }.to raise_error(described_class::IndexBuildInProgress)
+      expect([index_oid, index_validity]).to eq([original_oid, false])
+    end
+  ensure
+    connection.execute('RESET lock_timeout')
+  end
+
+  it 'raises when the calling role cannot see the lock holder in pg_stat_activity' do
+    skip_unless_superuser
+    described_class.ensure_definition_id_index!
+    mark_index_invalid
+    original_oid = index_oid
+    role = "idx_spec_#{SecureRandom.hex(4)}"
+    connection.execute("CREATE ROLE #{role} NOLOGIN")
+
+    with_build_lock_held do
+      connection.execute("SET lock_timeout = '5s'")
+      connection.execute("SET ROLE #{role}")
+      expect { described_class.ensure_definition_id_index! }.to raise_error(described_class::IndexBuildInProgress)
+      connection.execute('RESET ROLE')
+      expect([index_oid, index_validity]).to eq([original_oid, false])
+    end
+  ensure
+    connection.execute('RESET ROLE')
+    connection.execute('RESET lock_timeout')
+    connection.execute("DROP ROLE IF EXISTS #{role}") if role
   end
 
   it 'is what the :hmis_form_processor_definition_index TaskQueue task runs' do
