@@ -21,7 +21,15 @@ For the definition model and its statuses, see [Form definitions](hmis-form-defi
 
 `Hmis::Form::Instance` (table `hmis_form_instances`), called a **Form Rule** in the UI, binds a form to a scope. A rule references a definition by `definition_identifier`, **not** by `id`, so publishing a new version changes which definition is live without any rule being touched.
 
-A rule can scope by Project, Project Group, or Organization, plus project type, funder, service type or category, and `data_collected_about`.
+A rule's scope is expressed through these columns, all optional:
+
+| Column | Scope |
+| --- | --- |
+| `entity_type` / `entity_id` | A specific Project, Project Group, or Organization |
+| `project_type` | HUD project type |
+| `funder` / `other_funder` | HUD funding source |
+| `custom_service_type_id` / `custom_service_category_id` | Which service(s) a `SERVICE` form can collect |
+| `data_collected_about` | Which household members the form is collected for |
 
 A rule with none of the scope columns set is a **default** rule: it matches every project.
 

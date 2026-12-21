@@ -188,7 +188,7 @@ RSpec.describe 'Create Form Rule Mutation', type: :request do
           expect(response.status).to eq(200), result.inspect
 
           errors = result.dig('data', 'createFormRule', 'errors')
-          expect(errors.pluck('fullMessage')).to eq(['A rule can target only one of Project, Organization, or Project Group'])
+          expect(errors.pluck('fullMessage')).to eq(['Project group rules cannot also specify a project or organization'])
         end.not_to change(Hmis::Form::Instance, :count)
       end
     end
@@ -202,7 +202,7 @@ RSpec.describe 'Create Form Rule Mutation', type: :request do
           expect(response.status).to eq(200), result.inspect
 
           errors = result.dig('data', 'createFormRule', 'errors')
-          expect(errors.pluck('fullMessage')).to eq(['A rule can target only one of Project, Organization, or Project Group'])
+          expect(errors.pluck('fullMessage')).to eq(['Project group rules cannot also specify a project or organization'])
         end.not_to change(Hmis::Form::Instance, :count)
       end
     end
