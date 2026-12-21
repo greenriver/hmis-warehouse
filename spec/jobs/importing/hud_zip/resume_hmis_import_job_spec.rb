@@ -61,6 +61,20 @@ module Importing
 
         expect(import.reload.completed_at).to be_within(1.minute).of(Time.current)
         expect(GrdaWarehouse::DataSource.advisory_lock_exists?(lock_name)).to be(false)
+        expect(importer_log.reload.status).to eq('cancelled')
+      end
+
+      it 'puts the importer log back to paused when a cancel discards the job before it resumes' do
+        allow(described_class).to receive(:queue_adapter_name).and_return('delayed_job')
+        cancelled_row = Delayed::Job.create!(handler: '--- {}', cancellation_requested_at: Time.current)
+        job = described_class.new(import_id: import.id)
+        job.provider_job_id = cancelled_row.id
+
+        job.perform_now
+
+        expect(importer).not_to have_received(:resume!)
+        expect(importer_log.reload.status).to eq('paused')
+        expect(import.reload.completed_at).to eq(paused_at)
       end
 
       it 'replaces the upload job id with the running resume job before the resume starts' do

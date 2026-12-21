@@ -185,7 +185,7 @@ RSpec.describe HmisCsvImporter::ImportStopsController, type: :request do
     expect(flash[:notice]).to eq('This import is no longer running.')
   end
 
-  it 'returns not found when the upload points at a running job that is not an import job' do
+  it 'reports not running and leaves the job alone when the upload points at a job that is not an import job' do
     stub_const('InterruptibleSpecJob', Class.new(ApplicationJob) do
       def self.interruptible?
         true
@@ -203,7 +203,8 @@ RSpec.describe HmisCsvImporter::ImportStopsController, type: :request do
 
     put hmis_csv_importer_import_stop_path(running_import)
 
-    expect(response).to have_http_status(:not_found)
+    expect(response).to redirect_to(import_path(running_import))
+    expect(flash[:notice]).to eq('This import is no longer running.')
     expect(other_row.reload.cancellation_requested_at).to be_nil
   end
 

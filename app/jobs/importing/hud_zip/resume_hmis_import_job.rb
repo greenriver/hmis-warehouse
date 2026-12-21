@@ -12,6 +12,13 @@ module Importing::HudZip
     queue_as ENV.fetch('DJ_IMPORT_EXPORT_QUEUE_NAME', :import_export)
     WAIT_MINUTES = 15
 
+    # A cancel can discard this job before resume runs (check_halt_status!), leaving the log resuming
+    # with nothing to finish it. Put it back to paused so it can be resumed again.
+    after_discard do |job, _error|
+      import = GrdaWarehouse::ImportLog.find_by(id: job.arguments.first[:import_id].to_i)
+      HmisCsvImporter::Importer::ImporterLog.where(id: import.importer_log_id, status: 'resuming').update_all(status: 'paused') if import&.importer_log_id
+    end
+
     def perform(import_id:)
       import = GrdaWarehouse::ImportLog.find(import_id.to_i)
       data_source_id = import.data_source_id

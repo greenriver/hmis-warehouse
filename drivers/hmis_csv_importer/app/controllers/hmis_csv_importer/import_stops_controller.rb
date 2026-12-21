@@ -12,11 +12,7 @@ class HmisCsvImporter::ImportStopsController < ApplicationControllerV2
   def update
     @import = import_for_authorization
     job = @import.running_import_job
-    unless job
-      raise ActiveRecord::RecordNotFound if @import.upload&.delayed_job.present? && @import.import_job.nil?
-
-      return not_running
-    end
+    return not_running unless job
 
     # The importer writes its importing or paused status under this same row lock, so a stop is
     # either recorded before the import ingests or pauses, or refused here.

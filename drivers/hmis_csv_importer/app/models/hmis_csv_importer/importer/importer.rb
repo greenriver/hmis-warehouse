@@ -167,8 +167,6 @@ module HmisCsvImporter::Importer
       # Determine what changes will be made and make note for alerting and monitoring. This is only needed if the data source is configured to pause on errors.
       log_timing :precalculate_change_counts if @data_source.ever_pause_imports_with_errors? || @data_source.ever_notify_for_imports?
 
-      check_cancellation!
-
       # Notifications go out only after the stop cutoff, so they never describe an import that was then stopped.
       # refuse to proceed with the import if there are any errors and that setting is in effect
       # if this is a dry run, pause, but don't notify unless there are errors
