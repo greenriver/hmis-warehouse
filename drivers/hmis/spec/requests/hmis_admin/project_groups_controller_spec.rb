@@ -32,6 +32,24 @@ RSpec.describe HmisAdmin::ProjectGroupsController, type: :request do
         expect(Hmis::ProjectGroup.find(group.id).slug).to eq('mar-2026')
       end
 
+      it 'ignores a submitted data_source_id' do
+        other_ds = create(:hmis_data_source)
+
+        patch hmis_admin_project_group_path(group), params: { filters: { name: group.name, slug: 'mar', data_source_id: other_ds.id } }
+
+        expect(Hmis::ProjectGroup.find(group.id).data_source_id).to eq(data_source.id)
+      end
+
+      it 'records the slug change in the audit trail with the admin as whodunnit' do
+        PaperTrailHelper.with_paper_trail do
+          patch hmis_admin_project_group_path(group), params: update_params('mar-2026')
+        end
+
+        version = Hmis::ProjectGroup.find(group.id).versions.last
+        expect(version.changeset['slug']).to eq(['mar', 'mar-2026'])
+        expect(version.whodunnit).to eq(admin_user.id.to_s)
+      end
+
       it 're-renders with the format error and keeps the stored slug when the slug is invalid' do
         patch hmis_admin_project_group_path(group), params: update_params('Not Valid')
 

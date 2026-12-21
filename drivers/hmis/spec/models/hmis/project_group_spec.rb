@@ -184,10 +184,10 @@ RSpec.describe Hmis::ProjectGroup, type: :model do
 
     describe 'destroying' do
       it 'is blocked while a definition references the slug' do
-        create_form(status: Hmis::Form::Definition::PUBLISHED)
+        form = create_form(status: Hmis::Form::Definition::PUBLISHED)
 
         expect(group.destroy).to be false
-        expect(group.errors[:base].join).to include('form')
+        expect(group.errors[:base].join).to include(form.identifier)
         expect(described_class.exists?(group.id)).to be true
       end
 

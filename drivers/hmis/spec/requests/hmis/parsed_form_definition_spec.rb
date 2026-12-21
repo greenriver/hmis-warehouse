@@ -43,6 +43,36 @@ RSpec.describe Hmis::GraphqlController, type: :request do
       expect(result.dig('data', 'parsedFormDefinition', 'errors')).to eq([])
       expect(result.dig('data', 'parsedFormDefinition', 'definition', 'item').map { |i| i['linkId'] }).to eq(['q1'])
     end
+
+    describe 'with a projectGroups rule' do
+      let(:group_input) do
+        {
+          'item' => [
+            { 'type' => 'STRING', 'link_id' => 'q1', 'text' => 'Question', 'custom_rule' => { 'variable' => 'projectGroups', 'operator' => 'INCLUDE', 'value' => 'mar' } },
+          ],
+        }.to_json
+      end
+
+      it 'accepts a slug of a group in the user data source' do
+        create(:hmis_project_group, data_source: ds1, slug: 'mar')
+
+        response, result = post_graphql(input: group_input) { query }
+
+        expect(response.status).to eq(200), result.inspect
+        expect(result.dig('data', 'parsedFormDefinition', 'errors')).to eq([])
+        expect(result.dig('data', 'parsedFormDefinition', 'definition', 'item').map { |i| i['linkId'] }).to eq(['q1'])
+      end
+
+      it 'rejects a slug that only exists in another data source' do
+        create(:hmis_project_group, data_source: create(:hmis_data_source), slug: 'mar')
+
+        response, result = post_graphql(input: group_input) { query }
+
+        expect(response.status).to eq(200), result.inspect
+        expect(result.dig('data', 'parsedFormDefinition', 'definition')).to be_nil
+        expect(result.dig('data', 'parsedFormDefinition', 'errors')).to eq(["Item 'q1' references unknown project group 'mar'"])
+      end
+    end
   end
 
   context 'when the user cannot configure forms' do

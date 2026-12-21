@@ -62,6 +62,40 @@ RSpec.describe Hmis::Form::DefinitionItemFilter, type: :model do
 
     perform(definition, project_group_slugs: ['known'])
 
-    expect(Sentry).to have_received(:capture_message).once.with(/unknown/)
+    expect(Sentry).to have_received(:capture_message).once.with(/'unknown'/)
+  end
+
+  it 'reports an unknown slug once when several rules name it' do
+    definition = {
+      'item' => [
+        item('a', custom_rule: group_rule('unknown-slug')),
+        item('b', custom_rule: group_rule('unknown-slug')),
+      ],
+    }
+
+    perform(definition, project_group_slugs: [])
+
+    expect(Sentry).to have_received(:capture_message).once.with(/'unknown-slug'/)
+  end
+
+  describe 'when project group slugs are not passed' do
+    let(:definition) { { 'item' => [item('a', custom_rule: group_rule('grp'))] } }
+
+    def visible_link_ids
+      Array(perform(definition)&.dig('item')).map { |i| i['link_id'] }
+    end
+
+    it 'matches a group in the form data source that contains the project' do
+      create(:hmis_project_group, data_source: data_source, slug: 'grp').projects << project
+
+      expect(visible_link_ids).to eq(['a'])
+    end
+
+    it 'does not match a same-slug group in another data source that contains the project' do
+      create(:hmis_project_group, data_source: data_source, slug: 'grp')
+      create(:hmis_project_group, data_source: create(:hmis_data_source), slug: 'grp').projects << project
+
+      expect(visible_link_ids).to be_empty
+    end
   end
 end
