@@ -78,25 +78,26 @@ module Types
 
         matches_any_project = p_t[:id].in(instance_scope.select { |inst| inst.entity_type == 'Hmis::Hud::Project' }.map(&:entity_id))
         matches_any_org = o_t[:id].in(instance_scope.select { |inst| inst.entity_type == 'Hmis::Hud::Organization' }.map(&:entity_id))
-        # Only live groups count; the paranoid default scope on ProjectGroup drops soft-deleted ones.
-        group_ids = Hmis::ProjectGroup.where(id: instance_scope.select { |inst| inst.entity_type == 'Hmis::ProjectGroup' }.map(&:entity_id)).select(:id)
-        group_members = Arel::Table.new(:hmis_project_project_groups)
-        matches_any_group = p_t[:id].in(
-          group_members.project(group_members[:project_id]).where(group_members[:hmis_project_group_id].in(group_ids.arel)),
-        )
+        group_instances = instance_scope.select { |inst| inst.entity_type == Hmis::ProjectGroup.sti_name }
         matches_any_funder = f_t[:funder].in(instance_scope.map(&:funder))
         matches_any_project_type = p_t[:project_type].in(instance_scope.map(&:project_type))
+
+        project_filter = matches_any_project.
+          or(matches_any_funder).
+          or(matches_any_project_type).
+          or(matches_any_org)
+
+        if group_instances.any?
+          # Only live groups count; the paranoid default scope on ProjectGroup drops soft-deleted ones.
+          live_groups = Hmis::ProjectGroup.where(id: group_instances.map(&:entity_id))
+          group_project_ids = Hmis::Hud::Project.unscoped.joins(:project_groups).merge(live_groups).select(:id)
+          project_filter = project_filter.or(p_t[:id].in(group_project_ids.arel))
+        end
 
         project_scope = project_scope.
           joins(:organization).
           left_outer_joins(:funders).
-          where(
-            matches_any_project.
-              or(matches_any_funder).
-              or(matches_any_project_type).
-              or(matches_any_org).
-              or(matches_any_group),
-          )
+          where(project_filter)
       end
 
       # Preload organization. Preload funders or project groups only if any of these rules are funder- or group-based (micro-optimizing)
