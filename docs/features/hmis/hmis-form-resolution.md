@@ -47,7 +47,7 @@ Validation enforces two role-specific requirements: a `SERVICE` rule must name a
 
 ### Rule ranking
 
-`InstanceProjectMatch` ranks matches from most to least specific. `detect_best_instance_for_project` sorts by rank and takes the first, with a stable sort so ties resolve by scope order rather than at random.
+`InstanceProjectMatch` ranks matches from most to least specific. `detect_best_instance_for_project` takes the best rank. When rules tie, such as when a project is in two groups that each have a rule, the most recently updated rule wins, then the highest id.
 
 Order: project > project group > organization > project type and funder > project type > funder > default > system default.
 

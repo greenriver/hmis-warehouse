@@ -249,6 +249,20 @@ RSpec.describe Hmis::GraphqlController, type: :request do
         end
       end
 
+      it 'returns the project at its most recently updated rule when two group rules match' do
+        other_group = create :hmis_project_group, data_source: ds1, with_projects: [p1]
+        other_rule = create :hmis_form_instance, definition: form, entity: other_group, active: true, data_collected_about: 'HOH_AND_ADULTS'
+
+        [group_rule, other_rule].each do |newest|
+          [group_rule, other_rule].each { |rule| rule.update_columns(updated_at: rule == newest ? 1.day.ago : 2.days.ago) }
+
+          response, result = post_graphql(id: form.id) { query }
+          expect(response.status).to eq(200), result.inspect
+          matches = result.dig('data', 'formDefinition', 'projectMatches', 'nodes')
+          expect(matches).to contain_exactly(a_hash_including('projectName' => p1.name, 'dataCollectedAbout' => newest.data_collected_about))
+        end
+      end
+
       it 'returns the project once, at its project rule, when a project rule also matches' do
         create :hmis_form_instance, definition: form, entity: p1, active: true, data_collected_about: 'HOH_AND_ADULTS'
 

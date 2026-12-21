@@ -78,15 +78,12 @@ class Hmis::EnrollmentAssessmentEligibilityList
         # single definition for this role
         #
         # get the best ranked instance match for this definition
-        ranked = definitions.map do |definition|
-          rank = definition.project_and_enrollment_match(project: project, enrollment: enrollment)&.rank
-          [rank, definition]
+        matches = definitions.filter_map do |definition|
+          match = definition.project_and_enrollment_match(project: project, enrollment: enrollment)
+          [match, definition] if match
         end
         # return best ranked definition
-        compacted = ranked.filter { |rank, _| rank.present? }
-        # with_index for stable sort
-        sorted = compacted.sort_by.with_index { |tuple, idx| [tuple[0], idx] }
-        sorted.map(&:last).take(1)
+        matches.min_by(1) { |match, _| match.sort_key }.map(&:last)
       end
     end
   end

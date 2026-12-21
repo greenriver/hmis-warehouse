@@ -78,6 +78,62 @@ RSpec.describe Hmis::Form::InstanceProjectMatch, type: :model do
     end
   end
 
+  describe 'equally ranked rules' do
+    let!(:other_group) { create(:hmis_project_group, data_source: ds1, with_projects: [p1]) }
+    let!(:lower_id_rule) { create_rule(entity: group) }
+    let!(:higher_id_rule) { create_rule(entity: other_group) }
+    let!(:enrollment) { create(:hmis_hud_enrollment, data_source: ds1, project: p1) }
+
+    def make_newest(rule)
+      [lower_id_rule, higher_id_rule].each { |r| r.update_columns(updated_at: r == rule ? 1.day.ago : 2.days.ago) }
+    end
+
+    def best_for_project
+      Hmis::Form::Instance.active.detect_best_instance_for_project(project: Hmis::Hud::Project.find(p1.id))
+    end
+
+    def best_for_enrollment
+      Hmis::Form::Instance.active.detect_best_instance_for_enrollment(enrollment: Hmis::Hud::Enrollment.find(enrollment.id))
+    end
+
+    def offered_update_forms
+      Hmis::EnrollmentAssessmentEligibilityList.new(enrollment: Hmis::Hud::Enrollment.find(enrollment.id)).
+        select { |definition| definition.role.to_s == 'UPDATE' }.
+        map(&:identifier)
+    end
+
+    it 'picks the most recently updated rule, whichever was created first' do
+      [lower_id_rule, higher_id_rule].each do |rule|
+        make_newest(rule)
+
+        expect(best_for_project).to eq(rule)
+        expect(best_for_enrollment).to eq(rule)
+      end
+    end
+
+    it 'picks the higher id when the rules were updated at the same time' do
+      Hmis::Form::Instance.where(id: [lower_id_rule.id, higher_id_rule.id]).update_all(updated_at: 1.day.ago)
+
+      expect(best_for_project).to eq(higher_id_rule)
+      expect(best_for_enrollment).to eq(higher_id_rule)
+    end
+
+    it 'offers the same form in the assessment list' do
+      [lower_id_rule, higher_id_rule].each do |rule|
+        make_newest(rule)
+
+        expect(offered_update_forms).to eq([rule.definition_identifier])
+      end
+    end
+
+    it 'keeps a better ranked rule ahead of a newer one' do
+      project_rule = create_rule(entity: p1)
+      project_rule.update_columns(updated_at: 1.year.ago)
+
+      expect(best_for_project).to eq(project_rule)
+    end
+  end
+
   describe 'validation' do
     it 'accepts a rule for a group in the same data source' do
       rule = build(:hmis_form_instance, entity: group, data_source: ds1)

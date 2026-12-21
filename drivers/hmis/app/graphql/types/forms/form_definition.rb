@@ -109,8 +109,8 @@ module Types
       # to express the full logic (e.g. "funder AND project type" match), and to get the matches sorted by rank.
       # returns `Hmis::Form::InstanceProjectMatch`
       instance_scope.map { |instance| instance.project_matches(project_scope) }.
-        flatten.sort_by(&:rank).reverse. # lower rank means a better match
-        map { |match| [match.project.id, match] }. # map per project ID, the later added to the hash (lower ranked) matches overwrite the earlier ones
+        flatten.sort_by(&:sort_key).reverse. # best match last
+        map { |match| [match.project.id, match] }. # map per project ID, the later added to the hash (better) matches overwrite the earlier ones
         to_h.values
     end
 

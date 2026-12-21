@@ -35,6 +35,11 @@ class Hmis::Form::InstanceProjectMatch
     MATCH_RANKS[match]
   end
 
+  # Sorts the best match first. Equally ranked rules sort by most recently updated, then highest id.
+  def sort_key
+    [rank, -instance.updated_at.to_f, -instance.id]
+  end
+
   def valid?
     !!match
   end
