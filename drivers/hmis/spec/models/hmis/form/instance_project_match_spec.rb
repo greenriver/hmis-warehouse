@@ -37,7 +37,8 @@ RSpec.describe Hmis::Form::InstanceProjectMatch, type: :model do
     end
 
     it 'stops matching once the group is soft-deleted' do
-      group.destroy
+      # destroy is refused while an active rule targets the group
+      group.update_column(:deleted_at, Time.current)
 
       expect(Hmis::Form::Instance.find(group_rule.id).project_match(Hmis::Hud::Project.find(p1.id))).to be_nil
     end
