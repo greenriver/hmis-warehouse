@@ -225,6 +225,27 @@ RSpec.describe Hmis::GraphqlController, type: :request do
       end
     end
 
+    context 'when a rule targets a project group' do
+      let!(:group) { create :hmis_project_group, data_source: ds1, with_projects: [p1] }
+      let!(:group_rule) { create :hmis_form_instance, definition: form, entity: group, active: true, data_collected_about: 'ALL_CLIENTS' }
+
+      it 'returns projects matched through the group' do
+        response, result = post_graphql(id: form.id) { query }
+        expect(response.status).to eq(200), result.inspect
+        matches = result.dig('data', 'formDefinition', 'projectMatches', 'nodes')
+        expect(matches).to contain_exactly(a_hash_including('projectName' => p1.name))
+      end
+
+      it 'returns the project once, at its project rule, when a project rule also matches' do
+        create :hmis_form_instance, definition: form, entity: p1, active: true, data_collected_about: 'HOH_AND_ADULTS'
+
+        response, result = post_graphql(id: form.id) { query }
+        expect(response.status).to eq(200), result.inspect
+        matches = result.dig('data', 'formDefinition', 'projectMatches', 'nodes')
+        expect(matches).to contain_exactly(a_hash_including('projectName' => p1.name, 'dataCollectedAbout' => 'HOH_AND_ADULTS'))
+      end
+    end
+
     context 'when a rule specifies funder' do
       let!(:p3) { create :hmis_hud_project, data_source: ds1, organization: o1, funders: [43] }
       let!(:form2) { create :hmis_form_definition, identifier: 'form-2', data_source: ds1 }

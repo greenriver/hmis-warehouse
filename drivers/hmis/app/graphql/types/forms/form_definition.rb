@@ -78,6 +78,12 @@ module Types
 
         matches_any_project = p_t[:id].in(instance_scope.select { |inst| inst.entity_type == 'Hmis::Hud::Project' }.map(&:entity_id))
         matches_any_org = o_t[:id].in(instance_scope.select { |inst| inst.entity_type == 'Hmis::Hud::Organization' }.map(&:entity_id))
+        # Only live groups count; the paranoid default scope on ProjectGroup drops soft-deleted ones.
+        group_ids = Hmis::ProjectGroup.where(id: instance_scope.select { |inst| inst.entity_type == 'Hmis::ProjectGroup' }.map(&:entity_id)).select(:id)
+        group_members = Arel::Table.new(:hmis_project_project_groups)
+        matches_any_group = p_t[:id].in(
+          group_members.project(group_members[:project_id]).where(group_members[:hmis_project_group_id].in(group_ids.arel)),
+        )
         matches_any_funder = f_t[:funder].in(instance_scope.map(&:funder))
         matches_any_project_type = p_t[:project_type].in(instance_scope.map(&:project_type))
 
@@ -88,12 +94,13 @@ module Types
             matches_any_project.
               or(matches_any_funder).
               or(matches_any_project_type).
-              or(matches_any_org),
+              or(matches_any_org).
+              or(matches_any_group),
           )
       end
 
       # Preload organization, and funders only if any of these rules are funder-based (micro-optimizing)
-      project_scope = project_scope.preload(:organization)
+      project_scope = project_scope.preload(:organization, :project_groups)
       project_scope = project_scope.preload(:funders) if instance_scope.find { |inst| inst.funder.present? }
 
       # Despite all the scope refinement, we still need this second pass with the InstanceProjectMatch,
