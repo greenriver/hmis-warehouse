@@ -58,6 +58,16 @@ RSpec.describe HmisAdmin::ProjectGroupsController, type: :request do
         expect(Hmis::ProjectGroup.find(group.id).slug).to eq('mar')
       end
 
+      it 'does not repeat the error on the next page load' do
+        patch hmis_admin_project_group_path(group), params: update_params('Not Valid')
+        expect(response.body).to include('is invalid')
+
+        get hmis_admin_project_group_path(group)
+
+        expect(response).to have_http_status(:ok)
+        expect(response.body).not_to include('is invalid')
+      end
+
       it 're-renders with the form name and keeps the slug when a published form references it' do
         form = create(:hmis_form_definition, data_source: data_source, definition: { 'item' => [{ 'type' => 'STRING', 'link_id' => 'q1', 'text' => 'Q', 'custom_rule' => rule }] })
 

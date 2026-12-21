@@ -40,8 +40,8 @@ module HmisAdmin
         @project_group.save!
         redirect_to hmis_admin_project_group_path(@project_group), notice: 'Project Group was successfully created.'
       rescue Exception => e
-        flash[:error] = @project_group.errors.full_messages.join(', ') if @project_group.errors.any?
-        flash[:error] ||= e.message
+        flash.now[:error] = @project_group.errors.full_messages.join(', ') if @project_group.errors.any?
+        flash.now[:error] ||= e.message
         render action: :new
       end
     end
@@ -66,8 +66,8 @@ module HmisAdmin
         @project_group.maintain_projects!
         redirect_to hmis_admin_project_group_path(@project_group), notice: 'Project Group was successfully updated.'
       rescue Exception => e
-        flash[:error] = @project_group.errors.full_messages.join(', ') if @project_group.errors.any?
-        flash[:error] ||= e.message
+        flash.now[:error] = @project_group.errors.full_messages.join(', ') if @project_group.errors.any?
+        flash.now[:error] ||= e.message
         render action: :edit
       end
     end
