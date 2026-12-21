@@ -34,7 +34,16 @@ module Hmis
     has_paper_trail
     include ::Hmis::Concerns::HmisArelHelper
 
+    SLUG_FORMAT = /\A[a-z0-9]+(?:[-_][a-z0-9]+)*\z/
+
+    normalizes :slug, with: ->(slug) { slug.strip.presence }
+
     validate :data_source_must_be_hmis
+    validates :slug,
+              format: { with: SLUG_FORMAT },
+              length: { maximum: 100 },
+              uniqueness: { scope: :data_source_id, conditions: -> { where(deleted_at: nil) } },
+              allow_nil: true
     before_destroy :prevent_destroy_if_used_for_ce_eligibility
 
     belongs_to :data_source, class_name: 'GrdaWarehouse::DataSource'

@@ -20,6 +20,69 @@ RSpec.describe Hmis::ProjectGroup, type: :model do
   # project in another non-HMIS data source
   let!(:non_hmis_project) { create(:hmis_hud_project, data_source: create(:source_data_source)) }
 
+  describe 'slug' do
+    def build_group(slug, data_source: hmis_ds)
+      build(:hmis_project_group, data_source: data_source, slug: slug)
+    end
+
+    it 'is valid without a slug' do
+      expect(build_group(nil)).to be_valid
+    end
+
+    ['mar-projects', 'yhdp_2026'].each do |slug|
+      it "accepts #{slug}" do
+        expect(build_group(slug)).to be_valid
+      end
+    end
+
+    ['MAR', 'mar projects', '-mar', 'mar--x', 'a' * 101].each do |slug|
+      it "rejects #{slug.truncate(12).inspect}" do
+        group = build_group(slug)
+        expect(group).not_to be_valid
+        expect(group.errors[:slug]).not_to be_empty
+      end
+    end
+
+    it 'accepts a slug of exactly 100 characters' do
+      expect(build_group('a' * 100)).to be_valid
+    end
+
+    it 'normalizes blank slugs to nil' do
+      expect(build_group('').slug).to be_nil
+      expect(build_group('  ').slug).to be_nil
+    end
+
+    it 'allows several groups in one data source to have no slug' do
+      create(:hmis_project_group, data_source: hmis_ds, slug: '')
+      expect(build_group('')).to be_valid
+    end
+
+    context 'when another group has the slug' do
+      let!(:existing) { create(:hmis_project_group, data_source: hmis_ds, slug: 'mar') }
+
+      it 'is invalid in the same data source' do
+        group = build_group('mar')
+        expect(group).not_to be_valid
+        expect(group.errors[:slug]).to include('has already been taken')
+      end
+
+      it 'is valid in a different data source' do
+        other_ds = create(:hmis_data_source)
+        expect(build_group('mar', data_source: other_ds)).to be_valid
+      end
+
+      it 'is valid when the other group is soft-deleted' do
+        existing.destroy!
+        expect(build_group('mar')).to be_valid
+      end
+
+      it 'does not conflict with itself on update' do
+        existing.name = 'Renamed'
+        expect(existing).to be_valid
+      end
+    end
+  end
+
   describe '.project_ids_for' do
     let!(:project_group) { create(:hmis_project_group, data_source: hmis_ds, with_projects: [p1_o1]) }
 

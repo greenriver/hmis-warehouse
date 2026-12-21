@@ -42667,7 +42667,8 @@ CREATE TABLE public.hmis_project_groups (
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL,
     deleted_at timestamp without time zone,
-    notes text
+    notes text,
+    slug character varying
 );
 
 
@@ -226711,6 +226712,13 @@ CREATE UNIQUE INDEX uidx_hmis_project_groups_on_data_source_and_name ON public.h
 
 
 --
+-- Name: uidx_hmis_project_groups_on_data_source_and_slug; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uidx_hmis_project_groups_on_data_source_and_slug ON public.hmis_project_groups USING btree (data_source_id, slug) WHERE ((deleted_at IS NULL) AND (slug IS NOT NULL));
+
+
+--
 -- Name: uidx_hmis_project_unit_type_mappings; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -360223,6 +360231,7 @@ ALTER TABLE ONLY public.continuum_semi_annual_performance_approvals
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261221120000'),
 ('20261210120000'),
 ('20261204120000'),
 ('20261124140000'),
