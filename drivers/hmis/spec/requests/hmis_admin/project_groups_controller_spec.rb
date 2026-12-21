@@ -119,5 +119,13 @@ RSpec.describe HmisAdmin::ProjectGroupsController, type: :request do
       expect(response.location).not_to include(hmis_admin_project_group_path(group))
       expect(Hmis::ProjectGroup.find(group.id).slug).to eq('mar')
     end
+
+    it 'denies DELETE destroy and leaves the group in place' do
+      delete hmis_admin_project_group_path(group)
+
+      expect(response).to have_http_status(:redirect)
+      expect(response.location).not_to include(hmis_admin_project_groups_path)
+      expect(Hmis::ProjectGroup.exists?(group.id)).to be true
+    end
   end
 end

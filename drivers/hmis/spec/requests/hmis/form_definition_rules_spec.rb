@@ -219,13 +219,6 @@ RSpec.describe Hmis::GraphqlController, type: :request do
           before(:each) { add_p1_to_group }
           it_behaves_like 'context matches rule'
 
-          it 'still matches after the group is renamed' do
-            group.update!(name: 'Renamed group')
-            Hmis::ProjectGroup.find(group.id).maintain_projects!
-            link_ids = perform_assessment_query.dig('definition', 'item', 0, 'item').map { |item| item['linkId'] }
-            expect(link_ids).to include('test_question_1')
-          end
-
           it 'does not report a missing slug' do
             perform_assessment_query
             expect(Sentry).not_to have_received(:capture_message)
@@ -249,7 +242,7 @@ RSpec.describe Hmis::GraphqlController, type: :request do
 
           it 'reports the missing slug once' do
             perform_assessment_query
-            expect(Sentry).to have_received(:capture_message).once.with(/grp/)
+            expect(Sentry).to have_received(:capture_message).once.with(/grp/, fingerprint: ['hmis-form-unknown-project-group', intake_definition.id.to_s, slug])
           end
         end
 

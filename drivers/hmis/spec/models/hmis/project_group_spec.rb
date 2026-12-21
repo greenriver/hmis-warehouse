@@ -79,7 +79,9 @@ RSpec.describe Hmis::ProjectGroup, type: :model do
 
       it 'is valid when the other group is soft-deleted' do
         existing.destroy!
-        expect(build_group('mar')).to be_valid
+        replacement = build_group('mar')
+        expect(replacement.save!).to be true
+        expect(described_class.where(slug: 'mar').pluck(:id)).to eq([replacement.id])
       end
 
       it 'does not conflict with itself on update' do
