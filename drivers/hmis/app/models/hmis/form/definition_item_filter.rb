@@ -13,7 +13,8 @@ class Hmis::Form::DefinitionItemFilter
   end
 
   attr_accessor :definition, :project, :project_funders, :active_date
-  # @param project_group_slugs [Array<String>, nil] slugs of the project's groups; loaded from the project when nil
+  # @param project_group_slugs [Array<String>, #call, nil] slugs of the project's groups, or a callable returning them
+  #   (called at most once, only if a rule uses projectGroups); loaded from the project when nil
   # @param data_source_id [Integer, nil] data source the form belongs to; defaults to the project's
   # @param definition_id [Integer, nil] included in the missing-slug report
   def initialize(definition:, project:, project_funders:, active_date:, project_group_slugs: nil, data_source_id: nil, definition_id: nil)
@@ -27,6 +28,8 @@ class Hmis::Form::DefinitionItemFilter
   end
 
   def perform
+    # Collected before filtering mutates the definition's items
+    @referenced_slugs = Hmis::Form::ProjectGroupRuleReferences.call(definition).keys
     eval_items([definition])[0]
   end
 
@@ -156,6 +159,7 @@ class Hmis::Form::DefinitionItemFilter
   end
 
   def project_group_slugs
+    @project_group_slugs = @project_group_slugs.call if @project_group_slugs.respond_to?(:call)
     @project_group_slugs ||= project.project_groups.where(data_source_id: data_source_id).where.not(slug: nil).pluck(:slug)
   end
 
@@ -164,7 +168,7 @@ class Hmis::Form::DefinitionItemFilter
     return if @reported_missing_slugs
 
     @reported_missing_slugs = true
-    referenced = Hmis::Form::ProjectGroupRuleReferences.call(definition).keys
+    referenced = @referenced_slugs
     existing = Hmis::ProjectGroup.where(data_source_id: data_source_id, slug: referenced).pluck(:slug)
     (referenced - existing).each do |slug|
       Sentry.capture_message("Form definition #{@definition_id} references unknown project group '#{slug}'")

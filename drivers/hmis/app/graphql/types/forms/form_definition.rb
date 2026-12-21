@@ -56,7 +56,7 @@ module Types
         project: project,
         project_funders: project_funders,
         active_date: active_date,
-        project_group_slugs: project_group_slugs,
+        project_group_slugs: -> { project_group_slugs },
         data_source_id: object.data_source_id,
         definition_id: object.id,
       )
