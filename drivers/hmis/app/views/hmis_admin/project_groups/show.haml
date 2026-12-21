@@ -58,8 +58,8 @@
         - else
           There are no workspaces associated with this project group.
 
-        - form_rules = @project_group.active_form_rules.preload(:definition)
-        %h3.mt-6.mb-4= "Related Form Rules (#{form_rules.count})"
+        - form_rules = @project_group.active_form_rules.preload(:definition).to_a
+        %h3.mt-6.mb-4= "Related Form Rules (#{form_rules.size})"
         - if form_rules.any?
           - form_rules.each do |rule|
             = rule.definition.title

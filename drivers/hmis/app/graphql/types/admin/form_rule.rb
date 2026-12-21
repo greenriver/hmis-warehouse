@@ -102,8 +102,7 @@ module Types
     private def project_group_rule_visible?
       return false unless object.entity_type == Hmis::ProjectGroup.sti_name
 
-      context[:can_manage_form_rules] = current_user.policy_for(Hmis::Form::Definition, policy_type: :form_definition).can_manage_form_rules? unless context.key?(:can_manage_form_rules)
-      context[:can_manage_form_rules]
+      current_user.policy_for(Hmis::Form::Definition, policy_type: :form_definition).can_manage_form_rules?
     end
   end
 end

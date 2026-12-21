@@ -99,8 +99,9 @@ module Types
           )
       end
 
-      # Preload organization, and funders only if any of these rules are funder-based (micro-optimizing)
-      project_scope = project_scope.preload(:organization, :project_groups)
+      # Preload organization. Preload funders or project groups only if any of these rules are funder- or group-based (micro-optimizing)
+      project_scope = project_scope.preload(:organization)
+      project_scope = project_scope.preload(:project_groups) if instance_scope.find { |inst| inst.entity_type == Hmis::ProjectGroup.sti_name }
       project_scope = project_scope.preload(:funders) if instance_scope.find { |inst| inst.funder.present? }
 
       # Despite all the scope refinement, we still need this second pass with the InstanceProjectMatch,
