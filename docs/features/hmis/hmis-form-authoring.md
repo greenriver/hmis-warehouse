@@ -138,8 +138,7 @@ Leaf rules are `{ variable, operator, value }`:
 | `projectOtherFunders` | `INCLUDE`, `NOT_INCLUDE` | string, compared case-insensitively |
 | `projectGroups` | `INCLUDE`, `NOT_INCLUDE` | Project Group slug. `custom_rule` only, since `set_hud_requirements` rewrites `rule` on HUD items |
 
-A Project Group's slug is set on its HMIS admin page. The slug can't be changed, cleared, or the group deleted while a draft or published form references it. The validator, and so seeding, rejects a slug with no group in the form's data source, so create the group in each environment before deploying a form that uses it. If a group disappears after a form is loaded, the project counts as a non-member and the problem is reported to Sentry.
-
+A Project Group's slug is set on its HMIS admin page. The slug can't be changed, cleared, or the group deleted while a draft or published form references it. The validator, and so seeding, rejects a slug with no group in the form's data source, so create the group in each environment before deploying a form that uses it.
 Compose with `{ "operator": "ANY", "parts": [ ... ] }` or `ALL`.
 
 ### `data_collected_about`

@@ -102,7 +102,7 @@ Nothing in the UI tells a user that the form in front of them is retired.
 
 A form can be resolved and still not show all of its questions. Two mechanisms do this, and they run in different places.
 
-**`rule` and `custom_rule` are evaluated on the server.** `DefinitionItemFilter` removes items when the definition is resolved, using the project, its funders, and its project groups from `filter_context`. `rule` is HUD-derived and written by `set_hud_requirements`; `custom_rule` is installation-specific. When an item has both, either one passing is enough. With no project in context — the Client form outside a project, for instance — rules pass and nothing is filtered. The filtered result is what `FormDefinition.definition` returns; `raw_definition` is the unfiltered original.
+**`rule` and `custom_rule` are evaluated on the server.** `DefinitionItemFilter` removes items when the definition is resolved, based on `filter_context`. `rule` is HUD-derived and written by `set_hud_requirements`; `custom_rule` is installation-specific. When an item has both, either one passing is enough. The filtered result is what `FormDefinition.definition` returns; `raw_definition` is the unfiltered original.
 
 This has a sharp edge: **if every item is filtered out for a project, the GraphQL field is non-null and the query fails** with `Cannot return null for non-nullable field FormDefinition.definition` ([discussion](https://greenriver.slack.com/archives/C061SAW3LFJ/p1733158338135599)). Don't build a form whose questions are all conditioned away. Like the occurrence point issue, this is currently gated by non-super-admins being unable to author custom item rules.
 
