@@ -61,6 +61,8 @@ RSpec.describe Hmis::Form::InstanceProjectMatch, type: :model do
     let!(:group_rule) { create_rule(entity: group) }
     let!(:project_rule) { create_rule(entity: p1) }
 
+    before { expect(p1.project_type).to be_present }
+
     def best_for_p1
       Hmis::Form::Instance.active.detect_best_instance_for_project(project: Hmis::Hud::Project.find(p1.id))
     end

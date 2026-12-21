@@ -194,7 +194,7 @@ RSpec.describe Hmis::ProjectGroup, type: :model do
     end
 
     it 'ignores active rules on a project or organization whose id equals the group id' do
-      shared_id = 900_000
+      shared_id = [Hmis::Hud::Project, Hmis::Hud::Organization, described_class].map { |m| m.with_deleted.maximum(:id).to_i }.max + 1
       colliding_group = create(:hmis_project_group, id: shared_id, data_source: hmis_ds)
       project = create(:hmis_hud_project, id: shared_id, data_source: hmis_ds, organization: o1)
       organization = create(:hmis_hud_organization, id: shared_id, data_source: hmis_ds)

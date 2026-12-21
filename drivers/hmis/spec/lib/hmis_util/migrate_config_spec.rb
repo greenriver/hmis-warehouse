@@ -36,7 +36,8 @@ RSpec.describe HmisUtil::MigrateConfig do
       create_rule(deleted_project)
       deleted_project.destroy!
 
-      instances = exported_instances
+      instances = nil
+      expect { instances = exported_instances }.to output(/(?=.*Hmis::ProjectGroup)(?=.*Hmis::Hud::Project)/m).to_stdout
 
       expect(instances.map { |i| i.slice('project_hud_id', 'org_hud_id') }).to contain_exactly(
         { 'project_hud_id' => p1.project_id, 'org_hud_id' => nil },
