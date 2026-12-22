@@ -99,6 +99,28 @@ RSpec.describe Hmis::GraphqlController, type: :request do
     end
   end
 
+  it 'stores the project group slugs on the submitted assessment' do
+    create(:hmis_project_group, data_source: ds1, slug: 'alpha', with_projects: [p1])
+
+    response, result = post_graphql(input: { input: test_input }) { mutation }
+
+    expect(response.status).to eq(200), result&.inspect
+    assessment = Hmis::Hud::CustomAssessment.find(result.dig('data', 'submitAssessment', 'assessment', 'id'))
+    expect(assessment.form_processor.project_group_slugs).to eq(['alpha'])
+  end
+
+  it 'stores no project group slugs when only validating' do
+    create(:hmis_project_group, data_source: ds1, slug: 'alpha', with_projects: [p1])
+    assessment = create(:hmis_custom_assessment, data_source: ds1, enrollment: e1, assessment_date: e1.entry_date)
+    input = test_input.merge(assessment_id: assessment.id, validate_only: true)
+
+    response, result = post_graphql(input: { input: input }) { mutation }
+
+    expect(response.status).to eq(200), result&.inspect
+    expect(result.dig('data', 'submitAssessment', 'errors')).to be_empty
+    expect(assessment.form_processor.reload.project_group_slugs).to be_nil
+  end
+
   describe 'Re-Submitting a form that has already been submitted' do
     let!(:a1) { create :hmis_custom_assessment, data_source: ds1, enrollment: e1, assessment_date: e1.entry_date, user: hud_user, created_by_hud_user: hud_user, updated_by_hud_user: hud_user }
     let(:new_assessment_date) { (e1.entry_date + 1.week).strftime('%Y-%m-%d') }
