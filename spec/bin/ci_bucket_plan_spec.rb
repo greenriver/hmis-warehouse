@@ -152,6 +152,19 @@ RSpec.describe 'bin/ci_bucket_plan.rb' do
       expect(plan['buckets'].first['files']).not_to include('./spec/deleted_spec.rb')
     end
 
+    it 'estimates files missing from the store from the seed, without mixing it into real samples' do
+      create_specs('spec/sampled_spec.rb', 'spec/seed_only_spec.rb', 'spec/new_spec.rb')
+      timings = write_store('timings.json', { './spec/sampled_spec.rb' => [10] })
+      seed = write_store('seed.json', { './spec/sampled_spec.rb' => [500], './spec/seed_only_spec.rb' => [200] })
+
+      run_script!('build', '--timings', timings, '--seed', seed, '--buckets', '1', '--out', out_dir)
+      plan = JSON.parse(File.read(File.join(out_dir, 'plan.json')))
+
+      # sampled 10 (store only) + seed_only 200 (seed) + new 60 (default).
+      expect(plan['buckets'].first['estimated_seconds']).to eq(270.0)
+      expect(plan['unknown_files']).to eq(['./spec/new_spec.rb'])
+    end
+
     it 'sorts each bucket by path and writes matching ci_bucket_N.txt files' do
       seconds = { 'z' => 10, 'y' => 9, 'b' => 8, 'a' => 7, 'm' => 6, 'c' => 5 }
       create_specs(*seconds.keys.map { |name| "spec/#{name}_spec.rb" })
@@ -280,6 +293,17 @@ RSpec.describe 'bin/ci_bucket_plan.rb' do
       expect(stderr).to include('Skipping unreadable timing file samples/ci_bucket_3.json')
       files = JSON.parse(File.read(File.join(root, 'store/rspec_timings.json')))['files']
       expect(files).to eq('./spec/a_spec.rb' => [{ 'run' => '100', 's' => 4.0 }])
+    end
+
+    it 'does not create a store when no job reported timings' do
+      _stdout, stderr, status = run_script(
+        'merge', '--timings', 'store/rspec_timings.json', '--samples', 'samples', '--run-id', '100',
+        '--out', 'store/rspec_timings.json'
+      )
+
+      expect(status.success?).to be true
+      expect(stderr).to include('No file timings from run 100')
+      expect(File.exist?(File.join(root, 'store/rspec_timings.json'))).to be false
     end
 
     it 'starts from an empty store when --timings is missing' do

@@ -14,7 +14,7 @@ require 'optparse'
 # Packs the unit spec files into CI buckets from per-file timings, and merges a run's timings back
 # into the timings store. Stdlib only: it runs in the bare ruby image, with no bundle.
 #
-#   ruby bin/ci_bucket_plan.rb build --timings <path> --buckets <n> --out <dir>
+#   ruby bin/ci_bucket_plan.rb build --timings <path> [--seed <path>] --buckets <n> --out <dir>
 #   ruby bin/ci_bucket_plan.rb merge --timings <store> --samples <dir> --run-id <id> --out <store>
 #
 # Spec paths are globbed relative to the working directory and normalized to `./...`, matching
@@ -46,6 +46,7 @@ class CiBucketPlan
     options = {}
     OptionParser.new do |opts|
       opts.on('--timings PATH') { |v| options[:timings_path] = v }
+      opts.on('--seed PATH') { |v| options[:seed_path] = v }
       opts.on('--buckets N', Integer) { |v| options[:bucket_count] = v }
       opts.on('--out DIR') { |v| options[:out_dir] = v }
     end.parse!(argv)
@@ -70,18 +71,23 @@ class CiBucketPlan
     raise Error, "Missing #{missing.join(', ')}" if missing.any?
   end
 
-  # Writes plan.json and one ci_bucket_N.txt per bucket into out_dir.
-  def build(timings_path:, bucket_count:, out_dir:)
+  # Writes plan.json and one ci_bucket_N.txt per bucket into out_dir. A file with no samples in the
+  # timings store is estimated from the seed, if given. The store can be missing files because a job
+  # was killed or a spec failed. Seed values are never mixed into the median of real samples.
+  def build(timings_path:, bucket_count:, out_dir:, seed_path: nil)
     raise Error, "--buckets must be at least 1, got #{bucket_count}" if bucket_count < 1
     raise Error, "Timings file not found: #{timings_path}" unless File.exist?(timings_path)
+    raise Error, "Seed file not found: #{seed_path}" if seed_path && !File.exist?(seed_path)
 
     files = spec_files
     samples_by_file = read_store(timings_path)
+    seed_by_file = seed_path ? read_store(seed_path) : {}
     estimates = {}
     unknown_files = []
     files.each do |path|
-      samples = samples_by_file[path]
-      if samples.nil? || samples.empty?
+      samples = samples_by_file.fetch(path, [])
+      samples = seed_by_file.fetch(path, []) if samples.empty?
+      if samples.empty?
         estimates[path] = UNKNOWN_FILE_ESTIMATE
         unknown_files << path
       else
@@ -108,12 +114,18 @@ class CiBucketPlan
     plan
   end
 
-  # Adds one sample per file from this run's per-job timing files to the store.
+  # Adds one sample per file from this run's per-job timing files to the store. Writes nothing if no
+  # job reported timings.
   def merge(timings_path:, samples_dir:, run_id:, out_path:)
     store = File.exist?(timings_path) ? read_store(timings_path) : {}
     puts "No timings store at #{timings_path}; starting from an empty store." unless File.exist?(timings_path)
 
     run_seconds = sum_run_samples(samples_dir)
+    if run_seconds.empty?
+      warn "WARNING: No file timings from run #{run_id}; leaving the store unchanged."
+      return store
+    end
+
     run_seconds.each do |path, seconds|
       samples = store.fetch(path, []).dup
       sample = { 'run' => run_id.to_s, 's' => seconds.round(3) }
