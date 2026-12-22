@@ -96,6 +96,15 @@ RSpec.describe Hmis::Form::DefinitionItemFilter, type: :model do
     expect(Sentry).not_to have_received(:capture_message)
   end
 
+  it 'shows every ruled item and loads no slugs when there is no project' do
+    type_rule = { 'variable' => 'projectType', 'operator' => 'EQUAL', 'value' => 1 }
+    definition = { 'item' => [item('a', rule: type_rule), item('b', custom_rule: group_rule('grp'))] }
+
+    result = perform(definition, project: nil, project_group_slugs: -> { raise 'slugs loaded' })
+
+    expect(result['item'].map { |i| i['link_id'] }).to eq(['a', 'b'])
+  end
+
   describe 'when project group slugs are not passed' do
     let(:definition) { { 'item' => [item('a', custom_rule: group_rule('grp'))] } }
 

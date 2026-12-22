@@ -22,9 +22,10 @@ module Hmis
   # - CE eligibility scope, where a single project group can
   #   limit which enrollments contribute to enrollment-scoped CE match fields
   #   (via hmis_ce/eligibility_project_group_id)
+  # - Form item rules, where a `projectGroups` rule shows or hides an item based
+  #   on whether the project is in the group with the given slug
   #
-  # Likely future uses include: reporting segmentation, form applicability,
-  # and custom form-rule targeting.
+  # Likely future uses include: reporting segmentation and form applicability.
   #
   # See issue #9097 for broader product context and open questions around using
   # project groups as a general HMIS grouping primitive.
@@ -39,6 +40,7 @@ module Hmis
     normalizes :slug, with: ->(slug) { slug.strip.downcase.presence }
 
     validate :data_source_must_be_hmis
+    validates :name, uniqueness: { scope: :data_source_id, conditions: -> { where(deleted_at: nil) } }
     validates :slug,
               format: { with: SLUG_FORMAT },
               length: { maximum: 100 },
@@ -51,7 +53,7 @@ module Hmis
     belongs_to :data_source, class_name: 'GrdaWarehouse::DataSource'
     has_and_belongs_to_many :projects, class_name: 'Hmis::Hud::Project', join_table: :hmis_project_project_groups, foreign_key: :hmis_project_group_id
     has_and_belongs_to_many :warehouse_projects, class_name: 'GrdaWarehouse::Hud::Project', join_table: :hmis_project_project_groups, foreign_key: :hmis_project_group_id
-    has_many :workspaces, class_name: 'Hmis::Workspace', dependent: :restrict_with_exception, foreign_key: :hmis_project_group_id
+    has_many :workspaces, class_name: 'Hmis::Workspace', dependent: :restrict_with_error, foreign_key: :hmis_project_group_id
 
     # GroupViewableEntities that are associated with this project group
     has_many :hmis_group_viewable_entities, -> { where(entity_type: 'Hmis::ProjectGroup') }, class_name: 'Hmis::GroupViewableEntity', foreign_key: :entity_id

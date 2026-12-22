@@ -91,6 +91,27 @@ RSpec.describe Hmis::ProjectGroup, type: :model do
     end
   end
 
+  describe 'name uniqueness' do
+    let!(:existing) { create(:hmis_project_group, data_source: hmis_ds, name: 'Shared') }
+
+    it 'is invalid when another group in the data source has the name' do
+      group = build(:hmis_project_group, data_source: hmis_ds, name: 'Shared')
+
+      expect(group).not_to be_valid
+      expect(group.errors[:name]).to eq(['has already been taken'])
+    end
+
+    it 'is valid when the group with the name is in a different data source' do
+      expect(build(:hmis_project_group, data_source: create(:hmis_data_source), name: 'Shared')).to be_valid
+    end
+
+    it 'is valid when the group with the name is soft-deleted' do
+      existing.destroy!
+
+      expect(build(:hmis_project_group, data_source: hmis_ds, name: 'Shared')).to be_valid
+    end
+  end
+
   describe 'form references' do
     let!(:group) { create(:hmis_project_group, data_source: hmis_ds, slug: 'mar') }
     let(:rule_item) do
