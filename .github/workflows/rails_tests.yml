@@ -150,7 +150,8 @@ jobs:
 
       # Log-only for now: the matrix still comes from the tag-based buckets. Compare this plan's
       # estimates with the current buckets before switching. Falls back to the committed seed when no
-      # cache was restored. Bucket count matches the planned UNIT_BUCKET_COUNT (10).
+      # cache was restored, and for any file the restored store has no samples for. Bucket count matches
+      # the planned UNIT_BUCKET_COUNT (10).
       - name: Build bucket plan (log only)
         if: steps.set-matrix.outputs.run_unit == 'true' && steps.set-matrix.outputs.focused_path == ''
         continue-on-error: true
@@ -160,7 +161,11 @@ jobs:
             echo "No cached timings restored; using the seed."
             timings=.github/rspec_timings.json
           fi
-          ruby bin/ci_bucket_plan.rb build --timings "$timings" --buckets 10 --out tmp/ci_bucket_plan
+          ruby bin/ci_bucket_plan.rb build \
+            --timings "$timings" \
+            --seed .github/rspec_timings.json \
+            --buckets 10 \
+            --out tmp/ci_bucket_plan
 
   unit_tests:
     needs: determine_matrix
@@ -421,7 +426,8 @@ jobs:
 
   # Merges this run's per-file timings into the store that bin/ci_bucket_plan.rb packs from. Runs only
   # on main, so no PR-scoped cache entry can shadow main's. Failed test jobs still contribute the files
-  # they finished. Re-running failed jobs re-runs this job; merge replaces this run's samples in place.
+  # that finished without failures. Re-running failed jobs re-runs this job; merge replaces this run's
+  # samples in place.
   update_timings:
     needs: [determine_matrix, unit_tests]
     if: >-
@@ -461,8 +467,10 @@ jobs:
             --run-id ${{ github.run_id }} \
             --out tmp/ci_timings_store/rspec_timings.json
 
-      # Cache keys are immutable, so each save needs a unique key; run_attempt lets a re-run save.
+      # Cache keys are immutable, so each save needs a unique key; run_attempt lets a re-run save. There
+      # is no store to save if none was restored and no job reported timings.
       - name: Save spec timings
+        if: hashFiles('tmp/ci_timings_store/rspec_timings.json') != ''
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: tmp/ci_timings_store/rspec_timings.json
