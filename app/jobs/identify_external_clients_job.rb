@@ -40,8 +40,9 @@ class IdentifyExternalClientsJob < BaseJob
         input_key = input_object.key
 
         data_string = s3.get_as_io(key: input_key)&.read
-        # Skip empty files and directory placeholder objects
-        next if data_string.blank?
+        # Skip empty files and directory placeholder objects. Check the raw bytes, since String#blank? raises on
+        # invalid UTF-8
+        next if data_string.nil? || data_string.b.blank?
 
         content_type = Marcel::MimeType.for(data_string, name: File.basename(input_key))
         # If we didn't find a file (or are looking at a directory), just skip
@@ -49,6 +50,11 @@ class IdentifyExternalClientsJob < BaseJob
 
         if ! content_type.in?(['text/csv', 'text/plain'])
           log("invalid content type #{content_type}", s3_path: input_key)
+          next
+        end
+
+        unless data_string.valid_encoding?
+          log('file is not valid UTF-8', s3_path: input_key)
           next
         end
 
