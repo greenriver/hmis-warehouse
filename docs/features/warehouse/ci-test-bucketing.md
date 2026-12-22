@@ -16,7 +16,9 @@ The CI parallelizes the RSpec test suite by packing spec files into balanced gro
 The `determine_matrix` job packs every unit spec file (everything under `spec/` and `drivers/*/spec/` except `spec/system/` dirs) into `CiMatrixRouter::UNIT_BUCKET_COUNT` buckets, largest first, and uploads the result as the `ci-bucket-plan` artifact: one `ci_bucket_N.txt` file list per bucket, plus `plan.json`. The build fails if any file is unassigned or any bucket is empty, so no spec is skipped and no job runs the whole suite. Each bucket job runs `rspec` on its file list, sorted by path, so files run in the same relative order as a full alphabetical run.
 
 ### 2. Timings (`bin/ci_bucket_plan.rb merge`)
-Each bucket job records per-file wall time with `CiRspec::FileTimingFormatter`. On pushes to `main`, the `update_timings` job merges those into a timings store kept in the GitHub Actions cache (`rspec-timings-v1-*`), keeping the last 5 samples per file. The plan packs on the median. A file with no samples is estimated at `CiBucketPlan::UNKNOWN_FILE_ESTIMATE`. If no cache entry exists, the plan falls back to the committed seed, `.github/rspec_timings.json`.
+Each bucket job records per-file wall time with `CiRspec::FileTimingFormatter`. On pushes to `main`, the `update_timings` job merges those into a timings store kept in the GitHub Actions cache (`rspec-timings-v1-*`), keeping the last 5 samples per file. A file with a failed example, or one cut short by an abort, adds no sample for that run. The nightly cache cleanup (`scheduled_gh_cache_cleaning.yml`) keeps the newest store on `main`.
+
+The plan packs on the median. A file with no samples in the store uses its time from the committed seed, `.github/rspec_timings.json`, or `CiBucketPlan::UNKNOWN_FILE_ESTIMATE` if the seed doesn't have it either. If no cache entry exists, the whole plan comes from the seed.
 
 Bucket membership is repacked on every run, so a file's neighbors in a job can change after any `main` push. An order-dependent spec can fail from a neighbor its PR didn't touch.
 

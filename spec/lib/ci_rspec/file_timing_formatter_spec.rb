@@ -59,7 +59,7 @@ RSpec.describe CiRspec::FileTimingFormatter do
     formatter_output = StringIO.new
     fake_clock = clock
     formatter_class = Class.new(described_class) do
-      RSpec::Core::Formatters.register self, :example_group_started, :example_group_finished, :close
+      RSpec::Core::Formatters.register self, :example_group_started, :example_group_finished, :example_failed, :close
       define_method(:initialize) { |output| super(output, clock: -> { fake_clock.now }) }
     end
 
@@ -137,6 +137,36 @@ RSpec.describe CiRspec::FileTimingFormatter do
     result = run_specs([finished, interrupted, never_started], extra_args: ['--fail-fast'])
 
     expect(result).to eq('files' => { finished => 3.0 })
+  end
+
+  it 'omits files with a failure when the run is not aborted' do
+    setup_fails = write_spec('a_setup_fails_spec.rb', <<~RUBY)
+      RSpec.describe 'setup fails' do
+        before(:all) { raise 'boom' }
+
+        it('a') { FileTimingFormatterSpecClock.advance(100) }
+      end
+    RUBY
+    nested_failure = write_spec('b_nested_failure_spec.rb', <<~RUBY)
+      RSpec.describe 'has a nested failure' do
+        describe 'nested' do
+          it('b') { raise 'boom' }
+        end
+      end
+
+      RSpec.describe 'passing half' do
+        it('c') { FileTimingFormatterSpecClock.advance(2) }
+      end
+    RUBY
+    passing = write_spec('c_passing_spec.rb', <<~RUBY)
+      RSpec.describe 'passing' do
+        it('d') { FileTimingFormatterSpecClock.advance(3) }
+      end
+    RUBY
+
+    result = run_specs([setup_fails, nested_failure, passing])
+
+    expect(result).to eq('files' => { passing => 3.0 })
   end
 
   # Relative paths, as in CI: the zero-filled key must match the `./...` rerun_file_path the timed

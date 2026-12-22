@@ -20,15 +20,17 @@ module CiRspec
   #
   # On close it writes `{ "files": { "./path_spec.rb": 41.2 } }`, including after an abort. A top-level
   # group that finishes while RSpec wants to quit (--fail-fast, SIGINT, load errors) was cut short,
-  # so its whole file is dropped, including time summed from the file's earlier describes.
+  # so its whole file is dropped, including time summed from the file's earlier describes. A file with a
+  # failed example is dropped too: a failure skips work (a before(:all) error skips the whole group), so
+  # its time would make a slow file look fast.
   #
-  # If the run didn't abort, every file RSpec loaded with no recorded time is written as 0.0. Files whose
-  # top-level groups are all filtered out (e.g. :devise_only under the jwt arm) never start a group,
-  # and would otherwise stay unknown to the packer forever.
+  # If the run didn't abort and nothing failed, every file RSpec loaded with no recorded time is
+  # written as 0.0. Files whose top-level groups are all filtered out (e.g. :devise_only under the jwt
+  # arm) never start a group, and would otherwise stay unknown to the packer forever.
   #
   # Plain Ruby: no Rails dependency.
   class FileTimingFormatter
-    RSpec::Core::Formatters.register self, :example_group_started, :example_group_finished, :close
+    RSpec::Core::Formatters.register self, :example_group_started, :example_group_finished, :example_failed, :close
 
     MONOTONIC_CLOCK = -> { Process.clock_gettime(Process::CLOCK_MONOTONIC) }
 
@@ -39,6 +41,7 @@ module CiRspec
       @clock = clock
       @started_at = {}
       @seconds_by_file = Hash.new(0.0)
+      # Files cut short by an abort or a failure.
       @aborted_files = {}
     end
 
@@ -63,6 +66,12 @@ module CiRspec
       end
 
       @seconds_by_file[path] += @clock.call - started_at
+    end
+
+    # Also fires for every example skipped by a before(:all) error.
+    def example_failed(notification)
+      top_level_group = notification.example.example_group.parent_groups.last
+      @aborted_files[top_level_group.metadata[:rerun_file_path]] = true
     end
 
     def close(_notification)
