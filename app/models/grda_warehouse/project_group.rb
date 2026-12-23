@@ -24,8 +24,6 @@ module GrdaWarehouse
     validates_presence_of :name
     # allows us to skip this expensive operation when running in tests
     attr_accessor :skip_maintain_system_group
-    # used to store the excluded project ids and types for the form, saved to the filter
-    attr_accessor :excluded_project_ids, :excluded_project_type_numbers
     after_create :maintain_system_group, unless: :skip_maintain_system_group
 
     has_and_belongs_to_many :projects, class_name: 'GrdaWarehouse::Hud::Project', join_table: :project_project_groups
@@ -52,20 +50,6 @@ module GrdaWarehouse
 
     has_many :contacts, through: :projects
     has_many :organization_contacts, through: :projects
-
-    after_initialize do
-      # Initialize filter with excluded project ids and types
-      self.excluded_project_ids = excluded_project_ids_form_filter
-      self.excluded_project_type_numbers = excluded_project_type_numbers_from_filter
-    end
-
-    def excluded_project_ids_form_filter
-      filter.excluded_project_ids || []
-    end
-
-    def excluded_project_type_numbers_from_filter
-      filter.excluded_project_type_numbers || []
-    end
 
     scope :viewable_by, ->(user) do
       # only used in the context of reporting
@@ -347,7 +331,11 @@ module GrdaWarehouse
       save_filter!
     end
 
-    delegate :included_coc_codes, :excluded_coc_codes, to: :filter
+    delegate :excluded_project_ids,
+             :excluded_project_type_numbers,
+             :included_coc_codes,
+             :excluded_coc_codes,
+             to: :filter
 
     private def editable_role_name
       'System Role - Can Edit Project Groups'

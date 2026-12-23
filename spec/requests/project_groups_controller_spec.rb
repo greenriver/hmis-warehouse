@@ -655,6 +655,18 @@ RSpec.describe ProjectGroupsController, type: :request do
       expect(warning).not_to include('XX-509')
     end
 
+    it 'keeps newly chosen excluded project types selected after a failed save' do
+      project_group.update!(options: { data_source_ids: [data_source.id], excluded_project_type_numbers: [1] })
+
+      patch project_group_path(project_group), params: filters(name: '', excluded_project_type_numbers: ['', '2', '3'])
+
+      page = Nokogiri::HTML(response.body)
+      expect(page.text).to include("Name can't be blank")
+      selected = page.css('#filters_excluded_project_type_numbers option[selected]').map { |option| option['value'] }
+      expect(selected).to contain_exactly('2', '3')
+      expect(GrdaWarehouse::ProjectGroup.find(project_group.id).filter.excluded_project_type_numbers).to eq([1])
+    end
+
     it 'records which projects a save added or removed, and the user' do
       PaperTrail.enabled = true
       before = project_group.projects.pluck(:id).sort
