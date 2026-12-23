@@ -33,6 +33,8 @@ end
 # - values that already belong to another client in the namespace, or that appear on more than
 #   one client in the source data
 # - clients deleted while the migration runs
+# A client deleted after its row is inserted but before the commit has the row removed and reported;
+# a re-run loads the value for the merged client. Run while no client merges are in progress.
 # Values the client already has in the namespace are left alone, so re-running is a no-op.
 # Source custom data elements are not modified.
 #
@@ -53,7 +55,7 @@ class OneTimeClientExternalIdMigration20261223
 
   Row = Data.define(:custom_data_element_id, :client_id, :namespace, :value)
   Skipped = Data.define(:custom_data_element_id, :client_id)
-  Summary = Data.define(:candidates, :created, :already_present, :invalid, :unknown_prefix, :matches_ssn, :collisions, :client_deleted, :dry_run)
+  Summary = Data.define(:candidates, :created, :already_present, :repeated, :invalid, :unknown_prefix, :matches_ssn, :collisions, :client_deleted, :dry_run)
 
   # @param argument [String] prefix=namespace pairs separated by semicolons
   # @return [Hash{String => String}]
@@ -82,7 +84,9 @@ class OneTimeClientExternalIdMigration20261223
     )
 
     # One transaction, so the values are read and inserted together and a failure writes nothing
-    summary = HmisExternalApis::ExternalId.transaction { migrate(cded, data_source) }
+    summary, inserted_ids, to_create = HmisExternalApis::ExternalId.transaction { migrate(cded, data_source) }
+    # A statement inside the transaction can't see a delete that commits after its last check
+    summary = remove_rows_for_deleted_clients(summary, inserted_ids, to_create, data_source) unless inserted_ids.empty?
     report(cded, summary)
     summary
   end
@@ -111,14 +115,16 @@ class OneTimeClientExternalIdMigration20261223
     end
     already_present, to_create = ok.partition { |row| existing_owner.key?([row.namespace, row.value]) }
     # A client can repeat the same value across CDE rows; create it once.
-    to_create = to_create.uniq { |row| [row.namespace, row.value] }
+    unique = to_create.uniq { |row| [row.namespace, row.value] }
+    repeated = to_create.size - unique.size
 
-    created, client_deleted = insert!(to_create, data_source)
+    created, client_deleted, inserted_ids = insert!(unique, data_source)
 
-    Summary.new(
+    summary = Summary.new(
       candidates: elements.size,
       created: created,
       already_present: already_present.size,
+      repeated: repeated,
       invalid: skipped(invalid),
       unknown_prefix: skipped(unknown_prefix),
       matches_ssn: skipped(matches_ssn),
@@ -126,6 +132,26 @@ class OneTimeClientExternalIdMigration20261223
       client_deleted: skipped(client_deleted),
       dry_run: @dry_run,
     )
+    [summary, inserted_ids, unique]
+  end
+
+  # Removes rows inserted by this run whose client is no longer active. Like the inserts, this writes no
+  # PaperTrail versions. The queries hold record IDs only, so database errors can't quote a value.
+  #
+  # @param rows [Array<Row>] rows sent to insert!, unique by [namespace, value]
+  # @return [Summary]
+  def remove_rows_for_deleted_clients(summary, inserted_ids, rows, data_source)
+    stale = HmisExternalApis::ExternalId.
+      for_clients.
+      where(id: inserted_ids).
+      where.not(source_id: Hmis::Hud::Client.where(data_source: data_source).select(:id))
+    found = stale.pluck(:id, :namespace, :value)
+    return summary if found.empty?
+
+    stale.where(id: found.map(&:first)).delete_all
+    keys = found.map { |_, namespace, value| [namespace, value] }.to_set
+    removed = rows.select { |row| keys.include?([row.namespace, row.value]) }
+    summary.with(created: summary.created - removed.size, client_deleted: summary.client_deleted + skipped(removed))
   end
 
   def cde_elements(cded, data_source)
@@ -150,11 +176,12 @@ class OneTimeClientExternalIdMigration20261223
       to_h { |namespace, value, client_id| [[namespace, value], client_id] }
   end
 
-  # @return [Array(Integer, Array<Row>)] number of rows created, and rows whose client was deleted
+  # @return [Array(Integer, Array<Row>, Array<Integer>)] number of rows created, rows whose client was
+  #   deleted, and IDs of the inserted external IDs
   def insert!(rows, data_source)
-    return [rows.size, []] if @dry_run
+    return [rows.size, [], []] if @dry_run
 
-    created = 0
+    inserted_ids = []
     client_deleted = []
     now = Time.current
     rows.each_slice(@batch_size) do |slice|
@@ -163,15 +190,15 @@ class OneTimeClientExternalIdMigration20261223
       client_deleted += deleted
       next if active.empty?
 
-      HmisExternalApis::ExternalId.insert_all!(
+      result = HmisExternalApis::ExternalId.insert_all!(
         active.map do |row|
           { source_type: Hmis::Hud::Client.sti_name, source_id: row.client_id, namespace: row.namespace, value: row.value, created_at: now, updated_at: now }
         end,
-        returning: false,
+        returning: :id,
       )
-      created += active.size
+      inserted_ids.concat(result.rows.map(&:first))
     end
-    [created, client_deleted]
+    [inserted_ids.size, client_deleted, inserted_ids]
   rescue ActiveRecord::StatementInvalid => e
     # The database error quotes the SQL and the conflicting value, so it is not kept as the cause
     raise InsertFailed, "#{e.class.name} with #{rows.size} rows to insert; nothing was written", cause: nil
@@ -196,7 +223,7 @@ class OneTimeClientExternalIdMigration20261223
     verb = @dry_run ? 'would create' : 'created'
     counts = reasons.map { |label, rows| "#{rows.size} #{label.downcase}" }.join(', ')
     puts "#{prefix}#{cded.key} (CDED #{cded.id}): #{summary.candidates} values, #{verb} #{summary.created} external IDs, " \
-         "#{summary.already_present} already present, #{counts}"
+         "#{summary.already_present} already present, #{summary.repeated} repeated, #{counts}"
     reasons.each { |label, rows| report_skipped(label, rows) }
   end
 

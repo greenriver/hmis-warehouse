@@ -62,10 +62,10 @@ RSpec.describe OneTimeClientExternalIdMigration20261223 do
     list.map(&:custom_data_element_id)
   end
 
-  # Runs the block once, right after the first external ID insert, while run is in progress
-  def after_first_insert(action, &run)
+  # Runs action once, right after the first statement starting with sql_prefix, while run is in progress
+  def after_first_insert(action, sql_prefix: 'INSERT INTO "external_ids"', &run)
     subscriber = lambda do |*, payload|
-      next unless action && payload[:sql].start_with?('INSERT INTO "external_ids"')
+      next unless action && payload[:sql].start_with?(sql_prefix)
 
       current = action
       action = nil
@@ -144,12 +144,31 @@ RSpec.describe OneTimeClientExternalIdMigration20261223 do
 
   it 'ignores elements on deleted clients and leaves the source elements unchanged' do
     element = add_value(client, ' 42 ')
-    add_value(other_client, '43')
-    other_client.destroy!
+    on_deleted_client = add_value(other_client, '42')
+    other_client.update_column(:DateDeleted, Time.current)
+    expect(Hmis::Hud::CustomDataElement.where(id: on_deleted_client.id)).to exist
+    summary = nil
 
-    expect { run! }.not_to(change { element.reload.attributes })
+    expect { summary = run! }.not_to(change { element.reload.attributes })
 
     expect(rows).to eq([[client.id, 'legacy_a', '42']])
+    expect(summary.to_h).to include(candidates: 1, collisions: [])
+  end
+
+  it 'counts every element exactly once' do
+    client.update!(SSN: '900112222')
+    create(:legacy_external_id, source: client, value: '2')
+    ['1', '1', '2', ' ', '900112222'].each { |value| add_value(client, value) }
+    add_value(client, '4', prefix: 'zzz')
+    add_value(client, '333')
+    add_value(other_client, '333')
+    summary = nil
+
+    expect { summary = migration.run! }.to output(/ 1 repeated,/).to_stdout
+
+    counts = summary.to_h.except(:candidates, :dry_run).transform_values { |value| value.is_a?(Array) ? value.size : value }
+    expect(counts).to eq(created: 1, already_present: 1, repeated: 1, invalid: 1, unknown_prefix: 1, matches_ssn: 1, collisions: 2, client_deleted: 0)
+    expect(summary.candidates).to eq(counts.values.sum)
   end
 
   it 'raises before writing when a namespace is not configured for the data source' do
@@ -183,6 +202,18 @@ RSpec.describe OneTimeClientExternalIdMigration20261223 do
     expect(rows).to eq([])
   end
 
+  it "skips another client's element holding a client's SSN" do
+    client.update!(SSN: '900112222')
+    own = add_value(client, '900112222')
+    other = add_value(other_client, '900112222')
+
+    summary = run!
+
+    expect(rows).to eq([])
+    expect(skipped_ids(summary.matches_ssn)).to eq([own.id])
+    expect(skipped_ids(summary.collisions)).to eq([other.id])
+  end
+
   it 'returns skipped rows that do not carry values' do
     add_value(client, 'abc90909090')
 
@@ -213,6 +244,35 @@ RSpec.describe OneTimeClientExternalIdMigration20261223 do
     expect(rows).to eq([[client.id, 'legacy_a', '1']])
     expect(summary.created).to eq(1)
     expect(skipped_ids(summary.client_deleted)).to eq([element.id])
+  end
+
+  it 'removes the row of a client merged before the commit, so a re-run loads it for the retained client' do
+    element = add_value(client, '1')
+    # What a merge does to the client and its element
+    merge = lambda do
+      client.update_column(:DateDeleted, Time.current)
+      element.update_column(:owner_id, other_client.id)
+    end
+
+    # The task's transaction is a savepoint inside the example's transaction
+    summary = after_first_insert(merge, sql_prefix: 'RELEASE SAVEPOINT') { run! }
+
+    expect(rows).to eq([])
+    expect(summary.created).to eq(0)
+    expect(skipped_ids(summary.client_deleted)).to eq([element.id])
+
+    run!
+    expect(rows).to eq([[other_client.id, 'legacy_a', '1']])
+  end
+
+  it 'keeps a row it did not insert on a deleted client' do
+    create(:legacy_external_id, source: other_client, value: '999')
+    other_client.update_column(:DateDeleted, Time.current)
+    add_value(client, '1')
+
+    run!
+
+    expect(rows).to contain_exactly([other_client.id, 'legacy_a', '999'], [client.id, 'legacy_a', '1'])
   end
 
   describe '.parse_namespaces' do
