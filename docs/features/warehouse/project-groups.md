@@ -6,7 +6,7 @@ This doc covers the warehouse `GrdaWarehouse::ProjectGroup`. HMIS has its own `H
 
 ## Key Concepts
 
-- **Options:** A group stores its definition in `options`, a serialized filter. The options can include projects picked by name, organizations, data sources, and project types. These choices add together: picking one project and the ES project type gives every emergency shelter plus that project. Excluded projects and excluded project types are removed afterward.
+- **Options:** A group stores its definition in `options`, a serialized filter. The options can include projects picked by name, organizations, data sources, project types, and CoC codes. These choices add together: picking one project and the ES project type gives every emergency shelter plus that project. Excluded projects, project types, and CoC codes are removed afterward.
 - **Membership:** The group's projects are stored in the `project_project_groups` join table, rebuilt from the options by `ProjectGroup#maintain_projects!`.
 - **Maintenance:** `ProjectGroup#maintain_projects!` runs when a group is saved through the project group form. The hourly `MaintainProjectGroupListsJob` calls `ProjectGroup.maintain_project_lists!`, which rebuilds every group so that new projects that match a group's options are added.
 - **Import:** `ProjectGroup.import_csv` creates or replaces groups from a CSV or Excel file of `ProjectGroupName`, `ProjectName`, `ProjectID`, and `data_source_id`. Imported projects replace the group's projects picked by name.
@@ -16,11 +16,15 @@ This doc covers the warehouse `GrdaWarehouse::ProjectGroup`. HMIS has its own `H
 `ProjectGroup#filter` builds a `Filters::SystemProjectHudFilter` from the options. `SystemProjectHudFilter` resolves the options against every project, so who edits a group doesn't change how its options resolve, and resolution doesn't depend on the system user's access being current. The only rule is about confidential projects (a project is confidential when it or its organization has `confidential` set):
 
 - Projects picked by name are added, including confidential ones.
-- Organization, data source, and project type selections leave confidential projects out.
+- Organization, data source, project type, and CoC code selections leave confidential projects out.
 
 The project group form tells editors this: confidential projects must be added individually.
 
 The form's pickers show only the projects, organizations, and data sources the editor can see, so saving the form drops picks the editor can't see. Excluded projects the editor can't see are kept, since dropping them would add those projects back. The form warns about this.
+
+The form offers only active CoC codes with at least one project the editor can see. Saving drops an included code the editor isn't offered and keeps an excluded one. The edit page names both.
+
+Included and excluded CoC codes follow each project's current ProjectCoC records, so a project that must always stay out should be excluded by name.
 
 ## Using a Group
 
@@ -29,6 +33,8 @@ The form's pickers show only the projects, organizations, and data sources the e
 A project group narrows which projects a report covers. It doesn't grant access to them. A report run on a group includes only the group's projects the user can already report on, and `Project.viewable_by` leaves confidential projects out unless the user has `can_report_on_confidential_projects`.
 
 This lets an administrator build one group and assign it to users in different organizations or CoCs, each of whom gets their own slice of the group. If seeing a group widened a report to all of its projects, assigning a group would grant project access, which is not what groups are for. Report filters apply this narrowing, so code that runs a report for a group should leave it to them rather than add back projects the user can't see.
+
+To run a report for a CoC without some of its projects, build a group from the CoC code with those projects excluded. On a HUD report such as the SPM, choose that group and the CoC, and leave data source, organization, and project type blank. Those three add projects, so they can bring the excluded ones back, while the CoC only narrows the selection (`HudFilterBase#effective_project_ids`). On other warehouse reports, choosing the CoC can add projects too (`FilterBase#effective_project_ids`).
 
 The Project Data Quality report is an exception: it keeps one report per group, shared by everyone who can see the group, so it covers all of the group's projects.
 
