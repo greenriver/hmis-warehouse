@@ -15,23 +15,26 @@ wb.add_worksheet(name: 'Project Groups') do |sheet|
     'Project Types',
     'Organizations',
     'Data Sources',
+    'CoC Codes',
     'Created',
     'Last Updated',
     'Notes',
   ]
   sheet.add_row(columns, style: title)
   @project_groups.each do |group|
+    filter = group.filter
     row = [
       group.name.presence || 'unnamed',
       group.projects.count,
-      group.filter.chosen(:project_ids)&.join(', '),
-      group.filter.chosen(:project_type_numbers)&.join(', '),
-      group.filter.chosen(:organization_ids)&.join(', '),
-      group.filter.chosen(:data_source_ids)&.join(', '),
+      filter.chosen(:project_ids)&.join(', '),
+      filter.chosen(:project_type_numbers)&.join(', '),
+      filter.chosen(:organization_ids)&.join(', '),
+      filter.chosen(:data_source_ids)&.join(', '),
+      filter.included_coc_codes.join(', '),
       group.created_at,
       group.updated_at,
       group.notes,
     ]
-    sheet.add_row(row, style: [data_cell] * 6 + [nil, nil, data_cell]) # nil preserves Axlsx default date formatting for Created/Last Updated
+    sheet.add_row(row, style: [data_cell] * 7 + [nil, nil, data_cell]) # nil preserves Axlsx default date formatting for Created/Last Updated
   end
 end

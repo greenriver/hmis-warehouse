@@ -29,6 +29,8 @@
       %h3 Summary
       .well
         %h3.mb-4= "Included Projects (#{count})"
+        - if hidden_project_ids.any?
+          %p= "You can't view #{hidden_project_ids.count} of these projects."
         - if count.positive?
           - @project_group.projects.preload(:organization).map { |p| p.organization_and_name(current_user) }.sort.each do |name|
             = name
