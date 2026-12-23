@@ -8,6 +8,8 @@
 
 # PaperTrail doesn't track join tables, so a project group's changes to `projects` are recorded here
 # as a version of the group, with the project ids before and after under `member_project_ids`.
+# Soft-deleting or restoring a project changes `projects` without a version, so one version's
+# "after" ids can differ from the next one's "before" ids.
 module ProjectMembershipHistory
   extend ActiveSupport::Concern
 
