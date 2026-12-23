@@ -228,11 +228,7 @@ class Hmis::Form::FormProcessor < ::GrdaWarehouseBase
     project ||= enrollment_factory&.project
     project ||= owner.project if owner.respond_to?(:project)
 
-    self.project_group_slugs = project && project.project_groups.
-      where(data_source_id: project.data_source_id).
-      where.not(slug: nil).
-      order(:slug).
-      pluck(:slug)
+    self.project_group_slugs = project && Hmis::ProjectGroup.slugs_for(project)
   end
 
   # Type Factories
