@@ -56,6 +56,9 @@ module Types
         project: project,
         project_funders: project_funders,
         active_date: active_date,
+        project_group_slugs: -> { project_group_slugs },
+        data_source_id: object.data_source_id,
+        definition_id: object.id,
       )
     end
 
@@ -155,6 +158,15 @@ module Types
     # only consider funders that are active on the specified date.
     def active_date
       object.filter_context&.fetch(:active_date, nil) || Date.current
+    end
+
+    # Slugs of the project's groups in the form's data source. Nil without a project, so rules are skipped.
+    def project_group_slugs
+      return unless project.present?
+
+      load_ar_association(project, :project_groups).
+        select { |g| g.data_source_id == object.data_source_id }.
+        filter_map(&:slug)
     end
 
     def project_funders

@@ -33,6 +33,8 @@ class Hmis::Form::DefinitionValidator
     check_references(document, all_ids)
     # Check mutually exclusive attributes ("one of" on conditional objects)
     check_mutually_exclusive_attributes(document)
+    # Check that project groups referenced by rules exist in the data source
+    check_project_group_rules(document)
 
     # Check conditions like enable_when and autofill_when.
     # First initialize a FormDefinition to use the logic for generating an item hash, but don't persist it.
@@ -114,6 +116,17 @@ class Hmis::Form::DefinitionValidator
       else
         @issues.add(e.to_s)
       end
+    end
+  end
+
+  def check_project_group_rules(document)
+    references = Hmis::Form::ProjectGroupRuleReferences.call(document)
+    return if references.empty?
+
+    return add_issue('Cannot validate project group references without a data source') unless @data_source
+
+    Hmis::Form::ProjectGroupRuleReferences.unknown(references, data_source_id: @data_source.id).each do |slug, link_ids|
+      link_ids.each { |link_id| add_issue("Item '#{link_id}' references unknown project group '#{slug}'") }
     end
   end
 
