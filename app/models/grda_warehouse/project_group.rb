@@ -16,6 +16,7 @@ module GrdaWarehouse
     include ArelHelper
     include AccessGroups # TODO: START_ACL remove after migration to ACLs
     include EntityAccess
+    include ProjectMembershipHistory
     acts_as_paranoid
     has_paper_trail
 
@@ -174,28 +175,7 @@ module GrdaWarehouse
     end
 
     def maintain_projects!
-      replace_projects!(filter.effective_project_ids)
-    end
-
-    # PaperTrail doesn't track the join table, so a change to the group's projects is recorded here
-    def replace_projects!(new_project_ids)
-      transaction do
-        ids_before = projects.pluck(:id).sort
-        self.projects = GrdaWarehouse::Hud::Project.where(id: new_project_ids)
-        ids_after = projects.pluck(:id).sort
-        record_membership_change(ids_before, ids_after) if ids_before != ids_after
-      end
-    end
-
-    private def record_membership_change(ids_before, ids_after)
-      return unless PaperTrail.enabled? && PaperTrail.request.enabled? && PaperTrail.request.enabled_for_model?(self.class)
-
-      versions.create!(
-        event: 'update',
-        whodunnit: PaperTrail.request.whodunnit,
-        object_changes: { member_project_ids: [ids_before, ids_after] },
-        **PaperTrail.request.controller_info.to_h,
-      )
+      replace_projects!(GrdaWarehouse::Hud::Project.where(id: filter.effective_project_ids))
     end
 
     # NOTE: this should only be run during the initial conversion to filters, or it will explicitly
@@ -258,7 +238,7 @@ module GrdaWarehouse
         transaction do
           group.update(options: group.filter.update({ project_ids: project_ids }).to_h)
           # NOTE: maybe this should just call maintain_projects!
-          group.replace_projects!(project_ids)
+          group.replace_projects!(GrdaWarehouse::Hud::Project.where(id: project_ids))
         end
       end
       errors

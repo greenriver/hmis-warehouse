@@ -33,6 +33,7 @@ module Hmis
     acts_as_paranoid
     has_paper_trail
     include ::Hmis::Concerns::HmisArelHelper
+    include ::ProjectMembershipHistory
 
     validate :data_source_must_be_hmis
     before_destroy :prevent_destroy_if_used_for_ce_eligibility
@@ -112,7 +113,7 @@ module Hmis
 
     def maintain_projects!
       # this directly updates the hmis_project_project_groups join table
-      self.projects = Hmis::Hud::Project.hmis.where(data_source_id: data_source_id).where(id: effective_project_ids)
+      replace_projects!(Hmis::Hud::Project.hmis.where(data_source_id: data_source_id).where(id: effective_project_ids))
     end
 
     def effective_project_ids
