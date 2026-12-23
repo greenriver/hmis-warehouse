@@ -275,6 +275,21 @@ RSpec.describe OneTimeClientExternalIdMigration20261223 do
     expect(rows).to contain_exactly([other_client.id, 'legacy_a', '999'], [client.id, 'legacy_a', '1'])
   end
 
+  it 'prints how to find the committed rows when the cleanup fails' do
+    add_value(client, '70707070707')
+    fail_cleanup = -> { allow(HmisExternalApis::ExternalId).to receive(:for_clients).and_raise(ActiveRecord::ConnectionNotEstablished) }
+
+    expect do
+      expect { after_first_insert(fail_cleanup, sql_prefix: 'RELEASE SAVEPOINT') { migration.run! } }.
+        to raise_error(ActiveRecord::ConnectionNotEstablished)
+    end.to output(
+      satisfy do |printed|
+        created_at = HmisExternalApis::ExternalId.sole.created_at.utc.iso8601(6)
+        printed.include?("Committed 1 external IDs with created_at #{created_at}") && !printed.include?('70707070707')
+      end,
+    ).to_stdout
+  end
+
   describe '.parse_namespaces' do
     it 'maps each prefix to its namespace' do
       expect(described_class.parse_namespaces('aaa=legacy_a;bbb=legacy_b')).to eq(namespaces)

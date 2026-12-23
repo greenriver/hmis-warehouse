@@ -83,10 +83,15 @@ class OneTimeClientExternalIdMigration20261223
       data_source: data_source,
     )
 
-    # One transaction, so the values are read and inserted together and a failure writes nothing
+    # One transaction, so the values are read and inserted together and a failure in this step writes nothing
     summary, inserted_ids, to_create = HmisExternalApis::ExternalId.transaction { migrate(cded, data_source) }
     # A statement inside the transaction can't see a delete that commits after its last check
-    summary = remove_rows_for_deleted_clients(summary, inserted_ids, to_create, data_source) unless inserted_ids.empty?
+    unless inserted_ids.empty?
+      # Printed first, so the rows can be found if the cleanup fails
+      puts "Committed #{inserted_ids.size} external IDs with created_at #{@inserted_at.utc.iso8601(6)}. Checking for clients deleted during the run. " \
+           'If this step fails, remove the rows with that created_at whose client is deleted, then re-run.'
+      summary = remove_rows_for_deleted_clients(summary, inserted_ids, to_create, data_source)
+    end
     report(cded, summary)
     summary
   end
@@ -183,7 +188,7 @@ class OneTimeClientExternalIdMigration20261223
 
     inserted_ids = []
     client_deleted = []
-    now = Time.current
+    @inserted_at = Time.current
     rows.each_slice(@batch_size) do |slice|
       active_ids = Hmis::Hud::Client.where(data_source: data_source, id: slice.map(&:client_id)).pluck(:id).to_set
       active, deleted = slice.partition { |row| active_ids.include?(row.client_id) }
@@ -192,7 +197,7 @@ class OneTimeClientExternalIdMigration20261223
 
       result = HmisExternalApis::ExternalId.insert_all!(
         active.map do |row|
-          { source_type: Hmis::Hud::Client.sti_name, source_id: row.client_id, namespace: row.namespace, value: row.value, created_at: now, updated_at: now }
+          { source_type: Hmis::Hud::Client.sti_name, source_id: row.client_id, namespace: row.namespace, value: row.value, created_at: @inserted_at, updated_at: @inserted_at }
         end,
         returning: :id,
       )
