@@ -24,6 +24,8 @@ module Hmis
   #   (via hmis_ce/eligibility_project_group_id)
   # - Form rules, where a rule can target a group to apply a form to its projects
   #   (via Hmis::Form::Instance)
+  # - Form item rules, where a `projectGroups` rule shows or hides an item based
+  #   on whether the project is in the group with the given slug
   #
   # Likely future uses include reporting segmentation.
   #
@@ -35,14 +37,26 @@ module Hmis
     has_paper_trail
     include ::Hmis::Concerns::HmisArelHelper
 
+    SLUG_FORMAT = /\A[a-z0-9]+(?:[-_][a-z0-9]+)*\z/
+
+    normalizes :slug, with: ->(slug) { slug.strip.downcase.presence }
+
     validate :data_source_must_be_hmis
+    validates :name, uniqueness: { scope: :data_source_id, conditions: -> { where(deleted_at: nil) } }
+    validates :slug,
+              format: { with: SLUG_FORMAT },
+              length: { maximum: 100 },
+              uniqueness: { scope: :data_source_id, conditions: -> { where(deleted_at: nil) } },
+              allow_nil: true
+    validate :slug_unchanged_while_referenced, if: -> { will_save_change_to_slug? && slug_in_database.present? }
     before_destroy :prevent_destroy_if_used_for_ce_eligibility
     before_destroy :prevent_destroy_if_used_by_active_form_rules
+    before_destroy :prevent_destroy_if_referenced_by_forms
 
     belongs_to :data_source, class_name: 'GrdaWarehouse::DataSource'
     has_and_belongs_to_many :projects, class_name: 'Hmis::Hud::Project', join_table: :hmis_project_project_groups, foreign_key: :hmis_project_group_id
     has_and_belongs_to_many :warehouse_projects, class_name: 'GrdaWarehouse::Hud::Project', join_table: :hmis_project_project_groups, foreign_key: :hmis_project_group_id
-    has_many :workspaces, class_name: 'Hmis::Workspace', dependent: :restrict_with_exception, foreign_key: :hmis_project_group_id
+    has_many :workspaces, class_name: 'Hmis::Workspace', dependent: :restrict_with_error, foreign_key: :hmis_project_group_id
 
     def active_form_rules
       Hmis::Form::Instance.active.for_project_groups.where(entity_id: id)
@@ -149,6 +163,35 @@ module Hmis
       return unless active_form_rules.exists?
 
       errors.add(:base, 'Cannot delete project group used by an active form rule')
+      throw(:abort)
+    end
+
+    # Draft and published form definitions in this data source whose rules reference the slug.
+    # Retired versions are excluded on purpose, so a slug can change once no draft or published
+    # version uses it. Records collected on a retired version still render with it; after such a
+    # change their INCLUDE items hide and the filter reports the missing slug to Sentry.
+    def referencing_form_definitions(slug_value = slug_in_database)
+      return [] if slug_value.blank?
+
+      Hmis::Form::Definition.
+        in_data_source(data_source_id).
+        where(status: [Hmis::Form::Definition::DRAFT, Hmis::Form::Definition::PUBLISHED]).
+        where('definition::text LIKE ?', '%"projectGroups"%').
+        select { |definition| Hmis::Form::ProjectGroupRuleReferences.call(definition.definition).key?(slug_value) }
+    end
+
+    def slug_unchanged_while_referenced
+      referencing = referencing_form_definitions
+      return if referencing.empty?
+
+      errors.add(:slug, "cannot be changed while used by form rules: #{referencing.map(&:identifier).uniq.join(', ')}")
+    end
+
+    def prevent_destroy_if_referenced_by_forms
+      referencing = referencing_form_definitions
+      return if referencing.empty?
+
+      errors.add(:base, "Cannot delete project group used by form rules: #{referencing.map(&:identifier).uniq.join(', ')}")
       throw(:abort)
     end
 

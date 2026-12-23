@@ -303,6 +303,30 @@
             },
             "variable": {
               "enum": [
+                "projectGroups"
+              ]
+            },
+            "operator": {
+              "enum": [
+                "INCLUDE",
+                "NOT_INCLUDE"
+              ]
+            },
+            "value": {
+              "type": "string",
+              "pattern": "^[a-z0-9]+(?:[-_][a-z0-9]+)*$"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "_comment": {
+              "type": "string"
+            },
+            "variable": {
+              "enum": [
                 "projectFunders"
               ]
             },
