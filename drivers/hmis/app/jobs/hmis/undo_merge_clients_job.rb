@@ -19,6 +19,7 @@
 # - Does not recreate records destroyed during merge dedup (names, contact points, addresses, CDEs).
 # - Does not restore legacy ReferralHouseholdMember rows
 # - Does not move an external ID loaded after the merge; it stays on the retained client.
+# - Does not recreate external IDs that were deleted with the merged client instead of moved.
 # - Does not manually restore WarehouseClient links; warehouse_identify_duplicate_clients (queued below)
 #   re-establishes destination client assignments.
 # - Does not move a warehouse restriction back (known gap). MergeClientsJob carried it to the
@@ -261,50 +262,31 @@ module Hmis
     end
 
     def restore_mci_ids
-      mappings = merge_audit.mappings_for('mci_ids')
-      return if mappings.empty?
-
-      mappings.each do |external_id, mapping_data|
-        external_id_record = HmisExternalApis::AcHmis::Mci.external_ids.find_by(id: external_id)
-        original_source_id = mapping_data['source_id']
-
-        next unless external_id_record
-        next unless external_id_record.source_id == retained_client.id
-        next unless original_source_id == deleted_client.id
-
-        apply_or_log_update(record: external_id_record, column: :source_id, value: deleted_client.id, label: "MCI ID #{external_id}")
-      end
+      restore_source_id_mappings(scope: HmisExternalApis::AcHmis::Mci.external_ids, mapping_key: 'mci_ids', label: 'MCI ID')
     end
 
     def restore_mci_unique_ids
-      mappings = merge_audit.mappings_for('mci_unique_ids')
-      return if mappings.empty?
-
-      mappings.each do |external_id, mapping_data|
-        external_id_record = HmisExternalApis::ExternalId.mci_unique_ids.find_by(id: external_id)
-        original_source_id = mapping_data['source_id']
-
-        next unless external_id_record
-        next unless external_id_record.source_id == retained_client.id
-        next unless original_source_id == deleted_client.id
-
-        apply_or_log_update(record: external_id_record, column: :source_id, value: deleted_client.id, label: "MCI Unique ID #{external_id}")
-      end
+      restore_source_id_mappings(scope: HmisExternalApis::ExternalId.mci_unique_ids, mapping_key: 'mci_unique_ids', label: 'MCI Unique ID')
     end
 
     def restore_external_ids
-      mappings = merge_audit.mappings_for('external_ids')
+      restore_source_id_mappings(scope: HmisExternalApis::ExternalId.non_mci.for_clients, mapping_key: 'external_ids', label: 'external ID')
+    end
+
+    # Shared helper: restore external IDs from audit mappings.
+    def restore_source_id_mappings(scope:, mapping_key:, label:)
+      mappings = merge_audit.mappings_for(mapping_key)
       return if mappings.empty?
 
       mappings.each do |external_id, mapping_data|
-        external_id_record = HmisExternalApis::ExternalId.non_mci.for_clients.find_by(id: external_id)
+        external_id_record = scope.find_by(id: external_id)
         original_source_id = mapping_data['source_id']
 
         next unless external_id_record
         next unless external_id_record.source_id == retained_client.id
         next unless original_source_id == deleted_client.id
 
-        apply_or_log_update(record: external_id_record, column: :source_id, value: deleted_client.id, label: "external ID #{external_id}")
+        apply_or_log_update(record: external_id_record, column: :source_id, value: deleted_client.id, label: "#{label} #{external_id}")
       end
     end
 

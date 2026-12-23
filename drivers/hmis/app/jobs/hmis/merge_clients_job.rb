@@ -321,8 +321,9 @@ module Hmis
       mci_unique_id_to_keep.update!(source: client_to_retain)
     end
 
-    # Moves every non-MCI external ID to the retained client. uidx_external_ids_source_value allows a
-    # client one non-MCI row per remote credential, so a row that would be a second one is not moved.
+    # Moves non-MCI external IDs to the retained client. uidx_external_ids_source_value allows a client
+    # one non-MCI row per remote credential. A row that would be a second one is not moved, so it is
+    # deleted with its merged client and undoing the merge does not restore it.
     def merge_external_ids
       # The index does not cover MCI ID rows
       taken_credential_ids = HmisExternalApis::ExternalId.
@@ -334,7 +335,7 @@ module Hmis
       movable = HmisExternalApis::ExternalId.non_mci.where(source: clients_needing_reference_updates).order(:id).filter do |external_id|
         next true if external_id.remote_credential_id.nil? || taken_credential_ids.add?(external_id.remote_credential_id)
 
-        Rails.logger.warn "Not moving external ID #{external_id.id} from client #{external_id.source_id}: client #{client_to_retain.id} already has one for its remote credential"
+        Rails.logger.warn "Not moving external ID #{external_id.id}: it will be deleted with merged client #{external_id.source_id} because client #{client_to_retain.id} keeps another one for the same remote credential"
         false
       end
 

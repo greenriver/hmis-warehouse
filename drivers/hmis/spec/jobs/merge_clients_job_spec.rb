@@ -694,7 +694,7 @@ RSpec.describe Hmis::MergeClientsJob, type: :model do
         context 'when rows share a remote credential that one client can hold only once' do
           let(:credential) { create(:ac_hmis_warehouse_credential) }
 
-          it 'leaves a row the retained client already has a row for, logs it and moves the rest' do
+          it 'deletes a row whose remote credential the retained client already has, logs it and moves the rest' do
             kept = create(:legacy_external_id, source: client1, namespace: 'system_a', remote_credential: credential)
             conflicting = create(:legacy_external_id, source: client2, namespace: 'system_b', remote_credential: credential)
             movable = create(:legacy_external_id, source: client2)
@@ -706,6 +706,7 @@ RSpec.describe Hmis::MergeClientsJob, type: :model do
             expect(ids_of(client1)).to contain_exactly(kept.id, movable.id)
             expect(Hmis::ClientMergeAudit.sole.mappings_for('external_ids').keys).to eq([movable.id])
             expect(Rails.logger).to have_received(:warn).with(a_string_including("external ID #{conflicting.id}"))
+            expect(HmisExternalApis::ExternalId.where(id: conflicting.id)).not_to exist
           end
 
           it 'moves only one of two such rows from merged clients' do
