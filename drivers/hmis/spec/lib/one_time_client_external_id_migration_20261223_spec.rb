@@ -1,0 +1,267 @@
+###
+# Copyright Green River Data Group, Inc.
+#
+# License detail: https://github.com/greenriver/hmis-warehouse/blob/production/LICENSE.md
+###
+
+# frozen_string_literal: true
+
+require 'rails_helper'
+require 'rake'
+
+# The class is defined in the rake file, which Zeitwerk doesn't autoload. Load it once here;
+# re-loading per example would redefine its constants.
+load Rails.root.join('drivers/hmis/lib/tasks/one_time_client_external_id_migration_20261223.rake')
+
+RSpec.describe OneTimeClientExternalIdMigration20261223 do
+  let!(:data_source) { create(:hmis_primary_data_source) }
+  let!(:cded) do
+    create(:hmis_custom_data_element_definition, data_source: data_source, owner_type: 'Hmis::Hud::Client', key: 'legacy_client_id', repeats: true)
+  end
+  let!(:client) { create(:hmis_hud_client, data_source: data_source) }
+  let!(:other_client) { create(:hmis_hud_client, data_source: data_source) }
+  let(:namespaces) { { 'aaa' => 'legacy_a', 'bbb' => 'legacy_b' } }
+
+  before do
+    AppConfigProperty.create!(
+      key: HmisExternalApis::ClientExternalIdConfiguration::KEY,
+      value: [
+        { 'data_source_id' => data_source.id, 'namespace' => 'legacy_a', 'label' => 'Legacy ID (A)' },
+        { 'data_source_id' => data_source.id, 'namespace' => 'legacy_b', 'label' => 'Legacy ID (B)' },
+      ],
+    )
+  end
+
+  def add_value(client, value, prefix: 'aaa')
+    create(
+      :hmis_custom_data_element,
+      data_source: data_source,
+      data_element_definition: cded,
+      owner: client,
+      value_string: value,
+      CustomDataElementID: "#{prefix}--#{SecureRandom.hex(8)}",
+    )
+  end
+
+  def migration(dry_run: false, **options)
+    described_class.new(cded_key: cded.key, namespaces: namespaces, dry_run: dry_run, **options)
+  end
+
+  # Runs without letting the report reach the spec output
+  def run!(**options)
+    summary = nil
+    expect { summary = migration(**options).run! }.to output.to_stdout
+    summary
+  end
+
+  def rows
+    HmisExternalApis::ExternalId.pluck(:source_id, :namespace, :value)
+  end
+
+  def skipped_ids(list)
+    list.map(&:custom_data_element_id)
+  end
+
+  # Runs the block once, right after the first external ID insert, while run is in progress
+  def after_first_insert(action, &run)
+    subscriber = lambda do |*, payload|
+      next unless action && payload[:sql].start_with?('INSERT INTO "external_ids"')
+
+      current = action
+      action = nil
+      current.call
+    end
+    ActiveSupport::Notifications.subscribed(subscriber, 'sql.active_record', &run)
+  end
+
+  it 'creates one unpadded row in the namespace of each element prefix' do
+    add_value(client, '48481', prefix: 'aaa')
+    add_value(other_client, ' 48481 ', prefix: 'bbb')
+
+    summary = run!
+
+    expect(rows).to contain_exactly([client.id, 'legacy_a', '48481'], [other_client.id, 'legacy_b', '48481'])
+    expect(summary.created).to eq(2)
+  end
+
+  it 'creates a row for each distinct value on one client' do
+    add_value(client, '1')
+    add_value(client, '2')
+    add_value(client, '2')
+
+    summary = run!
+
+    expect(rows).to contain_exactly([client.id, 'legacy_a', '1'], [client.id, 'legacy_a', '2'])
+    expect(summary.created).to eq(2)
+  end
+
+  it 'defaults to a dry run that counts the rows and writes none' do
+    add_value(client, '48481')
+    summary = nil
+
+    expect do
+      summary = described_class.new(cded_key: cded.key, namespaces: namespaces).run!
+    end.to output(/\[DRY RUN\].*would create 1 /).to_stdout
+
+    expect(summary.to_h).to include(created: 1, dry_run: true)
+    expect(rows).to eq([])
+  end
+
+  it 'creates nothing on a second run and counts the values as already present' do
+    add_value(client, '48481')
+    run!
+
+    summary = nil
+    expect { summary = run! }.not_to(change { rows })
+
+    expect(summary.to_h).to include(created: 0, already_present: 1, collisions: [])
+  end
+
+  it 'skips and lists unusable values while loading the rest' do
+    valid = add_value(client, '111')
+    blank = add_value(client, ' ')
+    alpha = add_value(client, 'abc12')
+    unknown = add_value(client, '222', prefix: 'zzz')
+    shared = [add_value(client, '333'), add_value(other_client, '333')]
+
+    summary = run!
+
+    expect(rows).to eq([[client.id, 'legacy_a', valid.value_string]])
+    expect(skipped_ids(summary.invalid)).to contain_exactly(blank.id, alpha.id)
+    expect(skipped_ids(summary.unknown_prefix)).to contain_exactly(unknown.id)
+    expect(skipped_ids(summary.collisions)).to match_array(shared.map(&:id))
+  end
+
+  it 'skips a value another client already holds in the namespace' do
+    create(:legacy_external_id, source: other_client, value: '333')
+    element = add_value(client, '333')
+
+    summary = run!
+
+    expect(rows).to eq([[other_client.id, 'legacy_a', '333']])
+    expect(skipped_ids(summary.collisions)).to eq([element.id])
+  end
+
+  it 'ignores elements on deleted clients and leaves the source elements unchanged' do
+    element = add_value(client, ' 42 ')
+    add_value(other_client, '43')
+    other_client.destroy!
+
+    expect { run! }.not_to(change { element.reload.attributes })
+
+    expect(rows).to eq([[client.id, 'legacy_a', '42']])
+  end
+
+  it 'raises before writing when a namespace is not configured for the data source' do
+    add_value(client, '48481')
+    migration = described_class.new(cded_key: cded.key, namespaces: { 'aaa' => 'legacy_a', 'bbb' => 'legacy_c' }, dry_run: false)
+
+    expect { migration.run! }.to raise_error(ArgumentError, /not configured.*legacy_c/)
+    expect(rows).to eq([])
+  end
+
+  it 'prints element IDs for skipped rows without their values' do
+    alpha = add_value(client, 'abc90909090')
+    shared = [add_value(client, '80808080808'), add_value(other_client, '80808080808')]
+
+    expect { migration.run! }.to output(
+      satisfy do |printed|
+        [alpha, *shared].all? { |element| printed.include?("CDE #{element.id},") } &&
+          !printed.include?('abc90909090') && !printed.include?('80808080808')
+      end,
+    ).to_stdout
+  end
+
+  it "skips a value equal to the client's own SSN without printing it" do
+    client.update!(SSN: '900112222')
+    element = add_value(client, '900112222')
+    summary = nil
+
+    expect { summary = migration.run! }.to output(satisfy { |printed| !printed.include?('900112222') }).to_stdout
+
+    expect(skipped_ids(summary.matches_ssn)).to eq([element.id])
+    expect(rows).to eq([])
+  end
+
+  it 'returns skipped rows that do not carry values' do
+    add_value(client, 'abc90909090')
+
+    expect(run!.inspect).not_to include('abc90909090')
+  end
+
+  it 'writes nothing and raises counts only when an insert hits a unique index' do
+    add_value(client, '70707070707')
+    add_value(client, '60606060606')
+    third_client = create(:hmis_hud_client, data_source: data_source)
+    conflict = -> { create(:legacy_external_id, source: third_client, value: '60606060606') }
+
+    expect { after_first_insert(conflict) { migration(batch_size: 1).run! } }.to raise_error(described_class::InsertFailed) do |error|
+      expect(error.message).to include('2 rows to insert')
+      expect(error.message).not_to match(/70707070707|60606060606/)
+      expect(error.cause).to be_nil
+    end
+    expect(rows).to eq([])
+  end
+
+  it 'creates no row for a client deleted after the values are read, and reports it' do
+    add_value(client, '1')
+    element = add_value(other_client, '2')
+    deletion = -> { other_client.update_column(:DateDeleted, Time.current) }
+
+    summary = after_first_insert(deletion) { run!(batch_size: 1) }
+
+    expect(rows).to eq([[client.id, 'legacy_a', '1']])
+    expect(summary.created).to eq(1)
+    expect(skipped_ids(summary.client_deleted)).to eq([element.id])
+  end
+
+  describe '.parse_namespaces' do
+    it 'maps each prefix to its namespace' do
+      expect(described_class.parse_namespaces('aaa=legacy_a;bbb=legacy_b')).to eq(namespaces)
+    end
+
+    it 'raises on a missing, incomplete or repeated entry' do
+      [nil, '', 'aaa', 'aaa=', '=legacy_a', 'aaa=legacy_a=x', 'aaa=legacy_a;aaa=legacy_b'].each do |argument|
+        expect { described_class.parse_namespaces(argument) }.to raise_error(ArgumentError, /namespaces/), argument.inspect
+      end
+    end
+  end
+end
+
+RSpec.describe 'one_time_client_external_id_migration_20261223 rake task', type: :task do
+  let(:task_name) { 'one_time_client_external_id_migration_20261223' }
+  let(:migration) { instance_double(OneTimeClientExternalIdMigration20261223, run!: nil) }
+
+  before do
+    Rake::Task.clear
+    Rake.application = Rake::Application.new
+    # Other rake specs clear the task list, so redefine the task; silence the constant redefinition warnings.
+    silence_warnings { load Rails.root.join('drivers/hmis/lib/tasks/one_time_client_external_id_migration_20261223.rake') }
+    Rake::Task.define_task(:environment)
+    allow(OneTimeClientExternalIdMigration20261223).to receive(:new).and_return(migration)
+  end
+
+  def run_task(*args)
+    Rake::Task[task_name].reenable
+    Rake::Task[task_name].invoke(*args)
+  end
+
+  it 'passes the parsed namespaces and defaults to a dry run' do
+    run_task('legacy_client_id', 'aaa=legacy_a')
+
+    expect(OneTimeClientExternalIdMigration20261223).to have_received(:new).with(cded_key: 'legacy_client_id', namespaces: { 'aaa' => 'legacy_a' }, dry_run: true)
+    expect(migration).to have_received(:run!)
+  end
+
+  it 'applies when dry_run is false' do
+    run_task('legacy_client_id', 'aaa=legacy_a', 'false')
+
+    expect(OneTimeClientExternalIdMigration20261223).to have_received(:new).with(cded_key: 'legacy_client_id', namespaces: { 'aaa' => 'legacy_a' }, dry_run: false)
+  end
+
+  it 'rejects a malformed namespaces argument or dry_run value' do
+    expect { run_task('legacy_client_id', 'aaa') }.to raise_error(ArgumentError, /namespaces/)
+    expect { run_task('legacy_client_id', 'aaa=legacy_a', 'yes') }.to raise_error(/dry_run must be true or false/)
+    expect(OneTimeClientExternalIdMigration20261223).not_to have_received(:new)
+  end
+end

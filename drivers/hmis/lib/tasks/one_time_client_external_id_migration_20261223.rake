@@ -1,0 +1,209 @@
+###
+# Copyright Green River Data Group, Inc.
+#
+# License detail: https://github.com/greenriver/hmis-warehouse/blob/production/LICENSE.md
+###
+
+# frozen_string_literal: true
+
+# One time migration of legacy client IDs into external IDs. See OneTimeClientExternalIdMigration20261223.
+#
+# Usage, where namespaces is prefix=namespace pairs separated by semicolons:
+#   rails 'driver:hmis:one_time_client_external_id_migration_20261223[cded_key,aaa=legacy_a;bbb=legacy_b]'        # dry run (default)
+#   rails 'driver:hmis:one_time_client_external_id_migration_20261223[cded_key,aaa=legacy_a;bbb=legacy_b,false]'  # apply
+desc 'One time migration creating client external IDs from a Client custom data element (dry_run defaults to true)'
+task :one_time_client_external_id_migration_20261223, [:cded_key, :namespaces, :dry_run] => [:environment] do |_task, args|
+  raise 'cded_key is required' if args[:cded_key].blank?
+
+  dry_run = args[:dry_run].nil? || args[:dry_run].to_s == 'true'
+  raise 'dry_run must be true or false' unless args[:dry_run].nil? || args[:dry_run].to_s.in?(['true', 'false'])
+
+  namespaces = OneTimeClientExternalIdMigration20261223.parse_namespaces(args[:namespaces])
+  OneTimeClientExternalIdMigration20261223.new(cded_key: args[:cded_key], namespaces: namespaces, dry_run: dry_run).run!
+end
+
+# Creates one external ID per value of a Client-owned custom data element. The prefix of each
+# element's CustomDataElementID (the text before "--") selects the namespace, which must be
+# configured for the data source in HmisExternalApis::ClientExternalIdConfiguration.
+#
+# Skips and reports:
+# - blank or non-numeric values
+# - elements whose prefix has no namespace
+# - values equal to the client's own SSN
+# - values that already belong to another client in the namespace, or that appear on more than
+#   one client in the source data
+# - clients deleted while the migration runs
+# Values the client already has in the namespace are left alone, so re-running is a no-op.
+# Source custom data elements are not modified.
+#
+# Rows are inserted with insert_all!, so no PaperTrail versions are written. Output, errors and
+# the returned Summary identify rows by record ID and never include a value.
+#
+# Expects a single HMIS data source.
+#
+# Usage from a console (after `Rails.application.load_tasks`):
+#   OneTimeClientExternalIdMigration20261223.new(cded_key: 'some_cded_key', namespaces: { 'aaa' => 'legacy_a' }).run!
+class OneTimeClientExternalIdMigration20261223
+  INSERT_BATCH_SIZE = 5_000
+  PREFIX_SEPARATOR = '--'
+  # Max skipped rows printed per reason; full lists are on the returned Summary.
+  REPORT_LIMIT = 50
+
+  class InsertFailed < StandardError; end
+
+  Row = Data.define(:custom_data_element_id, :client_id, :namespace, :value)
+  Skipped = Data.define(:custom_data_element_id, :client_id)
+  Summary = Data.define(:candidates, :created, :already_present, :invalid, :unknown_prefix, :matches_ssn, :collisions, :client_deleted, :dry_run)
+
+  # @param argument [String] prefix=namespace pairs separated by semicolons
+  # @return [Hash{String => String}]
+  def self.parse_namespaces(argument)
+    pairs = argument.to_s.split(';').map { |entry| entry.split('=', -1).map(&:strip) }
+    valid = pairs.any? && pairs.all? { |pair| pair.size == 2 && pair.all?(&:present?) } && pairs.map(&:first).uniq.size == pairs.size
+    raise ArgumentError, 'namespaces must be prefix=namespace pairs separated by semicolons, with each prefix once' unless valid
+
+    pairs.to_h
+  end
+
+  def initialize(cded_key:, namespaces:, dry_run: true, batch_size: INSERT_BATCH_SIZE)
+    @cded_key = cded_key
+    @namespaces = namespaces
+    @dry_run = dry_run
+    @batch_size = batch_size
+  end
+
+  def run!
+    data_source = GrdaWarehouse::DataSource.hmis.sole
+    check_namespaces!(data_source)
+    cded = Hmis::Hud::CustomDataElementDefinition.find_by!(
+      key: @cded_key,
+      owner_type: Hmis::Hud::Client.sti_name,
+      data_source: data_source,
+    )
+
+    # One transaction, so the values are read and inserted together and a failure writes nothing
+    summary = HmisExternalApis::ExternalId.transaction { migrate(cded, data_source) }
+    report(cded, summary)
+    summary
+  end
+
+  private
+
+  def check_namespaces!(data_source)
+    configured = HmisExternalApis::ClientExternalIdConfiguration.new.types_for(data_source.id).map(&:namespace)
+    missing = @namespaces.values - configured
+    raise ArgumentError, "namespaces not configured for data source #{data_source.id}: #{missing.join(', ')}" if missing.any?
+  end
+
+  def migrate(cded, data_source)
+    elements = cde_elements(cded, data_source)
+    unknown_prefix, known = elements.partition { |row| row.namespace.nil? }
+    invalid, valid = known.partition { |row| row.value.blank? || !row.value.match?(/\A\d+\z/) }
+
+    ssns = Hmis::Hud::Client.where(id: valid.map(&:client_id).uniq).pluck(:id, :SSN).to_h
+    matches_ssn, rest = valid.partition { |row| ssns[row.client_id]&.gsub(/\D/, '') == row.value }
+
+    existing_owner = existing_owners(valid)
+    source_owners = valid.group_by { |row| [row.namespace, row.value] }.transform_values { |group| group.map(&:client_id).uniq }
+    collisions, ok = rest.partition do |row|
+      key = [row.namespace, row.value]
+      source_owners[key].size > 1 || existing_owner.fetch(key, row.client_id) != row.client_id
+    end
+    already_present, to_create = ok.partition { |row| existing_owner.key?([row.namespace, row.value]) }
+    # A client can repeat the same value across CDE rows; create it once.
+    to_create = to_create.uniq { |row| [row.namespace, row.value] }
+
+    created, client_deleted = insert!(to_create, data_source)
+
+    Summary.new(
+      candidates: elements.size,
+      created: created,
+      already_present: already_present.size,
+      invalid: skipped(invalid),
+      unknown_prefix: skipped(unknown_prefix),
+      matches_ssn: skipped(matches_ssn),
+      collisions: skipped(collisions),
+      client_deleted: skipped(client_deleted),
+      dry_run: @dry_run,
+    )
+  end
+
+  def cde_elements(cded, data_source)
+    Hmis::Hud::CustomDataElement.
+      where(data_element_definition: cded, owner_type: Hmis::Hud::Client.sti_name).
+      where(owner_id: Hmis::Hud::Client.where(data_source: data_source).select(:id)).
+      order(:id).
+      pluck(:id, :owner_id, :CustomDataElementID, :value_string).
+      map do |id, client_id, element_key, value|
+        prefix, separator, = element_key.to_s.partition(PREFIX_SEPARATOR)
+        namespace = separator.empty? ? nil : @namespaces[prefix]
+        Row.new(custom_data_element_id: id, client_id: client_id, namespace: namespace, value: value&.strip)
+      end
+  end
+
+  # @return [Hash{Array(String, String) => Integer}] client ID by [namespace, value]
+  def existing_owners(rows)
+    HmisExternalApis::ExternalId.
+      for_clients.
+      where(namespace: @namespaces.values, value: rows.map(&:value).uniq).
+      pluck(:namespace, :value, :source_id).
+      to_h { |namespace, value, client_id| [[namespace, value], client_id] }
+  end
+
+  # @return [Array(Integer, Array<Row>)] number of rows created, and rows whose client was deleted
+  def insert!(rows, data_source)
+    return [rows.size, []] if @dry_run
+
+    created = 0
+    client_deleted = []
+    now = Time.current
+    rows.each_slice(@batch_size) do |slice|
+      active_ids = Hmis::Hud::Client.where(data_source: data_source, id: slice.map(&:client_id)).pluck(:id).to_set
+      active, deleted = slice.partition { |row| active_ids.include?(row.client_id) }
+      client_deleted += deleted
+      next if active.empty?
+
+      HmisExternalApis::ExternalId.insert_all!(
+        active.map do |row|
+          { source_type: Hmis::Hud::Client.sti_name, source_id: row.client_id, namespace: row.namespace, value: row.value, created_at: now, updated_at: now }
+        end,
+        returning: false,
+      )
+      created += active.size
+    end
+    [created, client_deleted]
+  rescue ActiveRecord::StatementInvalid => e
+    # The database error quotes the SQL and the conflicting value, so it is not kept as the cause
+    raise InsertFailed, "#{e.class.name} with #{rows.size} rows to insert; nothing was written", cause: nil
+  end
+
+  def skipped(rows)
+    rows.map { |row| Skipped.new(custom_data_element_id: row.custom_data_element_id, client_id: row.client_id) }
+  end
+
+  def prefix
+    @dry_run ? '[DRY RUN] ' : ''
+  end
+
+  def report(cded, summary)
+    reasons = {
+      'Invalid' => summary.invalid,
+      'Unknown prefix' => summary.unknown_prefix,
+      'Matches SSN' => summary.matches_ssn,
+      'Collision' => summary.collisions,
+      'Client deleted' => summary.client_deleted,
+    }
+    verb = @dry_run ? 'would create' : 'created'
+    counts = reasons.map { |label, rows| "#{rows.size} #{label.downcase}" }.join(', ')
+    puts "#{prefix}#{cded.key} (CDED #{cded.id}): #{summary.candidates} values, #{verb} #{summary.created} external IDs, " \
+         "#{summary.already_present} already present, #{counts}"
+    reasons.each { |label, rows| report_skipped(label, rows) }
+  end
+
+  def report_skipped(label, rows)
+    rows.first(REPORT_LIMIT).each do |row|
+      puts "#{prefix}#{label}: CDE #{row.custom_data_element_id}, client #{row.client_id}"
+    end
+    puts "#{prefix}... and #{rows.size - REPORT_LIMIT} more #{label.downcase} rows" if rows.size > REPORT_LIMIT
+  end
+end
