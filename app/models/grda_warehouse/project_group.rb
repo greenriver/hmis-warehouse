@@ -170,15 +170,17 @@ module GrdaWarehouse
       ::Filters::SystemProjectHudFilter.for_project_group(self)
     end
 
-    # NOTE: we only care about Data Sources, Organizations, Projects, and Project Types
+    # NOTE: we only care about Data Sources, Organizations, Projects, Project Types, and CoC Codes
     def describe_filter_as_html
       keys = [
         :project_type_numbers,
         :project_ids,
         :organization_ids,
         :data_source_ids,
+        :included_coc_codes,
         :excluded_project_ids,
         :excluded_project_type_numbers,
+        :excluded_coc_codes,
       ]
       filter.describe_filter_as_html(keys)
     end
@@ -324,6 +326,8 @@ module GrdaWarehouse
       filter.update(data_source_ids: ids)
       save_filter!
     end
+
+    delegate :included_coc_codes, :excluded_coc_codes, to: :filter
 
     private def editable_role_name
       'System Role - Can Edit Project Groups'
