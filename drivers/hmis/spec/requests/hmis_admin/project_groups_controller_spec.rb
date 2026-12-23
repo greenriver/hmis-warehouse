@@ -22,6 +22,25 @@ RSpec.describe HmisAdmin::ProjectGroupsController, type: :request do
     sign_in admin
   end
 
+  it 'does not create a group with a blank name' do
+    expect do
+      post hmis_admin_project_groups_path, params: { filters: { name: ' ', data_source_id: data_source.id } }
+    end.not_to change(Hmis::ProjectGroup, :count)
+
+    expect(Nokogiri::HTML(response.body).text).to include("Name can't be blank")
+  end
+
+  it 'does not save a blank name or the other changes submitted with it' do
+    patch hmis_admin_project_group_path(project_group),
+          params: { filters: { name: '', inclusion_criteria: { project_ids: [added_project.id.to_s] }, exclusion_criteria: { project_ids: [''] } } }
+
+    expect(Nokogiri::HTML(response.body).text).to include("Name can't be blank")
+    saved_group = Hmis::ProjectGroup.find(project_group.id)
+    expect(saved_group.name).to eq(project_group.name)
+    expect(saved_group.parsed_inclusion_criteria.project_ids.map(&:to_i)).to contain_exactly(kept_project.id, removed_project.id)
+    expect(saved_group.projects).to contain_exactly(kept_project, removed_project)
+  end
+
   it 'records which projects a save added or removed, and the user' do
     PaperTrailHelper.with_paper_trail do
       patch hmis_admin_project_group_path(project_group),
