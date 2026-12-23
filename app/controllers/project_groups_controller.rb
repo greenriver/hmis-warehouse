@@ -11,6 +11,7 @@ class ProjectGroupsController < ApplicationController
   before_action :require_can_import_project_groups!, only: [:maintenance, :import]
   before_action :set_project_group, only: [:edit, :update, :destroy]
   before_action :set_access, only: [:edit, :update]
+  before_action :set_hidden_picks_dropped_on_save, only: [:edit, :update]
   before_action :set_coc_codes_dropped_on_save, only: [:edit, :update]
 
   def index
@@ -19,21 +20,21 @@ class ProjectGroupsController < ApplicationController
     @pagy, @project_groups = pagy(@project_groups)
   end
 
-  # Hidden projects added by a project type or an offered CoC stay in the group after a save,
-  # so they don't count
-  private def invisible_projects_dropped_on_save?
-    return @invisible_projects_dropped_on_save if defined?(@invisible_projects_dropped_on_save)
+  # Runs before `update` assigns the new options, so the page shown after a failed save still warns
+  private def set_hidden_picks_dropped_on_save
+    saved = @project_group.filter
+    kept = @project_group.filter
+    limit_selections_to_viewable(kept)
 
-    @invisible_projects_dropped_on_save = hidden_project_ids_dropped_on_save.any?
-  end
-  helper_method :invisible_projects_dropped_on_save?
-
-  private def hidden_project_ids_dropped_on_save
-    return [] if hidden_project_ids.empty?
-
-    filter = @project_group.filter
-    limit_selections_to_viewable(filter)
-    hidden_project_ids - filter.effective_project_ids
+    @hidden_picks_dropped_on_save = {
+      project_ids: GrdaWarehouse::Hud::Project,
+      organization_ids: GrdaWarehouse::Hud::Organization,
+      data_source_ids: GrdaWarehouse::DataSource,
+    }.any? do |key, model|
+      dropped_ids = clean_ids(saved.public_send(key)) - kept.public_send(key)
+      # Saved options can still list deleted records, which aren't hidden from the editor
+      model.where(id: dropped_ids).exists?
+    end
   end
 
   private def hidden_project_ids

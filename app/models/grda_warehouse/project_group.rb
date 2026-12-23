@@ -237,8 +237,7 @@ module GrdaWarehouse
         project_ids = all_projects.select { |key, _id| incoming_projects.include?(key) }.values
         transaction do
           group.update(options: group.filter.update({ project_ids: project_ids }).to_h)
-          # NOTE: maybe this should just call maintain_projects!
-          group.replace_projects!(GrdaWarehouse::Hud::Project.where(id: project_ids))
+          group.maintain_projects!
         end
       end
       errors

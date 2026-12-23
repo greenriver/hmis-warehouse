@@ -32,7 +32,7 @@ This doc covers the warehouse `GrdaWarehouse::ProjectGroup`. HMIS has its own `H
 - Projects picked by name are added, including confidential ones.
 - Organization, data source, project type, and CoC code selections leave confidential projects out.
 
-The form's pickers show only the projects, organizations, and data sources the editor can see, so saving the form drops picks the editor can't see. Excluded projects the editor can't see are kept, since dropping them would add those projects back. The edit page warns when a save would drop projects the editor can't see.
+The form's pickers show only the projects, organizations, and data sources the editor can see, so saving the form drops picks the editor can't see. Excluded projects the editor can't see are kept, since dropping them would add those projects back. The edit page warns when a save would drop picks the editor can't see.
 
 The form offers only active CoC codes with at least one project the editor can see. Saving drops an included code the editor isn't offered and keeps an excluded one. The edit page names both.
 

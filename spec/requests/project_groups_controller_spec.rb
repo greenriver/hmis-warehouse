@@ -480,6 +480,30 @@ RSpec.describe ProjectGroupsController, type: :request do
           expect(response.body).to include('There Are Projects in This Project Group That You Cannot Access')
         end
 
+        it 'warns about a hidden data source pick when a project type covers all of its projects' do
+          assigned_group.update!(options: { project_type_numbers: [hidden_project.ProjectType], data_source_ids: [other_data_source.id] })
+          assigned_group.maintain_projects!
+
+          get edit_project_group_path(assigned_group)
+          expect(response.body).to include('There Are Projects in This Project Group That You Cannot Access')
+
+          patch project_group_path(assigned_group), params: coc_filters(name: '', project_type_numbers: [hidden_project.ProjectType.to_s])
+          text = Nokogiri::HTML(response.body).text
+          expect(text).to include("Name can't be blank")
+          expect(text).to include('There Are Projects in This Project Group That You Cannot Access')
+        end
+
+        it 'does not warn about a picked project that was deleted' do
+          assigned_group.update!(options: { project_ids: [visible_project.id, hidden_project.id] })
+          assigned_group.maintain_projects!
+          hidden_project.destroy!
+
+          get edit_project_group_path(assigned_group)
+
+          expect(response).to have_http_status(:ok)
+          expect(response.body).not_to include('There Are Projects in This Project Group That You Cannot Access')
+        end
+
         it 'drops an included CoC the editor is not offered on create' do
           post project_groups_path, params: coc_filters(name: 'New CoC Group')
 

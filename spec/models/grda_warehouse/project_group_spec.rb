@@ -240,6 +240,20 @@ RSpec.describe GrdaWarehouse::ProjectGroup, type: :model do
       expect(group.reload.projects.pluck(:id)).to contain_exactly(project_500.id, other_project_500.id, project_501.id)
     end
 
+    it 'applies the saved CoC selections to an import' do
+      picked = create_project
+      group = create(:project_group, options: { included_coc_codes: ['XX-500'], excluded_coc_codes: ['XX-501'] })
+      csv = CSV.generate do |rows|
+        rows << described_class.expected_csv_headers
+        [picked, project_501].each { |project| rows << [group.name, project.ProjectName, project.ProjectID, project.data_source_id] }
+      end
+      file = instance_double(ActionDispatch::Http::UploadedFile, content_type: 'text/csv', read: csv)
+
+      expect(described_class.import_csv(file)).to be_empty
+
+      expect(described_class.find(group.id).projects.pluck(:id)).to contain_exactly(project_500.id, other_project_500.id, picked.id)
+    end
+
     it 'limits a HUD report to the CoC without the excluded projects' do
       group = create(
         :project_group,
