@@ -12,6 +12,11 @@
   %em.text-muted
     Project Group ID:
     %strong= @project_group.id
+  - if @project_group.slug.present?
+    %br
+    %em.text-muted
+      Slug:
+      %strong= @project_group.slug
 
 .row
   .col-sm-6

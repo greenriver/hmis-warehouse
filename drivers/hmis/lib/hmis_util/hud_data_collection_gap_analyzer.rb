@@ -217,8 +217,9 @@ module HmisUtil
     # Shared between projects with the same cache key. Every variable a rule in
     # HudAssessmentFormRules2026 tests -- projectType, projectFunders,
     # projectFunderComponents -- is a function of that key, so a rule reading anything
-    # further about the project (Hmis::Form::DefinitionItemFilter also exposes projectId and
-    # projectOtherFunders) has to be added to it.
+    # further about the project (Hmis::Form::DefinitionItemFilter also exposes projectId,
+    # projectOtherFunders, and projectGroups) has to be added to it. That includes a
+    # custom_rule in the form JSON, which the tree keeps and the filter evaluates.
     #
     # @return [Hash{Symbol => Set<String>}]
     def required_link_ids(project)

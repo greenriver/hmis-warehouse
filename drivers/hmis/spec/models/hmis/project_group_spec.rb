@@ -20,6 +20,209 @@ RSpec.describe Hmis::ProjectGroup, type: :model do
   # project in another non-HMIS data source
   let!(:non_hmis_project) { create(:hmis_hud_project, data_source: create(:source_data_source)) }
 
+  describe 'slug' do
+    def build_group(slug, data_source: hmis_ds)
+      build(:hmis_project_group, data_source: data_source, slug: slug)
+    end
+
+    it 'is valid without a slug' do
+      expect(build_group(nil)).to be_valid
+    end
+
+    ['mar-projects', 'yhdp_2026'].each do |slug|
+      it "accepts #{slug}" do
+        expect(build_group(slug)).to be_valid
+      end
+    end
+
+    ['mar projects', '-mar', 'mar--x', 'a' * 101].each do |slug|
+      it "rejects #{slug.truncate(12).inspect}" do
+        group = build_group(slug)
+        expect(group).not_to be_valid
+        expect(group.errors[:slug]).not_to be_empty
+      end
+    end
+
+    it 'strips whitespace and downcases the slug' do
+      group = build_group(' MAR-Projects ')
+      expect(group.slug).to eq('mar-projects')
+      expect(group).to be_valid
+    end
+
+    it 'accepts a slug of exactly 100 characters' do
+      expect(build_group('a' * 100)).to be_valid
+    end
+
+    it 'normalizes blank slugs to nil' do
+      expect(build_group('').slug).to be_nil
+      expect(build_group('  ').slug).to be_nil
+    end
+
+    it 'allows several groups in one data source to have no slug' do
+      create(:hmis_project_group, data_source: hmis_ds, slug: '')
+      expect(build_group('')).to be_valid
+    end
+
+    context 'when another group has the slug' do
+      let!(:existing) { create(:hmis_project_group, data_source: hmis_ds, slug: 'mar') }
+
+      it 'is invalid in the same data source' do
+        group = build_group('mar')
+        expect(group).not_to be_valid
+        expect(group.errors[:slug]).to include('has already been taken')
+      end
+
+      it 'is valid in a different data source' do
+        other_ds = create(:hmis_data_source)
+        expect(build_group('mar', data_source: other_ds)).to be_valid
+      end
+
+      it 'is valid when the other group is soft-deleted' do
+        existing.destroy!
+        replacement = build_group('mar')
+        expect(replacement.save!).to be true
+        expect(described_class.where(slug: 'mar').pluck(:id)).to eq([replacement.id])
+      end
+
+      it 'does not conflict with itself on update' do
+        existing.name = 'Renamed'
+        expect(existing).to be_valid
+      end
+    end
+  end
+
+  describe 'name uniqueness' do
+    let!(:existing) { create(:hmis_project_group, data_source: hmis_ds, name: 'Shared') }
+
+    it 'is invalid when another group in the data source has the name' do
+      group = build(:hmis_project_group, data_source: hmis_ds, name: 'Shared')
+
+      expect(group).not_to be_valid
+      expect(group.errors[:name]).to eq(['has already been taken'])
+    end
+
+    it 'is valid when the group with the name is in a different data source' do
+      expect(build(:hmis_project_group, data_source: create(:hmis_data_source), name: 'Shared')).to be_valid
+    end
+
+    it 'is valid when the group with the name is soft-deleted' do
+      existing.destroy!
+
+      expect(build(:hmis_project_group, data_source: hmis_ds, name: 'Shared')).to be_valid
+    end
+  end
+
+  describe 'form references' do
+    let!(:group) { create(:hmis_project_group, data_source: hmis_ds, slug: 'mar') }
+    let(:rule_item) do
+      { 'type' => 'STRING', 'link_id' => 'q1', 'text' => 'Q', 'custom_rule' => { 'variable' => 'projectGroups', 'operator' => 'INCLUDE', 'value' => 'mar' } }
+    end
+    let(:unrelated_item) do
+      { 'type' => 'STRING', 'link_id' => 'q1', 'text' => 'Q', 'custom_rule' => { 'variable' => 'projectGroups', 'operator' => 'INCLUDE', 'value' => 'other' } }
+    end
+
+    def create_form(status:, data_source: hmis_ds, items: [rule_item], identifier: nil)
+      attrs = { data_source: data_source, status: status, definition: { 'item' => items } }
+      attrs[:identifier] = identifier if identifier
+      create(:hmis_form_definition, **attrs)
+    end
+
+    describe '#referencing_form_definitions' do
+      it 'returns draft and published definitions that reference the slug, in this data source only' do
+        draft = create_form(status: Hmis::Form::Definition::DRAFT)
+        published = create_form(status: Hmis::Form::Definition::PUBLISHED)
+        create_form(status: Hmis::Form::Definition::RETIRED)
+        create_form(status: Hmis::Form::Definition::PUBLISHED, data_source: create(:hmis_data_source))
+        create_form(status: Hmis::Form::Definition::PUBLISHED, items: [unrelated_item])
+
+        expect(group.referencing_form_definitions).to contain_exactly(draft, published)
+      end
+
+      it 'does not match a slug that only appears as part of a longer slug' do
+        create_form(status: Hmis::Form::Definition::PUBLISHED, items: [rule_item.merge('custom_rule' => rule_item['custom_rule'].merge('value' => 'mar-extra'))])
+
+        expect(group.referencing_form_definitions).to be_empty
+      end
+    end
+
+    describe 'changing the slug' do
+      it 'is invalid when a draft definition references the slug, and names the form' do
+        form = create_form(status: Hmis::Form::Definition::DRAFT)
+
+        group.slug = 'mar2'
+
+        expect(group).not_to be_valid
+        expect(group.errors[:slug].join).to include(form.identifier)
+      end
+
+      it 'is invalid when a published definition references the slug' do
+        create_form(status: Hmis::Form::Definition::PUBLISHED)
+
+        group.slug = 'mar2'
+
+        expect(group).not_to be_valid
+      end
+
+      it 'is invalid when clearing the slug' do
+        create_form(status: Hmis::Form::Definition::PUBLISHED)
+
+        group.slug = ''
+
+        expect(group).not_to be_valid
+      end
+
+      it 'is valid when only a retired definition references the slug' do
+        create_form(status: Hmis::Form::Definition::RETIRED)
+
+        group.slug = 'mar2'
+
+        expect(group).to be_valid
+      end
+
+      it 'is valid when only a definition in another data source references the slug' do
+        create_form(status: Hmis::Form::Definition::PUBLISHED, data_source: create(:hmis_data_source))
+
+        group.slug = 'mar2'
+
+        expect(group).to be_valid
+      end
+
+      it 'allows changing other attributes while the slug is referenced' do
+        create_form(status: Hmis::Form::Definition::PUBLISHED)
+
+        group.name = 'Renamed'
+
+        expect(group.save).to be true
+      end
+
+      it 'allows setting a slug on a group that had none' do
+        create_form(status: Hmis::Form::Definition::PUBLISHED, items: [unrelated_item.merge('custom_rule' => unrelated_item['custom_rule'].merge('value' => 'new-slug'))])
+        no_slug = create(:hmis_project_group, data_source: hmis_ds)
+
+        no_slug.slug = 'new-slug'
+
+        expect(no_slug).to be_valid
+      end
+    end
+
+    describe 'destroying' do
+      it 'is blocked while a definition references the slug' do
+        form = create_form(status: Hmis::Form::Definition::PUBLISHED)
+
+        expect(group.destroy).to be false
+        expect(group.errors[:base].join).to include(form.identifier)
+        expect(described_class.exists?(group.id)).to be true
+      end
+
+      it 'succeeds when no active definition references the slug' do
+        create_form(status: Hmis::Form::Definition::RETIRED)
+
+        expect(group.destroy).to be_truthy
+        expect(described_class.exists?(group.id)).to be false
+      end
+    end
+  end
+
   describe '.project_ids_for' do
     let!(:project_group) { create(:hmis_project_group, data_source: hmis_ds, with_projects: [p1_o1]) }
 

@@ -36,14 +36,11 @@ module HmisAdmin
       )
       raise 'must be hmis data source' unless @project_group.data_source.hmis?
 
-      project_group_source.transaction do
-        @project_group.save!
-        redirect_to hmis_admin_project_group_path(@project_group), notice: 'Project Group was successfully created.'
-      rescue Exception => e
-        flash[:error] = @project_group.errors.full_messages.join(', ') if @project_group.errors.any?
-        flash[:error] ||= e.message
-        render action: :new
-      end
+      @project_group.save!
+      redirect_to hmis_admin_project_group_path(@project_group), notice: 'Project Group was successfully created.'
+    rescue ActiveRecord::RecordInvalid => e
+      flash.now[:error] = e.record.errors.full_messages.join(', ')
+      render action: :new
     end
 
     def edit
@@ -57,26 +54,33 @@ module HmisAdmin
 
       @project_group.name = p[:name]
       @project_group.notes = p[:notes]
+      @project_group.slug = p[:slug] if p.key?(:slug)
       @project_group.inclusion_criteria = Hmis::ProjectGroupCriteria.new(p[:inclusion_criteria].to_h, data_source_id: @project_group.data_source_id).to_json
       @project_group.exclusion_criteria = Hmis::ProjectGroupCriteria.new(p[:exclusion_criteria].to_h, data_source_id: @project_group.data_source_id).to_json
 
       project_group_source.transaction do
         @project_group.save!
         @project_group.maintain_projects!
-        redirect_to hmis_admin_project_group_path(@project_group), notice: 'Project Group was successfully updated.'
-      rescue Exception => e
-        flash[:error] = @project_group.errors.full_messages.join(', ') if @project_group.errors.any?
-        flash[:error] ||= e.message
-        render action: :edit
       end
+      redirect_to hmis_admin_project_group_path(@project_group), notice: 'Project Group was successfully updated.'
+    rescue ActiveRecord::RecordInvalid => e
+      flash.now[:error] = e.record.errors.full_messages.join(', ')
+      render action: :edit
     end
 
     def destroy
+      destroyed = false
       project_group_source.transaction do
         @project_group.remove_from_group_viewable_entities!
-        @project_group.destroy!
+        destroyed = @project_group.destroy
+        raise ActiveRecord::Rollback unless destroyed
       end
-      redirect_to hmis_admin_project_groups_path, notice: 'Project Group was successfully deleted.'
+
+      if destroyed
+        redirect_to hmis_admin_project_groups_path, notice: 'Project Group was successfully deleted.'
+      else
+        redirect_to hmis_admin_project_group_path(@project_group), flash: { error: @project_group.errors.full_messages.join(', ') }
+      end
     end
 
     private
@@ -117,6 +121,7 @@ module HmisAdmin
       params.require(:filters).permit(
         :name,
         :notes,
+        :slug,
         inclusion_criteria: inclusion_criteria_params,
         exclusion_criteria: exclusion_criteria_params,
       )
