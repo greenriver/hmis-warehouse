@@ -38,6 +38,11 @@ module GraphqlApplicationHelper
     GraphqlPermissionChecker.current_permission_for_context?(context, permission: permission, entity: entity)
   end
 
+  # One instance per request, so the configuration is read once
+  def client_external_id_configuration
+    context[:client_external_id_configuration] ||= HmisExternalApis::ClientExternalIdConfiguration.new
+  end
+
   def data_source_client_preloader
     # memoize into context; data source relies on stable object identity
     context[:data_source_client_preloader] ||= ->(clients) {

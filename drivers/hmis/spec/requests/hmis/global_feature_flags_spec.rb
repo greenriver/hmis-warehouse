@@ -23,6 +23,7 @@ RSpec.describe Hmis::GraphqlController, type: :request do
         globalFeatureFlags {
           id
           esgFundingReportEnabled
+          clientExternalIdLabels
         }
       }
     GRAPHQL
@@ -47,6 +48,44 @@ RSpec.describe Hmis::GraphqlController, type: :request do
       response, result = post_graphql { query }
       expect(response.status).to eq(200), result.inspect
       expect(result.dig('data', 'globalFeatureFlags', 'esgFundingReportEnabled')).to eq(false)
+    end
+  end
+
+  describe 'clientExternalIdLabels' do
+    let!(:ds2) { create :hmis_data_source, hmis: 'other.example.com' }
+
+    def configure_types(types)
+      AppConfigProperty.create!(key: HmisExternalApis::ClientExternalIdConfiguration::KEY, value: types)
+    end
+
+    def flags
+      response, result = post_graphql { query }
+      expect(response.status).to eq(200), result.inspect
+      expect(result['errors']).to be_nil
+      result.dig('data', 'globalFeatureFlags')
+    end
+
+    it "lists the current data source's labels in configured order" do
+      configure_types(
+        [
+          { 'data_source_id' => ds1.id, 'namespace' => 'legacy_b', 'label' => 'Legacy ID (B)' },
+          { 'data_source_id' => ds2.id, 'namespace' => 'legacy_c', 'label' => 'Legacy ID (C)' },
+          { 'data_source_id' => ds1.id, 'namespace' => 'legacy_a', 'label' => 'Legacy ID (A)' },
+        ],
+      )
+
+      expect(flags['clientExternalIdLabels']).to eq(['Legacy ID (B)', 'Legacy ID (A)'])
+    end
+
+    it 'is empty when no types are configured' do
+      expect(flags['clientExternalIdLabels']).to eq([])
+    end
+
+    it 'is empty and reports to Sentry when the configuration is invalid, leaving the other flags resolved' do
+      configure_types([{ 'data_source_id' => ds1.id, 'namespace' => 'legacy_a' }])
+      expect(Sentry).to receive(:capture_exception).with(an_instance_of(HmisExternalApis::ClientExternalIdConfiguration::Misconfiguration))
+
+      expect(flags).to include('clientExternalIdLabels' => [], 'esgFundingReportEnabled' => false)
     end
   end
 end
