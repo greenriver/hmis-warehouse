@@ -1,0 +1,9 @@
+- if @coc_codes_dropped_on_save&.any?
+  .alert.alert-danger.d-block
+    %h3
+      %i.icon-warning
+      CoC Codes Will Be Removed
+    %p If you save this form, these CoC codes and the projects they add will be removed from this group. Each code is either inactive or has no project that you can view.
+    %ul
+      - @coc_codes_dropped_on_save.each do |code|
+        %li= code

@@ -180,6 +180,38 @@ RSpec.describe Hmis::ProjectGroup, type: :model do
     end
   end
 
+  describe 'membership history' do
+    around { |example| PaperTrailHelper.with_paper_trail { example.run } }
+
+    def membership_changes(group)
+      group.versions.reload.filter_map { |version| version.changeset['member_project_ids'] }
+    end
+
+    it 'records the project ids before and after a change, and who made it' do
+      group = create(:hmis_project_group, data_source: hmis_ds, with_projects: [p1_o1, p2_o2])
+      group.update!(inclusion_criteria: { project_ids: [p2_o2.id.to_s, p3_o2.id.to_s] }.to_json)
+
+      PaperTrail.request(whodunnit: '42') { described_class.find(group.id).maintain_projects! }
+
+      expect(membership_changes(group)).to eq(
+        [
+          [[], [p1_o1.id, p2_o2.id].sort],
+          [[p1_o1.id, p2_o2.id].sort, [p2_o2.id, p3_o2.id].sort],
+        ],
+      )
+      expect(group.versions.last).to have_attributes(event: 'update', whodunnit: '42')
+    end
+
+    it 'records a project the scheduled rebuild adds, and nothing when the projects are unchanged' do
+      group = create(:hmis_project_group, data_source: hmis_ds, inclusion_criteria: { project_type_numbers: [1] }.to_json)
+      added = create(:hmis_hud_project, data_source: hmis_ds, organization: o1, project_type: 1)
+
+      expect { 2.times { described_class.maintain_project_lists! } }.
+        to change { membership_changes(group).count }.by(1)
+      expect(membership_changes(group).last).to eq([[p1_o1.id], [p1_o1.id, added.id].sort])
+    end
+  end
+
   describe '#markdown_notes' do
     subject(:group) { build(:hmis_project_group, data_source: hmis_ds) }
 

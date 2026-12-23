@@ -16,6 +16,7 @@ module GrdaWarehouse
     include ArelHelper
     include AccessGroups # TODO: START_ACL remove after migration to ACLs
     include EntityAccess
+    include ProjectMembershipHistory
     acts_as_paranoid
     has_paper_trail
 
@@ -24,8 +25,6 @@ module GrdaWarehouse
     validates_presence_of :name
     # allows us to skip this expensive operation when running in tests
     attr_accessor :skip_maintain_system_group
-    # used to store the excluded project ids and types for the form, saved to the filter
-    attr_accessor :excluded_project_ids, :excluded_project_type_numbers
     after_create :maintain_system_group, unless: :skip_maintain_system_group
 
     has_and_belongs_to_many :projects, class_name: 'GrdaWarehouse::Hud::Project', join_table: :project_project_groups
@@ -52,20 +51,6 @@ module GrdaWarehouse
 
     has_many :contacts, through: :projects
     has_many :organization_contacts, through: :projects
-
-    after_initialize do
-      # Initialize filter with excluded project ids and types
-      self.excluded_project_ids = excluded_project_ids_form_filter
-      self.excluded_project_type_numbers = excluded_project_type_numbers_from_filter
-    end
-
-    def excluded_project_ids_form_filter
-      filter.excluded_project_ids || []
-    end
-
-    def excluded_project_type_numbers_from_filter
-      filter.excluded_project_type_numbers || []
-    end
 
     scope :viewable_by, ->(user) do
       # only used in the context of reporting
@@ -170,15 +155,17 @@ module GrdaWarehouse
       ::Filters::SystemProjectHudFilter.for_project_group(self)
     end
 
-    # NOTE: we only care about Data Sources, Organizations, Projects, and Project Types
+    # NOTE: we only care about Data Sources, Organizations, Projects, Project Types, and CoC Codes
     def describe_filter_as_html
       keys = [
         :project_type_numbers,
         :project_ids,
         :organization_ids,
         :data_source_ids,
+        :included_coc_codes,
         :excluded_project_ids,
         :excluded_project_type_numbers,
+        :excluded_coc_codes,
       ]
       filter.describe_filter_as_html(keys)
     end
@@ -188,7 +175,7 @@ module GrdaWarehouse
     end
 
     def maintain_projects!
-      self.projects = GrdaWarehouse::Hud::Project.where(id: filter.effective_project_ids)
+      replace_projects!(GrdaWarehouse::Hud::Project.where(id: filter.effective_project_ids))
     end
 
     # NOTE: this should only be run during the initial conversion to filters, or it will explicitly
@@ -250,9 +237,7 @@ module GrdaWarehouse
         project_ids = all_projects.select { |key, _id| incoming_projects.include?(key) }.values
         transaction do
           group.update(options: group.filter.update({ project_ids: project_ids }).to_h)
-          # NOTE: maybe the next two lines should just call maintain_projects!
-          group.projects.delete_all
-          group.projects = GrdaWarehouse::Hud::Project.where(id: project_ids)
+          group.maintain_projects!
         end
       end
       errors
@@ -324,6 +309,12 @@ module GrdaWarehouse
       filter.update(data_source_ids: ids)
       save_filter!
     end
+
+    delegate :excluded_project_ids,
+             :excluded_project_type_numbers,
+             :included_coc_codes,
+             :excluded_coc_codes,
+             to: :filter
 
     private def editable_role_name
       'System Role - Can Edit Project Groups'

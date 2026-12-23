@@ -144,6 +144,185 @@ RSpec.describe GrdaWarehouse::ProjectGroup, type: :model do
     end
   end
 
+  describe 'CoC selections' do
+    let!(:organization) { create :grda_warehouse_hud_organization }
+    let!(:project_500) { create_project('XX-500') }
+    let!(:other_project_500) { create_project('XX-500', ProjectType: 1) }
+    let!(:project_501) { create_project('XX-501') }
+
+    # A prefixed ProjectID can't collide with the numeric ids hardcoded at the top of this file
+    def create_project(*coc_codes, **attributes)
+      @coc_project_count = @coc_project_count.to_i + 1
+      project = create(:grda_warehouse_hud_project, ProjectID: "COC-#{@coc_project_count}", OrganizationID: organization.OrganizationID, ProjectType: 0, **attributes)
+      coc_codes.each { |code| add_coc(project, code) }
+      project
+    end
+
+    def add_coc(project, code)
+      create(:hud_project_coc, data_source_id: project.data_source_id, ProjectID: project.ProjectID, CoCCode: code)
+    end
+
+    def resolved_ids(options)
+      group = create(:project_group, options: options)
+      group.maintain_projects!
+      group.projects.pluck(:id)
+    end
+
+    it 'adds the projects in an included CoC' do
+      expect(resolved_ids(included_coc_codes: ['XX-500'])).to contain_exactly(project_500.id, other_project_500.id)
+    end
+
+    it 'adds to the other selections instead of narrowing them' do
+      ids = resolved_ids(included_coc_codes: ['XX-500'], project_ids: [project_501.id])
+      expect(ids).to contain_exactly(project_500.id, other_project_500.id, project_501.id)
+    end
+
+    it 'removes excluded projects from an included CoC' do
+      ids = resolved_ids(included_coc_codes: ['XX-500'], excluded_project_ids: [other_project_500.id])
+      expect(ids).to contain_exactly(project_500.id)
+    end
+
+    it 'removes excluded project types from an included CoC' do
+      ids = resolved_ids(included_coc_codes: ['XX-500'], excluded_project_type_numbers: [1])
+      expect(ids).to contain_exactly(project_500.id)
+    end
+
+    it 'removes projects in an excluded CoC from the other selections' do
+      ids = resolved_ids(organization_ids: [organization.id], excluded_coc_codes: ['XX-500'])
+      expect(ids).to contain_exactly(project_501.id)
+    end
+
+    it 'removes a project that is in both an included and an excluded CoC' do
+      create_project('XX-500', 'XX-501')
+      ids = resolved_ids(included_coc_codes: ['XX-500'], excluded_coc_codes: ['XX-501'])
+      expect(ids).to contain_exactly(project_500.id, other_project_500.id)
+    end
+
+    it 'leaves out confidential projects unless they are picked by name' do
+      confidential = create_project('XX-500', confidential: true)
+
+      expect(resolved_ids(included_coc_codes: ['XX-500'])).to contain_exactly(project_500.id, other_project_500.id)
+      expect(resolved_ids(included_coc_codes: ['XX-500'], project_ids: [confidential.id])).
+        to contain_exactly(project_500.id, other_project_500.id, confidential.id)
+    end
+
+    it 'removes a confidential project picked by name when its CoC is excluded' do
+      confidential = create_project('XX-500', confidential: true)
+
+      ids = resolved_ids(project_ids: [confidential.id, project_501.id], excluded_coc_codes: ['XX-500'])
+      expect(ids).to contain_exactly(project_501.id)
+    end
+
+    it 'ignores codes saved under the old coc_codes key' do
+      ids = resolved_ids(coc_codes: ['XX-500'], project_ids: [project_501.id])
+      expect(ids).to contain_exactly(project_501.id)
+    end
+
+    it 'follows projects that join and leave the CoC during hourly maintenance' do
+      group = create(:project_group, options: { included_coc_codes: ['XX-500'] })
+      group.maintain_projects!
+      project_500.project_cocs.each(&:destroy)
+      add_coc(project_501, 'XX-500')
+
+      described_class.maintain_project_lists!
+
+      expect(group.reload.projects.pluck(:id)).to contain_exactly(other_project_500.id, project_501.id)
+    end
+
+    it 'adds a project back when its excluded CoC record is deleted' do
+      group = create(:project_group, options: { organization_ids: [organization.id], excluded_coc_codes: ['XX-501'] })
+      group.maintain_projects!
+      expect(group.projects.pluck(:id)).to contain_exactly(project_500.id, other_project_500.id)
+      project_501.project_cocs.each(&:destroy)
+
+      described_class.maintain_project_lists!
+
+      expect(group.reload.projects.pluck(:id)).to contain_exactly(project_500.id, other_project_500.id, project_501.id)
+    end
+
+    it 'applies the saved CoC selections to an import' do
+      picked = create_project
+      group = create(:project_group, options: { included_coc_codes: ['XX-500'], excluded_coc_codes: ['XX-501'] })
+      csv = CSV.generate do |rows|
+        rows << described_class.expected_csv_headers
+        [picked, project_501].each { |project| rows << [group.name, project.ProjectName, project.ProjectID, project.data_source_id] }
+      end
+      file = instance_double(ActionDispatch::Http::UploadedFile, content_type: 'text/csv', read: csv)
+
+      expect(described_class.import_csv(file)).to be_empty
+
+      expect(described_class.find(group.id).projects.pluck(:id)).to contain_exactly(project_500.id, other_project_500.id, picked.id)
+    end
+
+    it 'limits a HUD report to the CoC without the excluded projects' do
+      group = create(
+        :project_group,
+        options: { included_coc_codes: ['XX-500'], project_ids: [project_501.id], excluded_project_ids: [other_project_500.id] },
+      )
+      group.maintain_projects!
+      report_user = create(:acl_user)
+      collection = create(:collection)
+      collection.set_viewables(data_sources: [ds.id], project_groups: [group.id])
+      setup_access_control(report_user, create(:assigned_report_viewer), collection)
+
+      filter = Filters::HudFilterBase.new(user_id: report_user.id).
+        update(project_group_ids: [group.id], coc_codes: ['XX-500'])
+
+      expect(filter.effective_project_ids).to contain_exactly(project_500.id)
+    end
+  end
+
+  describe 'membership history' do
+    let!(:project_group) { create :project_group, options: { project_ids: [project1.id, project2.id] } }
+
+    around { |example| PaperTrailHelper.with_paper_trail { example.run } }
+
+    def membership_changes(group)
+      group.versions.reload.filter_map { |version| version.changeset['member_project_ids'] }
+    end
+
+    it 'records the project ids before and after a change, and who made it' do
+      project_group.maintain_projects!
+      project_group.update!(options: { project_ids: [project2.id, project3.id] })
+
+      PaperTrail.request(whodunnit: '42') { project_group.maintain_projects! }
+
+      expect(membership_changes(project_group)).to eq(
+        [
+          [[], [project1.id, project2.id].sort],
+          [[project1.id, project2.id].sort, [project2.id, project3.id].sort],
+        ],
+      )
+      expect(project_group.versions.last).to have_attributes(event: 'update', whodunnit: '42')
+    end
+
+    it 'records a project the scheduled rebuild adds, and nothing when the projects are unchanged' do
+      organization = create(:grda_warehouse_hud_organization)
+      attributes = { OrganizationID: organization.OrganizationID, ProjectType: 1 }
+      original = create(:grda_warehouse_hud_project, **attributes)
+      project_group.update!(options: { project_type_numbers: [1] })
+      described_class.maintain_project_lists!
+      added = create(:grda_warehouse_hud_project, **attributes)
+
+      expect { 2.times { described_class.maintain_project_lists! } }.
+        to change { membership_changes(project_group).count }.by(1)
+      expect(membership_changes(project_group).last).to eq([[original.id], [original.id, added.id].sort])
+    end
+
+    it 'records an import as one change' do
+      project_group.maintain_projects!
+      csv = CSV.generate do |rows|
+        rows << described_class.expected_csv_headers
+        rows << [project_group.name, project3.ProjectName, project3.ProjectID, project3.data_source_id]
+      end
+      file = instance_double(ActionDispatch::Http::UploadedFile, content_type: 'text/csv', read: csv)
+
+      expect { described_class.import_csv(file) }.
+        to change { membership_changes(project_group).count }.by(1)
+      expect(membership_changes(project_group).last).to eq([[project1.id, project2.id].sort, [project3.id]])
+    end
+  end
+
   describe 'Initial import' do
     before do
       file = Rack::Test::UploadedFile.new('spec/fixtures/files/project_groups/project_group_import.xlsx', 'application/xlsx')
