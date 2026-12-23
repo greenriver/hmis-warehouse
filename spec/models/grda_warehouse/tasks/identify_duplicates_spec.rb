@@ -410,6 +410,12 @@ RSpec.describe GrdaWarehouse::Tasks::IdentifyDuplicates, type: :model do
         expect(Delayed::Job.jobs_for_class('GrdaWarehouse::Tasks::IdentifyDuplicates').count).to eq(0)
       end
 
+      it 'links unprocessed clients while a delayed full run is waiting' do
+        described_class.enqueue_full_run!(run_at: 5.minutes.from_now)
+
+        expect { processor.run! }.to change(GrdaWarehouse::WarehouseClient, :count).by(1)
+      end
+
       it 'makes a run available immediately when the caller was not blocked' do
         described_class.enqueue_full_run!
 
@@ -444,6 +450,16 @@ RSpec.describe GrdaWarehouse::Tasks::IdentifyDuplicates, type: :model do
           processor.run!
 
           expect { processor.run! }.to not_change(full_runs, :count).from(1)
+        end
+
+        it 'enqueues a replacement when the earlier full run failed' do
+          described_class.enqueue_full_run!
+          failed = full_runs.sole
+          failed.update!(failed_at: Time.current)
+
+          processor.run!
+
+          expect(full_runs.where.not(id: failed.id).count).to eq(1)
         end
       end
     end
