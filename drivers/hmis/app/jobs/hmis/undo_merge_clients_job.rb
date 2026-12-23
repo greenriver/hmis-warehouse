@@ -18,6 +18,7 @@
 # - Does not revert attribute changes on the retained client (it may have been edited post-merge).
 # - Does not recreate records destroyed during merge dedup (names, contact points, addresses, CDEs).
 # - Does not restore legacy ReferralHouseholdMember rows
+# - Does not move an external ID loaded after the merge; it stays on the retained client.
 # - Does not manually restore WarehouseClient links; warehouse_identify_duplicate_clients (queued below)
 #   re-establishes destination client assignments.
 # - Does not move a warehouse restriction back (known gap). MergeClientsJob carried it to the
@@ -202,6 +203,9 @@ module Hmis
 
       # Restore MCI Unique ID moved to the retained client during merge.
       restore_mci_unique_ids
+
+      # Restore non-MCI external IDs moved to the retained client during merge.
+      restore_external_ids
     end
 
     # Shared helper: restore PersonalID-based records from audit mappings.
@@ -285,6 +289,22 @@ module Hmis
         next unless original_source_id == deleted_client.id
 
         apply_or_log_update(record: external_id_record, column: :source_id, value: deleted_client.id, label: "MCI Unique ID #{external_id}")
+      end
+    end
+
+    def restore_external_ids
+      mappings = merge_audit.mappings_for('external_ids')
+      return if mappings.empty?
+
+      mappings.each do |external_id, mapping_data|
+        external_id_record = HmisExternalApis::ExternalId.non_mci.for_clients.find_by(id: external_id)
+        original_source_id = mapping_data['source_id']
+
+        next unless external_id_record
+        next unless external_id_record.source_id == retained_client.id
+        next unless original_source_id == deleted_client.id
+
+        apply_or_log_update(record: external_id_record, column: :source_id, value: deleted_client.id, label: "external ID #{external_id}")
       end
     end
 

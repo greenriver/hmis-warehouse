@@ -52,6 +52,7 @@ module Hmis
         update_personal_id_foreign_keys
         merge_mci_ids
         merge_mci_unique_ids
+        merge_external_ids
         merge_scan_cards
         merge_client_locations
         client_to_retain.reload
@@ -79,6 +80,7 @@ module Hmis
     #   files: {}, # [id => { 'client_id' => value }]
     #   mci_ids: {}, # [id => { 'source_id' => value }]
     #   mci_unique_ids: {}, # [id => { 'source_id' => value }]
+    #   external_ids: {}, # [id => { 'source_id' => value }] non-MCI external IDs
     #   scan_cards: {}, # [id => { 'client_id' => value }]
     #   client_locations: {}, # [id => { 'client_id' => value }]
     #   source_clients: {}, # [client_id => { 'destination_id' => value }]
@@ -317,6 +319,28 @@ module Hmis
 
       # Re-assign this MCI Unique ID to the retained client
       mci_unique_id_to_keep.update!(source: client_to_retain)
+    end
+
+    # Moves every non-MCI external ID to the retained client. uidx_external_ids_source_value allows a
+    # client one non-MCI row per remote credential, so a row that would be a second one is not moved.
+    def merge_external_ids
+      # The index does not cover MCI ID rows
+      taken_credential_ids = HmisExternalApis::ExternalId.
+        where(source: client_to_retain).
+        where.not(remote_credential_id: nil).
+        reject { |external_id| external_id.namespace == HmisExternalApis::AcHmis::Mci::SYSTEM_ID }.
+        to_set(&:remote_credential_id)
+
+      movable = HmisExternalApis::ExternalId.non_mci.where(source: clients_needing_reference_updates).order(:id).filter do |external_id|
+        next true if external_id.remote_credential_id.nil? || taken_credential_ids.add?(external_id.remote_credential_id)
+
+        Rails.logger.warn "Not moving external ID #{external_id.id} from client #{external_id.source_id}: client #{client_to_retain.id} already has one for its remote credential"
+        false
+      end
+
+      build_and_update_merge_mappings(key: 'external_ids', scope: movable, attributes: 'source_id')
+      # save individually to trigger paper trail version creation
+      movable.each { |external_id| external_id.update!(source_id: client_to_retain.id) }
     end
 
     def merge_scan_cards

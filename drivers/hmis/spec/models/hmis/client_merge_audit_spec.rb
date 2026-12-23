@@ -26,6 +26,9 @@ RSpec.describe Hmis::ClientMergeAudit, type: :model do
         'files' => {
           '50' => { 'client_id' => 999 },
         },
+        'external_ids' => {
+          '60' => { 'source_id' => 999 },
+        },
         'source_clients' => {
           '300' => { 'destination_id' => 888 },
         },
