@@ -11,7 +11,7 @@
 # The value is a list of objects:
 # - data_source_id (Integer) HMIS data source the type belongs to
 # - namespace (String) ExternalId namespace, unique across the list
-# - label (String) display name
+# - label (String) display name, unique within the data source ignoring case and extra spaces
 # - url_template (String, optional) https URL with {value} in the path or query
 #
 # Error messages name the entry and field, never the configured value.
@@ -50,9 +50,11 @@ module HmisExternalApis
 
       hmis_data_source_ids = ::GrdaWarehouse::DataSource.hmis.pluck(:id)
       seen_namespaces = Set.new
+      seen_labels = Set.new
       entries.map.with_index do |entry, index|
         type = build_type(entry, index, hmis_data_source_ids)
         invalid!("entry #{index} has a duplicate namespace") unless seen_namespaces.add?(type.namespace)
+        invalid!("entry #{index} has a duplicate label in its data source") unless seen_labels.add?([type.data_source_id, type.label.squish.downcase])
 
         type
       end
@@ -64,7 +66,7 @@ module HmisExternalApis
       data_source_id, namespace, label, url_template = entry.values_at('data_source_id', 'namespace', 'label', 'url_template')
       invalid!("entry #{index} data_source_id must be the integer ID of an HMIS data source") unless data_source_id.is_a?(Integer) && hmis_data_source_ids.include?(data_source_id)
       invalid!("entry #{index} namespace must be a non-blank string") unless namespace.is_a?(String) && namespace.present?
-      invalid!("entry #{index} uses a reserved namespace") if reserved_namespaces.include?(namespace)
+      invalid!("entry #{index} uses a reserved namespace") if HmisExternalApis::ExternalId::CREDENTIAL_REQUIRED_NAMESPACES.include?(namespace)
       invalid!("entry #{index} label must be a non-blank string") unless label.is_a?(String) && label.present?
       invalid!("entry #{index} url_template must be an https URL with #{PLACEHOLDER} only in the path or query") unless url_template.nil? || valid_url_template?(url_template)
 
@@ -83,14 +85,6 @@ module HmisExternalApis
       placeholders.positive? && "#{uri.path}?#{uri.query}".scan(token).size == placeholders
     rescue URI::InvalidURIError
       false
-    end
-
-    def reserved_namespaces
-      [
-        HmisExternalApis::AcHmis::Mci::SYSTEM_ID,
-        HmisExternalApis::AcHmis::WarehouseChangesJob::NAMESPACE,
-        HmisExternalApis::AcHmis::Mper::SYSTEM_ID,
-      ]
     end
 
     def invalid!(problem)

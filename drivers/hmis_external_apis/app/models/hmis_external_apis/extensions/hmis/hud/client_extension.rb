@@ -66,11 +66,12 @@ module HmisExternalApis
 
           # A configured namespace matches only clients in its type's data source
           private_class_method def self.client_ids_for_configured_external_id(text)
-            types = HmisExternalApis::ClientExternalIdConfiguration.new.types
+            configuration = HmisExternalApis::ClientExternalIdConfiguration.new
+            types = configuration.types
             return [] if types.empty?
 
             matches = HmisExternalApis::ExternalId.
-              where(source_type: sti_name, namespace: types.map(&:namespace), value: [text, text.upcase, text.downcase].uniq).
+              where(source_type: sti_name, namespace: configuration.namespaces, value: [text, text.upcase, text.downcase].uniq).
               pluck(:namespace, :source_id)
             return [] if matches.empty?
 

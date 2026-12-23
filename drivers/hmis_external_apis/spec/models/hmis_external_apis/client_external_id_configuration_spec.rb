@@ -119,6 +119,20 @@ RSpec.describe HmisExternalApis::ClientExternalIdConfiguration, type: :model do
       expect_misconfiguration([entry, entry(data_source_id: ds2.id)], /duplicate namespace/)
     end
 
+    it 'rejects a label repeated within a data source, ignoring case and extra spaces' do
+      expect_misconfiguration([entry, entry(namespace: 'legacy_b', label: ' legacy  id (a) ')], /duplicate label/)
+    end
+
+    it 'accepts the same label in different data sources' do
+      configure([entry, entry(data_source_id: ds2.id, namespace: 'legacy_b')])
+
+      expect(described_class.new.types.map(&:label)).to eq(['Legacy ID (A)', 'Legacy ID (A)'])
+    end
+
+    it 'rejects a url_template that is not a string' do
+      expect_misconfiguration([entry(url_template: 5)], /url_template/)
+    end
+
     [
       HmisExternalApis::AcHmis::Mci::SYSTEM_ID,
       HmisExternalApis::AcHmis::WarehouseChangesJob::NAMESPACE,
