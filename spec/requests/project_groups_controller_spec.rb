@@ -668,18 +668,17 @@ RSpec.describe ProjectGroupsController, type: :request do
     end
 
     it 'records which projects a save added or removed, and the user' do
-      PaperTrail.enabled = true
       before = project_group.projects.pluck(:id).sort
 
-      patch project_group_path(project_group), params: filters(included_coc_codes: ['XX-500'])
+      PaperTrailHelper.with_paper_trail do
+        patch project_group_path(project_group), params: filters(included_coc_codes: ['XX-500'])
+      end
 
       version = project_group.versions.reload.find { |v| v.changeset.key?('member_project_ids') }
       after = GrdaWarehouse::ProjectGroup.find(project_group.id).projects.pluck(:id).sort
       expect(after).not_to eq(before)
       expect(version.changeset['member_project_ids']).to eq([before, after])
       expect(version).to have_attributes(whodunnit: user.id.to_s, user_id: user.id)
-    ensure
-      PaperTrail.enabled = false
     end
 
     it 'still names the CoCs that saving would remove after a failed save' do

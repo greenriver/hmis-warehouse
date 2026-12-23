@@ -261,12 +261,7 @@ RSpec.describe GrdaWarehouse::ProjectGroup, type: :model do
   describe 'membership history' do
     let!(:project_group) { create :project_group, options: { project_ids: [project1.id, project2.id] } }
 
-    around do |example|
-      PaperTrail.enabled = true
-      example.run
-    ensure
-      PaperTrail.enabled = false
-    end
+    around { |example| PaperTrailHelper.with_paper_trail { example.run } }
 
     def membership_changes(group)
       group.versions.reload.filter_map { |version| version.changeset['member_project_ids'] }

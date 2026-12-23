@@ -21,7 +21,7 @@ This doc covers the warehouse `GrdaWarehouse::ProjectGroup`. HMIS has its own `H
 - **Options:** A group stores its definition in `options`, a serialized filter. The options can include projects picked by name, organizations, data sources, project types, and CoC codes. These choices add together: picking one project and the ES project type gives every emergency shelter plus that project. Excluded projects, project types, and CoC codes are removed afterward.
 - **Membership:** The group's projects are stored in the `project_project_groups` join table, rebuilt from the options by `ProjectGroup#maintain_projects!`.
 - **Maintenance:** `ProjectGroup#maintain_projects!` runs when a group is saved through the project group form. The hourly `MaintainProjectGroupListsJob` calls `ProjectGroup.maintain_project_lists!`, which rebuilds every group so that new projects that match a group's options are added.
-- **History:** When a rebuild or import changes a group's projects, `ProjectGroup#replace_projects!` saves a version of the group with the project IDs before and after, under `member_project_ids`. Versions saved by the hourly job have no user.
+- **History:** When a rebuild or import changes a group's projects, `ProjectGroup#replace_projects!` saves a version of the group with the project IDs before and after, under `member_project_ids`. Versions saved by the hourly job have no user. Deleting or restoring a project also takes it out of its groups or puts it back, but isn't recorded there.
 - **Import:** `ProjectGroup.import_csv` creates or replaces groups from a CSV or Excel file. Imported projects replace the group's projects picked by name.
 
 ## How Membership Is Resolved
