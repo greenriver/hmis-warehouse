@@ -237,7 +237,50 @@ RSpec.describe HmisExternalApis::ExternalId, type: :model do
       expect(results.to_a).to eq([enrollment])
     end
 
+    context 'when searching lists by a client ID' do
+      let!(:project) { create(:hmis_hud_project, data_source: ds1) }
+      let(:match) { holder('AB123') }
+      let(:other) { client_named('Zzother') }
+
+      it 'finds the enrollment of the client holding the ID' do
+        enrollment = create(:hmis_hud_enrollment, data_source: ds1, project: project, client: match)
+        create(:hmis_hud_enrollment, data_source: ds1, project: project, client: other)
+
+        results = Hmis::Hud::Enrollment.where(project_pk: project.id).matching_search_term('AB123'.dup)
+
+        expect(results.to_a).to eq([enrollment])
+      end
+
+      it 'finds the household of the client holding the ID' do
+        enrollment = create(:hmis_hud_enrollment, data_source: ds1, project: project, client: match)
+        create(:hmis_hud_enrollment, data_source: ds1, project: project, client: other)
+
+        results = Hmis::Hud::Household.where(data_source_id: ds1.id).client_matches_search_term('AB123')
+
+        expect(results.map(&:household_id)).to eq([enrollment.household_id])
+      end
+
+      it 'finds the CE referral of the client holding the ID' do
+        referral = create(:hmis_ce_referral, data_source: ds1, client: match)
+        create(:hmis_ce_referral, data_source: ds1, client: other)
+
+        expect(Hmis::Ce::Referral.matching_search_term('AB123').to_a).to eq([referral])
+      end
+    end
+
     context 'when MCI is enabled' do
+      it 'keeps an MCI ID out of the lookup SQL text' do
+        match = client_named('Zzmci')
+        create(:mci_external_id, source: match, value: '55501')
+        statements = []
+        collect = ->(*, payload) { statements << payload[:sql] }
+
+        results = ActiveSupport::Notifications.subscribed(collect, 'sql.active_record') { search('55501') }
+
+        expect(results).to eq([match])
+        expect(statements.grep(/"external_ids".*55501/)).to eq([])
+      end
+
       it 'finds a client by MCI ID and by MCI Unique ID' do
         mci_client = client_named('Zzmci')
         unique_client = client_named('Zzunique')

@@ -93,6 +93,15 @@ RSpec.describe Hmis::GraphqlController, type: :request do
       expect(ids).to eq(["client_id:#{client.id}", "personal_id:#{client.personal_id}", "warehouse_id:#{client.warehouse_id}", 'mci_id:'])
     end
 
+    it 'keeps the id of an MCI ID and lists it ahead of configured IDs' do
+      mci = create(:mci_external_id, source: client, value: '55501')
+      add_external_id('legacy_a', 'A1')
+
+      ids = client_payload['externalIds'].map { |entry| entry['id'] }
+
+      expect(ids).to eq(["client_id:#{client.id}", "personal_id:#{client.personal_id}", "warehouse_id:#{client.warehouse_id}", "mci_id:#{mci.value}", 'external_id:legacy_a:A1'])
+    end
+
     it 'omits unconfigured namespaces, types of another data source and types without IDs' do
       add_external_id('legacy_a', 'A1')
       add_external_id('legacy_other', 'X1')
@@ -111,21 +120,28 @@ RSpec.describe Hmis::GraphqlController, type: :request do
       expect(payload['externalIds'].map { |entry| entry['identifier'] }).to include('A1')
     end
 
-    it 'builds the configuration once for a request resolving several clients' do
+    it 'reads the configuration once for a request resolving several clients' do
       other = create(:hmis_hud_client, data_source: ds1, with_enrollment_at: p1)
       add_external_id('legacy_a', 'A1')
       add_external_id('legacy_a', 'A2', source: other)
-      expect(HmisExternalApis::ClientExternalIdConfiguration).to receive(:new).once.and_call_original
-
-      response, result = post_graphql(first: client.id, second: other.id) do
-        <<~GRAPHQL
-          query TwoClients($first: ID!, $second: ID!) {
-            first: client(id: $first) { externalIds { identifier } }
-            second: client(id: $second) { externalIds { identifier } }
-          }
-        GRAPHQL
+      reads = []
+      # Counts query cache hits too, so a re-read within the request is seen
+      collect = lambda do |*, payload|
+        reads << payload[:sql] if payload[:binds].to_a.any? { |bind| bind.try(:value) == HmisExternalApis::ClientExternalIdConfiguration::KEY }
       end
 
+      response, result = ActiveSupport::Notifications.subscribed(collect, 'sql.active_record') do
+        post_graphql(first: client.id, second: other.id) do
+          <<~GRAPHQL
+            query TwoClients($first: ID!, $second: ID!) {
+              first: client(id: $first) { externalIds { identifier } }
+              second: client(id: $second) { externalIds { identifier } }
+            }
+          GRAPHQL
+        end
+      end
+
+      expect(reads.size).to eq(1)
       expect(response.status).to eq(200), result.inspect
       identifiers = result['data'].values.map { |node| node['externalIds'].last['identifier'] }
       expect(identifiers).to eq(['A1', 'A2'])
