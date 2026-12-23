@@ -47,6 +47,11 @@ class UserGroup < ApplicationRecord
     where(source_id: nil)
   end
 
+  # System and source-backed groups are not managed through the admin group pages
+  def admin_editable?
+    !system? && source_id.nil?
+  end
+
   def self.system_user_group
     group = find_by(name: 'System User Group', system: true)
     return group if group.present?
@@ -69,8 +74,7 @@ class UserGroup < ApplicationRecord
   def add(users)
     # Force individual queries for paper_trail
     Array.wrap(users).uniq.each do |user|
-      member = user_group_members.with_deleted.where(user_id: user.id).first_or_create!
-      member.restore if member.deleted?
+      add_member(user)
 
       # Queue recomputation of external report access
       user.delay(queue: ENV.fetch('DJ_SHORT_QUEUE_NAME', :short_running)).populate_external_reporting_permissions!
@@ -80,7 +84,7 @@ class UserGroup < ApplicationRecord
   def remove(users)
     # Force individual queries for paper_trail
     Array.wrap(users).uniq.each do |user|
-      user_group_members.find_by(user_id: user.id)&.destroy
+      user_group_members.where(user_id: user.id).to_a.each(&:destroy)
       # Queue recomputation of external report access
       user.delay(queue: ENV.fetch('DJ_SHORT_QUEUE_NAME', :short_running)).populate_external_reporting_permissions!
     end
@@ -90,5 +94,17 @@ class UserGroup < ApplicationRecord
     return order(name: :asc).pluck(:name, :id) if include_system
 
     not_system.order(name: :asc).pluck(:name, :id)
+  end
+
+  # Restoring through paper_trail.update_columns records a version; Paranoia's restore does not
+  private def add_member(user)
+    return if user_group_members.exists?(user_id: user.id)
+
+    removed = user_group_members.only_deleted.where(user_id: user.id).order(:id).last
+    if removed
+      removed.paper_trail.update_columns('deleted_at' => nil, 'updated_at' => Time.current)
+    else
+      user_group_members.create!(user_id: user.id)
+    end
   end
 end

@@ -10,7 +10,7 @@
     %tbody
       - @access_controls.each do |acl|
         %tr
-          %td= link_to_if can_edit_users? && !acl.user_group.system?, acl.user_group.name, edit_admin_user_group_path(acl.user_group), target: :_blank
+          %td= link_to_if can_edit_users? && acl.user_group.admin_editable?, acl.user_group.name, edit_admin_user_group_path(acl.user_group), target: :_blank
           %td= link_to_if can_edit_roles? && !acl.role.system?, acl.role.name, edit_admin_role_path(acl.role), target: :_blank
           %td= link_to_if can_edit_collections? && !acl.collection.system?, acl.collection.name, edit_admin_collection_path(acl.collection), target: :_blank
 

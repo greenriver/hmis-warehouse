@@ -54,4 +54,56 @@ RSpec.describe UserGroup, type: :model do
       expect(user_group.users.reload.length).to be 2
     end
   end
+
+  describe 'membership history' do
+    around(:example) { |ex| PaperTrailHelper.with_paper_trail { ex.run } }
+
+    let(:editor) { create :user }
+
+    def member_versions
+      PaperTrail::Version.where(item_type: 'UserGroupMember', item_id: user_group.user_group_members.with_deleted.where(user_id: user_one.id).select(:id)).order(:id)
+    end
+
+    it 'records a version, attributed to the editor, when a removed member is added back' do
+      PaperTrail.request(whodunnit: editor.id.to_s) do
+        user_group.add(user_one)
+        user_group.remove(user_one)
+        user_group.add(user_one)
+      end
+
+      expect(member_versions.map(&:event)).to eq(['create', 'destroy', 'update'])
+      expect(member_versions.last.whodunnit).to eq(editor.id.to_s)
+      expect(member_versions.last.changeset['deleted_at'].last).to be_nil
+    end
+
+    it 'moves updated_at forward when a removed member is added back' do
+      user_group.add(user_one)
+      user_group.remove(user_one)
+      member = user_group.user_group_members.with_deleted.find_by!(user_id: user_one.id)
+      member.update_columns(updated_at: 2.days.ago)
+
+      user_group.add(user_one)
+
+      expect(member.reload.updated_at).to be_within(1.minute).of(Time.current)
+    end
+
+    it 'keeps one live row and writes no version when the user already has a live row beside a deleted one' do
+      user_group.add(user_one)
+      user_group.remove(user_one)
+      user_group.user_group_members.create!(user_id: user_one.id)
+
+      expect { user_group.add(user_one) }.not_to change(PaperTrail::Version, :count)
+
+      expect(user_group.user_group_members.where(user_id: user_one.id).count).to eq(1)
+    end
+
+    it 'removes every live row for the user' do
+      2.times { user_group.user_group_members.create!(user_id: user_one.id) }
+
+      user_group.remove(user_one)
+
+      expect(user_group.user_group_members.where(user_id: user_one.id)).to be_empty
+      expect(member_versions.map(&:event)).to eq(['create', 'create', 'destroy', 'destroy'])
+    end
+  end
 end

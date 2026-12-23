@@ -43,6 +43,31 @@ RSpec.describe HmisAdmin::UsersController, :jwt_only, type: :request do
       end
     end
 
+    context 'removing a user group' do
+      around { |example| PaperTrailHelper.with_paper_trail { example.run } }
+
+      let!(:kept_group) { create(:hmis_user_group) }
+      let!(:removed_group) { create(:hmis_user_group) }
+
+      before do
+        kept_group.add(target)
+        removed_group.add(target)
+      end
+
+      it 'soft-deletes only the removed membership and records a destroy version' do
+        kept = kept_group.user_group_members.sole
+        removed = removed_group.user_group_members.sole
+
+        patch hmis_admin_user_path(target), params: { user: { user_group_ids: ['', kept_group.id] } }
+
+        memberships = Hmis::UserGroupMember.with_deleted.where(user_id: target.id)
+        expect(memberships.only_deleted).to contain_exactly(removed)
+        expect(memberships.without_deleted).to contain_exactly(kept)
+        expect(removed.versions.reload.map(&:event)).to eq(['create', 'destroy'])
+        expect(kept.versions.reload.map(&:event)).to eq(['create'])
+      end
+    end
+
     context 'copying groups from another user' do
       let!(:source_user) { create(:acl_user, first_name: 'Source', last_name: 'User') }
       let!(:source_group) { create(:hmis_user_group) }
