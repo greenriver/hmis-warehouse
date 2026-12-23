@@ -8,6 +8,9 @@
 
 module ClientSearchUtil
   class NameSearch
+    # Above any name similarity score, so an exact external ID match sorts first
+    EXTERNAL_ID_SCORE = 100
+
     # Hmis::Hud::Client.matching_search_term(term).pluck(:id, :search_name_full, Arel.sql('ROUND(names.search_score * 100)')).take(20)
     def self.perform(...)
       new.perform(...)
@@ -19,22 +22,24 @@ module ClientSearchUtil
 
     # @param term [String]
     # @param clients [ClientScope]
-    def perform_as_joinable_query(term:, clients:)
+    # @param external_id_client_ids [Array<Integer>] clients to match regardless of name, from within clients
+    def perform_as_joinable_query(term:, clients:, external_id_client_ids: [])
       term = normalize_search_term(term)
-      return nil unless term
+      return nil unless term || external_id_client_ids.any?
 
-      results = filter_clients(term, clients)
+      results = filter_clients(term, clients, external_id_client_ids)
       results.select(Arel.sql('"Client"."id" AS client_id, "search_score" AS score'))
     end
 
     # @param term [String]
     # @param clients [ClientScope]
     # @param sorted [Boolean]
-    def perform(term:, clients:, sorted:)
+    # @param external_id_client_ids [Array<Integer>] clients to match regardless of name, from within clients
+    def perform(term:, clients:, sorted:, external_id_client_ids: [])
       term = normalize_search_term(term)
-      return clients.none unless term
+      return clients.none unless term || external_id_client_ids.any?
 
-      results = filter_clients(term, clients)
+      results = filter_clients(term, clients, external_id_client_ids)
       results = results.order(Arel.sql('search_score DESC'), :id) if sorted
       results
     end
@@ -52,7 +57,29 @@ module ClientSearchUtil
       @term = term.slice(0, 100)
     end
 
-    def filter_clients(original_term, scope)
+    def filter_clients(term, scope, external_id_client_ids)
+      # term is nil when it is too short for name search
+      queries_sql = term ? name_queries(term).map(&:to_sql) : []
+      queries_sql << external_id_query_sql(external_id_client_ids) if external_id_client_ids.any?
+
+      # union of matches and scores for all term variants
+      name_scope_sql = queries_sql.map { |query_sql| "(#{query_sql})" }.join(' UNION ALL ')
+
+      sql = <<~SQL
+        JOIN (
+          SELECT client_id, MAX(search_score) as search_score FROM (#{name_scope_sql}) names GROUP BY 1
+        ) names ON "Client".id = names.client_id
+      SQL
+      scope.joins(sql)
+    end
+
+    def external_id_query_sql(client_ids)
+      id_list = client_ids.map { |id| Integer(id) }.join(',')
+
+      "SELECT unnest(ARRAY[#{id_list}]::bigint[]) AS client_id, #{EXTERNAL_ID_SCORE} AS search_score"
+    end
+
+    def name_queries(original_term)
       # Remove diacritics after we expand variants. If a word has diacritic, the
       # nickname map probably wouldn't be helpful since it's only english names
       variants = expand_nicknames(original_term).map do |variant|
@@ -80,17 +107,7 @@ module ClientSearchUtil
         )
       end
 
-      # union of matches and scores for all term variants
-      name_scope_sql = name_queries.compact.map do |query|
-        "(#{query.to_sql})"
-      end.join(' UNION ALL ')
-
-      sql = <<~SQL
-        JOIN (
-          SELECT client_id, MAX(search_score) as search_score FROM (#{name_scope_sql}) names GROUP BY 1
-        ) names ON "Client".id = names.client_id
-      SQL
-      scope.joins(sql)
+      name_queries
     end
 
     def term_score_sql(term, term_weight:)

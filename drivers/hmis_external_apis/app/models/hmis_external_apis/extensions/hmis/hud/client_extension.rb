@@ -46,12 +46,50 @@ module HmisExternalApis
 
           # Used by ClientSearch concern
           def self.search_by_external_id(where, text)
-            eid_t = HmisExternalApis::ExternalId.arel_table
-            matches_external_value = eid_t[:source_type].eq(sti_name).and(eid_t[:value].eq(text))
-            client_ids = HmisExternalApis::ExternalId.where(matches_external_value).pluck(:source_id)
+            client_ids = client_ids_for_external_id(text)
             return where unless client_ids.any?
 
             where.or(arel_table[:id].in(client_ids))
+          end
+
+          # IDs of clients in the current relation that hold text as an external ID.
+          # Lookups use hash conditions so the value stays a bound parameter, out of logged SQL.
+          #
+          # @param text [String] search term
+          # @param include_mci [Boolean] also match the MCI namespaces, for alphanumeric terms when MCI is enabled
+          # @return [Array<Integer>]
+          def self.client_ids_for_external_id(text, include_mci: true)
+            ids = client_ids_for_configured_external_id(text)
+            ids |= client_ids_for_mci_external_id(text) if include_mci
+            ids
+          end
+
+          # A configured namespace matches only clients in its type's data source
+          private_class_method def self.client_ids_for_configured_external_id(text)
+            types = HmisExternalApis::ClientExternalIdConfiguration.new.types
+            return [] if types.empty?
+
+            matches = HmisExternalApis::ExternalId.
+              where(source_type: sti_name, namespace: types.map(&:namespace), value: [text, text.upcase, text.downcase].uniq).
+              pluck(:namespace, :source_id)
+            return [] if matches.empty?
+
+            data_source_ids = types.to_h { |type| [type.namespace, type.data_source_id] }
+            allowed = matches.to_set { |namespace, client_id| [client_id, data_source_ids.fetch(namespace)] }
+            all.where(id: matches.map(&:last)).pluck(:id, :data_source_id).
+              filter_map { |pair| pair.first if allowed.include?(pair) }.
+              uniq
+          end
+
+          private_class_method def self.client_ids_for_mci_external_id(text)
+            return [] unless text.match?(/\A[[[:alnum:]]-]+\z/) && HmisExternalApis::AcHmis::Mci.enabled?
+
+            client_ids = HmisExternalApis::ExternalId.
+              where(source_type: sti_name, namespace: HmisExternalApis::ExternalId::MCI_NAMESPACES, value: text).
+              pluck(:source_id)
+            return [] if client_ids.empty?
+
+            all.where(id: client_ids).pluck(:id).uniq
           end
 
           def mci_cleared?

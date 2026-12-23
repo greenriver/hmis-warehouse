@@ -424,6 +424,85 @@ RSpec.describe Hmis::GraphqlController, type: :request do
     end
   end
 
+  describe 'search by configured external ID' do
+    let!(:configuration) do
+      AppConfigProperty.create!(
+        key: HmisExternalApis::ClientExternalIdConfiguration::KEY,
+        value: [{ 'data_source_id' => ds1.id, 'namespace' => 'legacy_a', 'label' => 'Legacy ID (A)' }],
+      )
+    end
+
+    let(:omni_query) do
+      <<~GRAPHQL
+        query ClientOmniSearch($textSearch: String!) {
+          clientOmniSearch(textSearch: $textSearch) {
+            nodes {
+              id
+            }
+          }
+        }
+      GRAPHQL
+    end
+
+    def client_holding(value, project:, last_name: 'Zzholder')
+      client = create(:hmis_hud_client, data_source: ds1, first_name: 'Quentin', last_name: last_name, with_enrollment_at: project)
+      create(:legacy_external_id, source: client, value: value) if value
+      client
+    end
+
+    {
+      'clientSearch' => ->(spec, term) { spec.post_graphql(input: { text_search: term }) { spec.query } },
+      'clientOmniSearch' => ->(spec, term) { spec.post_graphql(text_search: term) { spec.omni_query } },
+    }.each do |field, request|
+      context "with #{field}" do
+        define_method(:found_ids) do |term|
+          response, result = request.call(self, term)
+          expect(response.status).to eq(200), result.inspect
+          result.dig('data', field, 'nodes').map { |node| node['id'].to_i }
+        end
+
+        it 'returns a client only to a user who can view them' do
+          client = client_holding('48481', project: p2)
+
+          expect(found_ids('48481')).to eq([])
+
+          create_access_control(hmis_user, p2)
+          expect(found_ids('48481')).to eq([client.id])
+        end
+
+        it 'returns a visible name match and omits a hidden client holding the name as an ID' do
+          visible = client_holding(nil, project: p1, last_name: 'Smith')
+          client_holding('SMITH', project: p2)
+
+          expect(found_ids('smith')).to eq([visible.id])
+        end
+
+        it 'finds a two-letter ID only for a client the user can view' do
+          visible = client_holding('QY', project: p1)
+          client_holding('QZ', project: p2)
+
+          expect(found_ids('qy')).to eq([visible.id])
+          expect(found_ids('qz')).to eq([])
+        end
+
+        context 'for a restricted client' do
+          let!(:restricted) { client_holding('SMITH', project: p1).tap { |c| c.mark_as_restricted!(user: hmis_user) } }
+
+          it 'returns the client to a user who can view restricted clients' do
+            expect(found_ids('smith')).to eq([restricted.id])
+          end
+
+          it 'omits the client, and keeps the name match, for a user who cannot view restricted clients' do
+            visible = client_holding(nil, project: p1, last_name: 'Smith')
+            remove_permissions(access_control, :can_view_restricted_clients)
+
+            expect(found_ids('smith')).to eq([visible.id])
+          end
+        end
+      end
+    end
+  end
+
   # Search query tracking is tested for each input type above in the 'should search' examples.
   # Here, just test the behavior when there is an existing search query.
   describe 'searching with existing search query' do

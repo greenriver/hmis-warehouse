@@ -75,23 +75,18 @@ module ClientSearch
         where = sa[:id].in(client_ids)
       else
         # NOTE: per discussion with Gig, only numeric IDs are in use at this time, commenting this out for now
-        ## At this point, term could be an alpha-numeric ID or a human name. To avoid having to combine fuzzy name
-        ## search with these other conditions, first check if the term matches external ids. If no matches are
-        ## found, we do an early return with name-search results.
-        matches_external_ids = false
-        unless matches_external_ids
-          # short circuit the rest of search. Since no external IDS are found, this seems to be free text and we can just return
-          # name search results
-          name_search_scope = name_and_ssn_filter ? where(name_and_ssn_filter) : self
-          return ClientSearchUtil::NameSearch.perform_as_joinable_query(term: text, clients: name_search_scope) if resolve_for_join_query
+        ## At this point, term could be an alpha-numeric ID or a human name. Name search returns name matches along
+        ## with exact matches on configured external ID types.
+        name_search_scope = name_and_ssn_filter ? where(name_and_ssn_filter) : self
+        external_id_client_ids = respond_to?(:client_ids_for_external_id) ? name_search_scope.client_ids_for_external_id(text, include_mci: false) : []
+        return ClientSearchUtil::NameSearch.perform_as_joinable_query(term: text, clients: name_search_scope, external_id_client_ids: external_id_client_ids) if resolve_for_join_query
 
-          return ClientSearchUtil::NameSearch.perform(term: text, clients: name_search_scope, sorted: sorted)
-        end
+        return ClientSearchUtil::NameSearch.perform(term: text, clients: name_search_scope, sorted: sorted, external_id_client_ids: external_id_client_ids)
       end
 
       # dummy condition to start the OR chain. This method needs refactoring
       where ||= never_cond
-      where = search_by_external_id(where, text) if alpha_numeric && respond_to?(:search_by_external_id) && HmisExternalApis::AcHmis::Mci.enabled?
+      where = search_by_external_id(where, text) if respond_to?(:search_by_external_id)
 
       results = nil
       if numeric && term_is_possibly_pk
