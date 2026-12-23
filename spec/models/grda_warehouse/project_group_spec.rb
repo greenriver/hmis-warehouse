@@ -258,6 +258,62 @@ RSpec.describe GrdaWarehouse::ProjectGroup, type: :model do
     end
   end
 
+  describe 'membership history' do
+    let!(:project_group) { create :project_group, options: { project_ids: [project1.id, project2.id] } }
+
+    around do |example|
+      PaperTrail.enabled = true
+      example.run
+    ensure
+      PaperTrail.enabled = false
+    end
+
+    def membership_changes(group)
+      group.versions.reload.filter_map { |version| version.changeset['member_project_ids'] }
+    end
+
+    it 'records the project ids before and after a change, and who made it' do
+      project_group.maintain_projects!
+      project_group.update!(options: { project_ids: [project2.id, project3.id] })
+
+      PaperTrail.request(whodunnit: '42') { project_group.maintain_projects! }
+
+      expect(membership_changes(project_group)).to eq(
+        [
+          [[], [project1.id, project2.id].sort],
+          [[project1.id, project2.id].sort, [project2.id, project3.id].sort],
+        ],
+      )
+      expect(project_group.versions.last).to have_attributes(event: 'update', whodunnit: '42')
+    end
+
+    it 'records a project the scheduled rebuild adds, and nothing when the projects are unchanged' do
+      organization = create(:grda_warehouse_hud_organization)
+      attributes = { OrganizationID: organization.OrganizationID, ProjectType: 1 }
+      original = create(:grda_warehouse_hud_project, **attributes)
+      project_group.update!(options: { project_type_numbers: [1] })
+      described_class.maintain_project_lists!
+      added = create(:grda_warehouse_hud_project, **attributes)
+
+      expect { 2.times { described_class.maintain_project_lists! } }.
+        to change { membership_changes(project_group).count }.by(1)
+      expect(membership_changes(project_group).last).to eq([[original.id], [original.id, added.id].sort])
+    end
+
+    it 'records an import as one change' do
+      project_group.maintain_projects!
+      csv = CSV.generate do |rows|
+        rows << described_class.expected_csv_headers
+        rows << [project_group.name, project3.ProjectName, project3.ProjectID, project3.data_source_id]
+      end
+      file = instance_double(ActionDispatch::Http::UploadedFile, content_type: 'text/csv', read: csv)
+
+      expect { described_class.import_csv(file) }.
+        to change { membership_changes(project_group).count }.by(1)
+      expect(membership_changes(project_group).last).to eq([[project1.id, project2.id].sort, [project3.id]])
+    end
+  end
+
   describe 'Initial import' do
     before do
       file = Rack::Test::UploadedFile.new('spec/fixtures/files/project_groups/project_group_import.xlsx', 'application/xlsx')
