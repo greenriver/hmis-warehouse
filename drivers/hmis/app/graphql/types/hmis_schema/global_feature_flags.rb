@@ -43,11 +43,7 @@ module Types
     end
 
     def client_external_id_labels
-      client_external_id_configuration.types_for(current_user.hmis_data_source_id).map(&:label)
-    rescue HmisExternalApis::ClientExternalIdConfiguration::Misconfiguration => e
-      # Every page loads these flags, so report the problem and leave the labels out
-      Sentry.capture_exception(e)
-      []
+      client_external_id_types_for(current_user.hmis_data_source_id).map(&:label)
     end
   end
 end

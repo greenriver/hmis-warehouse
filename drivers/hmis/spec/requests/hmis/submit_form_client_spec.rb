@@ -84,6 +84,32 @@ RSpec.describe 'SubmitForm for Client', type: :request do
     end.to change(c1, :first_name).to('First').and change(c1, :last_name).to('Last')
   end
 
+  context 'when the external ID configuration is invalid' do
+    before do
+      AppConfigProperty.create!(key: HmisExternalApis::ClientExternalIdConfiguration::KEY, value: [{ 'data_source_id' => ds1.id, 'namespace' => 'legacy_a' }])
+    end
+
+    let(:mutation) do
+      <<~GRAPHQL
+        mutation SubmitForm($input: SubmitFormInput!) {
+          submitForm(input: $input) {
+            record {
+              ... on Client { id externalIds { type } }
+            }
+            #{error_fields}
+          }
+        }
+      GRAPHQL
+    end
+
+    it 'saves a new client and returns its built-in IDs' do
+      record = nil
+
+      expect { record, = submit_form(input, mutation: mutation) }.to change(Hmis::Hud::Client, :count).by(1)
+      expect(record['externalIds'].map { |entry| entry['type'] }).to eq(['CLIENT_ID', 'PERSONAL_ID', 'WAREHOUSE_ID'])
+    end
+  end
+
   context 'when user lacks can_edit_clients permission' do
     before { remove_permissions(access_control, :can_edit_clients) }
 

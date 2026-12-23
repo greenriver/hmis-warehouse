@@ -182,7 +182,7 @@ module Types
     end
 
     def external_ids
-      types = client_external_id_configuration.types_for(object.data_source_id)
+      types = client_external_id_types_for(object.data_source_id)
       collection = Hmis::Hud::ClientExternalIdentifierCollection.new(
         client: object,
         ac_hmis_mci_ids: load_ar_association(object, :ac_hmis_mci_ids),

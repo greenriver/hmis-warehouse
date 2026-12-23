@@ -148,6 +148,30 @@ RSpec.describe Hmis::GraphqlController, type: :request do
     end
   end
 
+  describe 'Client.externalIds with an invalid configuration' do
+    before { configure_types([configured_types.first, { 'data_source_id' => ds1.id, 'namespace' => 'legacy_b' }]) }
+
+    it 'returns the built-in IDs for two clients and reports the configuration once' do
+      other = create(:hmis_hud_client, data_source: ds1, with_enrollment_at: p1)
+      add_external_id('legacy_a', 'A1')
+      add_external_id('legacy_a', 'A2', source: other)
+      expect(Sentry).to receive(:capture_exception).once.with(an_instance_of(HmisExternalApis::ClientExternalIdConfiguration::Misconfiguration))
+
+      response, result = post_graphql(first: client.id, second: other.id) do
+        <<~GRAPHQL
+          query TwoClients($first: ID!, $second: ID!) {
+            first: client(id: $first) { externalIds { type } }
+            second: client(id: $second) { externalIds { type } }
+          }
+        GRAPHQL
+      end
+
+      expect(response.status).to eq(200), result.inspect
+      types = result['data'].values.map { |node| node['externalIds'].map { |entry| entry['type'] } }
+      expect(types).to eq([['CLIENT_ID', 'PERSONAL_ID', 'WAREHOUSE_ID']] * 2)
+    end
+  end
+
   describe 'Client.externalIds without configured types' do
     it "does not load the client's full external ID list" do
       add_external_id('legacy_a', 'A1')

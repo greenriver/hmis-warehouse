@@ -450,6 +450,16 @@ RSpec.describe Hmis::GraphqlController, type: :request do
       client
     end
 
+    context 'when the configuration is invalid' do
+      let!(:configuration) do
+        AppConfigProperty.create!(key: HmisExternalApis::ClientExternalIdConfiguration::KEY, value: [{ 'data_source_id' => ds1.id, 'namespace' => 'legacy_a' }])
+      end
+
+      it 'returns the configuration error for a text search' do
+        expect_gql_error post_graphql(input: { text_search: 'smith' }) { query }, message: HmisExternalApis::ClientExternalIdConfiguration::KEY
+      end
+    end
+
     {
       'clientSearch' => ->(spec, term) { spec.post_graphql(input: { text_search: term }) { spec.query } },
       'clientOmniSearch' => ->(spec, term) { spec.post_graphql(text_search: term) { spec.omni_query } },
