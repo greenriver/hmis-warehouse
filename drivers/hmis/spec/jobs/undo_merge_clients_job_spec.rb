@@ -236,7 +236,7 @@ RSpec.describe Hmis::UndoMergeClientsJob, type: :job do
     end
 
     it 'moves nothing on a dry run' do
-      expect { undo(dry_run: true) }.not_to change { ids_of(retained_client).sort }
+      expect { undo(dry_run: true) }.not_to(change { ids_of(retained_client).sort })
       expect(ids_of(deleted_client)).to eq([])
     end
 

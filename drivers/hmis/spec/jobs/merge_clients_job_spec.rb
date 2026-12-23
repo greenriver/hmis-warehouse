@@ -674,7 +674,7 @@ RSpec.describe Hmis::MergeClientsJob, type: :model do
             PaperTrailHelper.with_paper_trail do
               expect { merge }.to change { record2.versions.where(event: 'update').count }.by(1).
                 and change { other2.versions.where(event: 'update').count }.by(1).
-                and not_change { record1.versions.count }
+                and(not_change { record1.versions.count })
             end
           end
 
