@@ -94,6 +94,9 @@ class OneTimeClientExternalIdMigration20261223
     end
     report(cded, summary)
     summary
+  ensure
+    # An error report from this task needs only the exception, not the run's SQL breadcrumbs
+    Sentry.get_current_scope.clear_breadcrumbs if Sentry.initialized?
   end
 
   private

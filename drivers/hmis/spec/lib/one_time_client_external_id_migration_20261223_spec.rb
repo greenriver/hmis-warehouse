@@ -8,6 +8,7 @@
 
 require 'rails_helper'
 require 'rake'
+require_relative '../support/sentry_capture'
 
 # The class is defined in the rake file, which Zeitwerk doesn't autoload. Load it once here;
 # re-loading per example would redefine its constants.
@@ -288,6 +289,53 @@ RSpec.describe OneTimeClientExternalIdMigration20261223 do
         printed.include?("Committed 1 external IDs with created_at #{created_at}") && !printed.include?('70707070707')
       end,
     ).to_stdout
+  end
+
+  describe 'error reports' do
+    include_context 'sentry capture'
+
+    let(:first_value) { SecureRandom.random_number(10**10...10**11).to_s }
+    let(:second_value) { SecureRandom.random_number(10**10...10**11).to_s }
+
+    before do
+      add_value(client, first_value)
+      add_value(client, second_value)
+      # Leave only what the run itself records
+      Sentry.get_current_scope.clear_breadcrumbs
+    end
+
+    # Reports a task error the way `rails <task>` does
+    def report_as_rake(error)
+      expect { Rake::Application.new.display_error_message(error) }.to output.to_stderr
+    end
+
+    it 'reports an insert conflict without ID values' do
+      third_client = create(:hmis_hud_client, data_source: data_source)
+      conflict = -> { create(:legacy_external_id, source: third_client, value: second_value) }
+      Sentry.get_current_scope.clear_breadcrumbs
+
+      expect { after_first_insert(conflict) { migration(batch_size: 1).run! } }.
+        to raise_error(described_class::InsertFailed) { |error| report_as_rake(error) }
+
+      expect(sentry_events.size).to eq(1)
+      expect(sentry_payload).to include('InsertFailed')
+      expect(sentry_payload).not_to include(first_value)
+      expect(sentry_payload).not_to include(second_value)
+    end
+
+    it 'reports a cleanup failure without ID values' do
+      fail_cleanup = -> { allow(HmisExternalApis::ExternalId).to receive(:for_clients).and_raise(ActiveRecord::ConnectionNotEstablished) }
+
+      expect do
+        expect { after_first_insert(fail_cleanup, sql_prefix: 'RELEASE SAVEPOINT') { migration.run! } }.
+          to raise_error(ActiveRecord::ConnectionNotEstablished) { |error| report_as_rake(error) }
+      end.to output.to_stdout
+
+      expect(sentry_events.size).to eq(1)
+      expect(sentry_payload).to include('ConnectionNotEstablished')
+      expect(sentry_payload).not_to include(first_value)
+      expect(sentry_payload).not_to include(second_value)
+    end
   end
 
   describe '.parse_namespaces' do
