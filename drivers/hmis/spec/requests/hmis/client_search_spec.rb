@@ -9,6 +9,7 @@
 require 'rails_helper'
 require_relative 'login_and_permissions'
 require_relative '../../support/hmis_base_setup'
+require_relative '../../support/sentry_capture'
 
 ## Request spec for the clientSearch GraphQL endpoint.
 # Covers:
@@ -457,6 +458,56 @@ RSpec.describe Hmis::GraphqlController, type: :request do
 
       it 'returns the configuration error for a text search' do
         expect_gql_error post_graphql(input: { text_search: 'smith' }) { query }, message: HmisExternalApis::ClientExternalIdConfiguration::KEY
+      end
+
+      describe 'error reports' do
+        include_context 'sentry capture'
+
+        # Lower case, so a match doesn't depend on how a query cases the term
+        let(:first_name) { "qa#{SecureRandom.alphanumeric(10).downcase}" }
+        let(:last_name) { "zz#{SecureRandom.alphanumeric(10).downcase}" }
+        let!(:named_client) { create(:hmis_hud_client, data_source: ds1, first_name: first_name, last_name: last_name, with_enrollment_at: p1) }
+
+        # Leave only what the request itself records
+        def clear_setup_breadcrumbs
+          Sentry.get_current_scope.clear_breadcrumbs
+        end
+
+        def expect_one_report_without(*terms)
+          expect(sentry_events.size).to eq(1)
+          expect(sentry_payload).to include('ClientExternalIdConfiguration::Misconfiguration')
+          terms.each { |term| expect(sentry_payload.downcase).not_to include(term) }
+        end
+
+        it 'reports a failed text search without the search term' do
+          clear_setup_breadcrumbs
+
+          response, result = post_graphql(input: { text_search: last_name }) { query }
+
+          expect(response.status).to eq(500), result.inspect
+          expect_one_report_without(last_name)
+        end
+
+        it 'reports the configuration error of a field search without the search terms' do
+          clear_setup_breadcrumbs
+
+          response, result = post_graphql(input: { first_name: first_name, last_name: last_name }) do
+            <<~GRAPHQL
+              query ClientSearch($input: ClientSearchInput!) {
+                clientSearch(input: $input) {
+                  nodes {
+                    id
+                    externalIds { identifier }
+                  }
+                }
+              }
+            GRAPHQL
+          end
+
+          expect(response.status).to eq(200), result.inspect
+          expect(result.dig('data', 'clientSearch', 'nodes').map { |node| node['id'] }).to eq([named_client.id.to_s])
+          expect_one_report_without(first_name, last_name)
+        end
       end
     end
 

@@ -149,6 +149,7 @@ RSpec.describe HmisExternalApis::ClientExternalIdConfiguration, type: :model do
       'no placeholder' => 'https://example.com/c',
       'the placeholder in the host' => 'https://{value}.example.com/',
       'the placeholder in the host and the path' => 'https://{value}.example.com/{value}',
+      "the parser's stand-in text in the path" => 'https://{value}.example.com/external-id-value',
       'the placeholder in the fragment' => "https://example.com/c\#{value}",
       'user info' => 'https://good.org@other.org/{value}',
       'no host' => 'https:///x/{value}',

@@ -78,6 +78,8 @@ module HmisExternalApis
 
       # URI rejects braces, so parse with a stand-in token
       token = 'external-id-value'
+      return false if template.include?(token)
+
       uri = URI.parse(template.gsub(PLACEHOLDER, token))
       return false unless uri.is_a?(URI::HTTPS) && uri.host.present? && uri.userinfo.nil?
 
@@ -88,6 +90,8 @@ module HmisExternalApis
     end
 
     def invalid!(problem)
+      # The report needs only the exception, not the request's earlier breadcrumbs
+      Sentry.get_current_scope.clear_breadcrumbs if Sentry.initialized?
       raise Misconfiguration, "#{KEY}: #{problem}"
     end
   end
