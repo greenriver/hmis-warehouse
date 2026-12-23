@@ -37,4 +37,53 @@ RSpec.describe HmisExternalApis::ExternalId, type: :model do
       expect(results).to be_empty
     end
   end
+
+  describe 'rows without a remote credential' do
+    let(:other_client) { create :hmis_hud_client, data_source: ds1 }
+
+    it 'keeps several values in one namespace for a client' do
+      create(:legacy_external_id, source: client, value: '111')
+      create(:legacy_external_id, source: client, value: '222')
+
+      expect(client.external_ids.pluck(:value)).to contain_exactly('111', '222')
+    end
+
+    it 'rejects a value another client holds in the same namespace' do
+      create(:legacy_external_id, source: client, value: '111')
+
+      expect { create(:legacy_external_id, source: other_client, value: '111') }.to raise_error(ActiveRecord::RecordNotUnique)
+    end
+
+    it 'saves a value another client holds in a different namespace' do
+      create(:legacy_external_id, source: client, value: '111')
+      create(:legacy_external_id, source: other_client, value: '111', namespace: 'legacy_b')
+
+      expect(other_client.external_ids.pluck(:namespace, :value)).to eq([['legacy_b', '111']])
+    end
+
+    [
+      HmisExternalApis::AcHmis::Mci::SYSTEM_ID,
+      HmisExternalApis::AcHmis::WarehouseChangesJob::NAMESPACE,
+      HmisExternalApis::AcHmis::Mper::SYSTEM_ID,
+    ].each do |namespace|
+      it "requires a remote credential for #{namespace}" do
+        record = build(:external_id, source: client, namespace: namespace)
+
+        expect(record).to be_invalid
+        expect(record.errors.attribute_names).to eq([:remote_credential])
+      end
+    end
+  end
+
+  describe '.non_mci' do
+    it 'returns every row outside the MCI namespaces, including rows without a namespace' do
+      create(:mci_external_id, source: client)
+      create(:mci_unique_id_external_id, source: client)
+      legacy = create(:legacy_external_id, source: client)
+      unnamespaced = create(:external_id, source: client)
+      expect(unnamespaced.namespace).to be_nil
+
+      expect(described_class.non_mci).to contain_exactly(legacy, unnamespaced)
+    end
+  end
 end
