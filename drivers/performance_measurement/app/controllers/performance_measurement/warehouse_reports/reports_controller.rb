@@ -12,6 +12,7 @@ module PerformanceMeasurement::WarehouseReports
     include AjaxModalRails::Controller
     include ArelHelper
     include BaseFilters
+    helper StructuredDataHelper
     include ActionView::Helpers::NumberHelper
 
     before_action :require_can_access_some_version_of_clients!, only: [:clients]
@@ -95,7 +96,7 @@ module PerformanceMeasurement::WarehouseReports
     def clients
       @key = params[:key].to_sym
       respond_to do |format|
-        format.html {}
+        format.html { preload_bed_detail_projects }
         format.xlsx do
           filename = "#{@report.detail_title_for(@key).tr(' ', '-').tr(',', '')}-#{Date.current.to_fs(:db)}.xlsx"
           headers['Content-Disposition'] = "attachment; filename=#{filename}"
@@ -190,7 +191,10 @@ module PerformanceMeasurement::WarehouseReports
         value = cell.detect { |m| m.key?(project_id.to_s) }.try(:[], project_id.to_s)
         return value if value.present?
       end
-      return view_context.content_tag(:pre, JSON.pretty_generate(cell)) if cell.is_a?(Array) || cell.is_a?(Hash)
+      return view_context.structured_data_cell(bed_detail_rows.rows(cell)) if key.to_s.include?('bed_details') && cell.is_a?(Array)
+
+      table = view_context.structured_data_cell(cell)
+      return table if table
       return view_context.yes_no(cell) if cell.in?([true, false])
 
       case key.to_s
@@ -205,6 +209,16 @@ module PerformanceMeasurement::WarehouseReports
       end
     end
     helper_method :formatted_cell
+
+    private def preload_bed_detail_projects
+      columns = @report.detail_headers(key: @key).keys.select { |k| k.include?('bed_details') }
+      clients = @report.clients_for_question(@key, :reporting, project_id: params[:project_id])
+      bed_detail_rows.preload(clients.flat_map { |client| columns.map { |column| client[column] } })
+    end
+
+    private def bed_detail_rows
+      @bed_detail_rows ||= PerformanceMeasurement::BedDetailRows.new(user: current_user)
+    end
 
     def path_to_report
       performance_measurement_warehouse_reports_report_path(@report)

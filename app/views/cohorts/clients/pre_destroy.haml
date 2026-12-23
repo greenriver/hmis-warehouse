@@ -1,5 +1,5 @@
 - content_for :modal_title do
-  Removing #{@client.pii_provider(user: current_user).full_name} from #{}
+  Removing #{@client.pii_provider(user: current_user).full_name} from #{@cohort.name}
 = simple_form_for @client, url: cohort_cohort_client_path(@cohort, @client), method: :delete do |f|
   = f.input :reason, collection: @client.class.available_removal_reasons, include_blank: false
   .text-right

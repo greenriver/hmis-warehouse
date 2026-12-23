@@ -149,3 +149,8 @@ table.table-fixed thead .dt-ordering-asc,
 table.table-fixed thead .dt-ordering-desc {
   position: sticky;
 }
+
+// Labels in a structured data label/value table wrap, but not down to one word per line
+.c-table__field-label {
+  min-width: 12rem;
+}

@@ -33,7 +33,7 @@
         - if GrdaWarehouse::Hud::Project.includes_verified_days_homeless.exists?
           .client__days-including-overrides.mt-2
             = "#{number_with_delimiter(@client.processed_service_history&.days_homeless_plus_overrides) || 0} including verified days"
-            %i.icon-info{data: { 'bs-toggle' => :tooltip, 'bs-title' => 'Days in ES, SO, or SH with no overlapping TH or PH after move-in date including any days in projects marked as providing additional verified days homeless'}}
+            %i.icon-info{data: { 'bs-toggle' => :tooltip, 'bs-title' => 'Days in ES, SO, SH, or TH with no overlapping PH after move-in date, plus any days in projects marked as providing additional verified days homeless'}}
 
       %li
         %h4 Veteran

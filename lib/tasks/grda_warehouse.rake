@@ -376,10 +376,16 @@ namespace :grda_warehouse do
     end
 
     if HmisEnforcement.hmis_enabled? && GrdaWarehouse::DataSource.hmis.exists? && Hmis::Ce.configuration.enabled?
+      # Safety net for the self-scheduling CE processors. Once running, each job reschedules itself,
+      # but a worker killed mid-run leaves its delayed_jobs row locked and the chain stalls.
+      # ensure_running reclaims such dead rows in place, and enqueues a new job if none is pending.
+      # ProcessClientsJob handles fast client processing on a short interval.
       safely_execute do
-        # enqueue CE client processors if they're not already running. Once enqueued it should self-sustain
-        # ProcessClientsJob handles fast client processing on a short interval
-        Hmis::Ce::ProcessClientsJob.enqueue_if_not_already_running(wait_time: 2.minutes)
+        Hmis::Ce::ProcessClientsJob.ensure_running(wait_time: 2.minutes)
+      end
+      # ProcessPoolsJob is only enqueued when dirty pools exist.
+      safely_execute do
+        Hmis::Ce::ProcessPoolsJob.ensure_running(wait_time: 10.minutes)
       end
     end
   end

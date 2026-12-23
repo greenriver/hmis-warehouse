@@ -12,6 +12,7 @@ module SystemPathways::WarehouseReports
     include AjaxModalRails::Controller
     include ArelHelper
     include BaseFilters
+    helper StructuredDataHelper
     before_action :require_can_access_some_version_of_clients!, only: [:details, :items]
     before_action :set_report, only: [:show, :destroy, :details, :chart_data, :reload_from_csv]
     before_action :show_filter, only: [:show, :details, :chart_data]
@@ -229,7 +230,8 @@ module SystemPathways::WarehouseReports
     end
 
     def formatted_cell(cell)
-      return view_context.content_tag(:pre, JSON.pretty_generate(cell)) if cell.is_a?(Array) || cell.is_a?(Hash)
+      table = view_context.structured_data_cell(cell)
+      return table if table
       return view_context.yes_no(cell) if cell.in?([true, false])
 
       cell
