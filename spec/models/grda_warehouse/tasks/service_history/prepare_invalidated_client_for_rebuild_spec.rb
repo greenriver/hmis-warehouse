@@ -270,7 +270,7 @@ RSpec.describe GrdaWarehouse::Tasks::ServiceHistory::PrepareInvalidatedClientFor
 
   # Checks the SQL because the nested form returns the same rows. It exceeds join_collapse_limit,
   # so Postgres joins every client's enrollments before filtering to this client.
-  it 'looks up rebuildable enrollments without a nested query' do
+  it 'looks up rebuildable enrollments by id without a nested query' do
     queries = []
     callback = ->(*, payload) { queries << payload[:sql] }
     ActiveSupport::Notifications.subscribed(callback, 'sql.active_record') { invalidate_and_prepare }
@@ -278,6 +278,7 @@ RSpec.describe GrdaWarehouse::Tasks::ServiceHistory::PrepareInvalidatedClientFor
     lookups = queries.select { |sql| sql.start_with?('SELECT DISTINCT "Enrollment"."data_source_id"') }
     expect(lookups.size).to eq(1)
     expect(lookups.first.scan('SELECT').size).to eq(1)
+    expect(lookups.first).to match(/"Enrollment"\."id" (=|IN)/)
   end
 
   context 'when an enrollment has duplicate entry rows' do
