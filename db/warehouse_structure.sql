@@ -219167,6 +219167,13 @@ CREATE INDEX index_hmis_form_processors_on_clh_location_id ON public.hmis_form_p
 
 
 --
+-- Name: index_hmis_form_processors_on_definition_id_and_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_hmis_form_processors_on_definition_id_and_id ON public.hmis_form_processors USING btree (definition_id, id);
+
+
+--
 -- Name: index_hmis_form_processors_on_developmental_disability_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -360232,6 +360239,7 @@ ALTER TABLE ONLY public.continuum_semi_annual_performance_approvals
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261223130000'),
 ('20261223120000'),
 ('20261221120000'),
 ('20261210120000'),
