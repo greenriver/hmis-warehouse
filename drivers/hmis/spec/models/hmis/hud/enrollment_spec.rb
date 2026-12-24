@@ -533,6 +533,37 @@ RSpec.describe Hmis::Hud::Enrollment, type: :model do
     end
   end
 
+  describe 'matching_search_term by numeric ID' do
+    let!(:enrollment) { create(:hmis_hud_enrollment, data_source: ds1, project: p1) }
+    let!(:other_enrollment) { create(:hmis_hud_enrollment, data_source: ds1, project: p1) }
+    let(:zero_padded_id) { "0#{enrollment.id}" }
+
+    # matching_search_term calls strip! on its argument, so pass mutable strings
+    def search(term)
+      Hmis::Hud::Enrollment.matching_search_term(term.dup)
+    end
+
+    it 'finds an enrollment by record ID' do
+      expect(search(enrollment.id.to_s)).to contain_exactly(enrollment)
+    end
+
+    it 'does not find an enrollment by a record ID with a leading zero' do
+      expect(search(zero_padded_id)).to eq([])
+    end
+
+    it 'finds only the holder of an EnrollmentID with a leading zero' do
+      other_enrollment.update!(enrollment_id: zero_padded_id)
+
+      expect(search(zero_padded_id)).to contain_exactly(other_enrollment)
+    end
+
+    it 'finds only the holder of a HouseholdID with a leading zero' do
+      other_enrollment.update!(household_id: zero_padded_id)
+
+      expect(search(zero_padded_id)).to contain_exactly(other_enrollment)
+    end
+  end
+
   describe 'matching_search_term by HouseholdID' do
     let!(:mixed_case_household_id) { 'AbCdEf0123456789XyZ' }
     let!(:matching_enrollment) do

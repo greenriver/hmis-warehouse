@@ -80,8 +80,9 @@ if sentry_dsn
     # Replacement for Raven's: `config.sanitize_fields`
     # See: https://stackoverflow.com/questions/68867756/missing-piece-in-sentry-raven-to-sentry-ruby-guide
     # And: https://github.com/getsentry/sentry-ruby/issues/1140
-    event_filter = SentryEventFilter.new(Rails.application.config.filter_parameters - [:email])
-    config.before_send = event_filter.method(:call)
+    SentryEventFilter.install(config)
+    # Metrics don't pass through the event filter
+    config.enable_metrics = false
   end
 
   Sentry.configure_scope do |scope|

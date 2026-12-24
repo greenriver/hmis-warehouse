@@ -204,6 +204,88 @@ RSpec.describe Hmis::UndoMergeClientsJob, type: :job do
     end
   end
 
+  describe '#perform with non-MCI external IDs' do
+    let!(:retained_ids) { [create(:legacy_external_id, source: retained_client), create(:legacy_external_id, source: retained_client, namespace: 'legacy_b')] }
+    let!(:deleted_ids) do
+      [
+        create(:legacy_external_id, source: deleted_client),
+        create(:legacy_external_id, source: deleted_client, namespace: 'legacy_b'),
+        create(:mci_external_id, source: deleted_client),
+      ]
+    end
+
+    before do
+      Hmis::MergeClientsJob.perform_now(client_ids: [retained_client.id, deleted_client.id], actor_id: actor.id)
+    end
+
+    def ids_of(client)
+      HmisExternalApis::ExternalId.where(source: client).pluck(:id)
+    end
+
+    def undo(retained: retained_client, **options)
+      described_class.perform_now(retained_client_id: retained.id, deleted_client_id: deleted_client.id, **options)
+    end
+
+    it 'gives each client back exactly its original IDs' do
+      undo
+
+      expect(ids_of(retained_client)).to match_array(retained_ids.map(&:id))
+      expect(ids_of(deleted_client)).to match_array(deleted_ids.map(&:id))
+    end
+
+    it 'leaves an ID added after the merge on the retained client' do
+      added = create(:legacy_external_id, source: retained_client)
+
+      undo
+
+      expect(ids_of(retained_client)).to match_array([*retained_ids.map(&:id), added.id])
+    end
+
+    it 'leaves an ID reassigned to another client after the merge' do
+      unrelated = create(:hmis_hud_client_complete, data_source: data_source)
+      reassigned = deleted_ids.first
+      reassigned.update_column(:source_id, unrelated.id)
+
+      undo
+
+      expect(ids_of(unrelated)).to eq([reassigned.id])
+      expect(ids_of(deleted_client)).to match_array(deleted_ids.drop(1).map(&:id))
+    end
+
+    it 'moves nothing on a dry run' do
+      expect { undo(dry_run: true) }.not_to(change { ids_of(retained_client).sort })
+      expect(ids_of(deleted_client)).to eq([])
+    end
+
+    it 'returns the IDs after the retained client was merged into an older client' do
+      oldest_client = create(:hmis_hud_client_complete, date_created: Time.current - 2.weeks, data_source: data_source)
+      Hmis::MergeClientsJob.perform_now(client_ids: [oldest_client.id, retained_client.id], actor_id: actor.id)
+
+      undo(retained: oldest_client)
+
+      expect(ids_of(deleted_client)).to match_array(deleted_ids.map(&:id))
+      expect(ids_of(oldest_client)).to match_array(retained_ids.map(&:id))
+    end
+  end
+
+  describe '#perform after a merge of three clients with external IDs' do
+    let(:third_client) { create(:hmis_hud_client_complete, date_created: Time.current - 4.days, data_source: data_source) }
+    let!(:retained_id) { create(:legacy_external_id, source: retained_client) }
+    let!(:deleted_id) { create(:legacy_external_id, source: deleted_client) }
+    let!(:third_id) { create(:legacy_external_id, source: third_client) }
+
+    before do
+      Hmis::MergeClientsJob.perform_now(client_ids: [retained_client.id, deleted_client.id, third_client.id], actor_id: actor.id)
+    end
+
+    it 'gives the un-merged client only its own ID' do
+      described_class.perform_now(retained_client_id: retained_client.id, deleted_client_id: deleted_client.id)
+
+      expect(HmisExternalApis::ExternalId.where(source: deleted_client).pluck(:id)).to eq([deleted_id.id])
+      expect(HmisExternalApis::ExternalId.where(source: retained_client).pluck(:id)).to contain_exactly(retained_id.id, third_id.id)
+    end
+  end
+
   describe '#perform after the merge re-keyed a soft-deleted enrollment' do
     let!(:rekeyed_enrollment) do
       create(:hmis_hud_enrollment, client: retained_client, project: project, data_source: data_source, EnrollmentID: deleted_client_enrollment.EnrollmentID).tap do |enrollment|

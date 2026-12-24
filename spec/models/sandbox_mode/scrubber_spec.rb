@@ -217,6 +217,17 @@ RSpec.describe SandboxMode::Scrubber do
       expect(other.reload.value).to eq('kept')
     end
 
+    it 'deletes setting history, including for a property that no longer exists, and keeps other history' do
+      property = create(:app_config_property)
+      [property.id, 0].each { |id| GrPaperTrail::Version.create!(item_type: 'AppConfigProperty', item_id: id, event: 'update', object: 'live value') }
+      other = GrPaperTrail::Version.create!(item_type: 'Role', item_id: 0, event: 'update')
+      setting_history = GrPaperTrail::Version.where(item_type: 'AppConfigProperty')
+
+      expect(result['app_config_property_versions']).to eq(2)
+      expect(setting_history.count).to eq(0)
+      expect(GrPaperTrail::Version.where(id: other.id)).to exist
+    end
+
     it 'keeps identity providers active but stops them managing users, including soft-deleted ones' do
       idp = create(:idp_service_config, active: true, manage_users: true)
       deleted_idp = create(:idp_service_config, active: true, manage_users: true, connector_id: 'other', name: 'Other')

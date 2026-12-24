@@ -261,6 +261,11 @@ RSpec.describe Hmis::Ce::Referral, type: :model do
         expect(scope.pluck(:id)).to eq([referral1.id])
       end
 
+      it 'returns nothing for the ID with a leading zero' do
+        scope = Hmis::Ce::Referral.matching_search_term("0#{referral1.id}")
+        expect(scope.pluck(:id)).to eq([])
+      end
+
       it 'returns nothing if ID does not match' do
         scope = Hmis::Ce::Referral.matching_search_term('999999')
         expect(scope.pluck(:id)).to eq([])

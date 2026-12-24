@@ -9,6 +9,7 @@
 require 'rails_helper'
 require_relative 'login_and_permissions'
 require_relative '../../support/hmis_base_setup'
+require_relative '../../support/sentry_capture'
 
 ## Request spec for the clientSearch GraphQL endpoint.
 # Covers:
@@ -421,6 +422,272 @@ RSpec.describe Hmis::GraphqlController, type: :request do
         clients = result.dig('data', 'clientSearch', 'nodes')
         expect(clients).to contain_exactly(a_hash_including({ 'id' => client.id.to_s }))
       end
+    end
+  end
+
+  describe 'search by configured external ID' do
+    let!(:configuration) do
+      AppConfigProperty.create!(
+        key: HmisExternalApis::ClientExternalIdConfiguration::KEY,
+        value: [{ 'data_source_id' => ds1.id, 'namespace' => 'legacy_a', 'label' => 'Legacy ID (A)' }],
+      )
+    end
+
+    let(:omni_query) do
+      <<~GRAPHQL
+        query ClientOmniSearch($textSearch: String!) {
+          clientOmniSearch(textSearch: $textSearch) {
+            nodes {
+              id
+            }
+          }
+        }
+      GRAPHQL
+    end
+
+    def client_holding(value, project:, last_name: 'Zzholder')
+      client = create(:hmis_hud_client, data_source: ds1, first_name: 'Quentin', last_name: last_name, with_enrollment_at: project)
+      create(:legacy_external_id, source: client, value: value) if value
+      client
+    end
+
+    context 'when the configuration is invalid' do
+      let!(:configuration) do
+        AppConfigProperty.create!(key: HmisExternalApis::ClientExternalIdConfiguration::KEY, value: [{ 'data_source_id' => ds1.id, 'namespace' => 'legacy_a' }])
+      end
+
+      it 'returns the configuration error for a text search' do
+        expect_gql_error post_graphql(input: { text_search: 'smith' }) { query }, message: HmisExternalApis::ClientExternalIdConfiguration::KEY
+      end
+
+      describe 'error reports' do
+        include_context 'sentry capture'
+
+        # Lower case, so a match doesn't depend on how a query cases the term
+        let(:first_name) { "qa#{SecureRandom.alphanumeric(10).downcase}" }
+        let(:last_name) { "zz#{SecureRandom.alphanumeric(10).downcase}" }
+        let!(:named_client) { create(:hmis_hud_client, data_source: ds1, first_name: first_name, last_name: last_name, with_enrollment_at: p1) }
+
+        # Leave only what the request itself records
+        def clear_setup_breadcrumbs
+          Sentry.get_current_scope.clear_breadcrumbs
+        end
+
+        def expect_one_report_without(*terms)
+          expect(sentry_events.size).to eq(1)
+          expect(sentry_payload).to include('ClientExternalIdConfiguration::Misconfiguration')
+          terms.each { |term| expect(sentry_payload.downcase).not_to include(term) }
+        end
+
+        it 'reports a failed text search without the search term' do
+          clear_setup_breadcrumbs
+
+          response, result = post_graphql(input: { text_search: last_name }) { query }
+
+          expect(response.status).to eq(500), result.inspect
+          expect_one_report_without(last_name)
+        end
+
+        it 'reports the configuration error of a field search without the search terms' do
+          clear_setup_breadcrumbs
+
+          response, result = post_graphql(input: { first_name: first_name, last_name: last_name }) do
+            <<~GRAPHQL
+              query ClientSearch($input: ClientSearchInput!) {
+                clientSearch(input: $input) {
+                  nodes {
+                    id
+                    externalIds { identifier }
+                  }
+                }
+              }
+            GRAPHQL
+          end
+
+          expect(response.status).to eq(200), result.inspect
+          expect(result.dig('data', 'clientSearch', 'nodes').map { |node| node['id'] }).to eq([named_client.id.to_s])
+          expect_one_report_without(first_name, last_name)
+        end
+
+        it 'reports a failed request once, with the message on the exception only' do
+          clear_setup_breadcrumbs
+
+          post_graphql(input: { text_search: last_name }) { query }
+
+          event = sentry_events.sole
+          expect(event.exception.values.first.value).to include(HmisExternalApis::ClientExternalIdConfiguration::KEY)
+          expect(event.contexts['errorInfo']).to include(message: 'GraphQL request failed', backtrace: include('client_external_id_configuration.rb'))
+          expect(event.contexts['errorInfo'].to_s).not_to include(HmisExternalApis::ClientExternalIdConfiguration::KEY)
+        end
+
+        it 'reports the type of variables that are not a Hash, without their content' do
+          clear_setup_breadcrumbs
+
+          post '/hmis/hmis-gql', params: { query: query, variables: [last_name] }.to_json, headers: graphql_post_headers
+
+          expect(response.status).to eq(500)
+          expect(sentry_events.sole.exception.values.first.value).to start_with('Unexpected variables type: Array')
+          expect(sentry_payload.downcase).not_to include(last_name)
+        end
+
+        # The search box takes the last four digits, but accepts more
+        [4, 9].each do |digits|
+          it "reports a field search by name, #{digits} SSN digits and birth date without those values" do
+            # The zero keeps the last four from matching a line number or record ID in the report
+            ssn = "9#{SecureRandom.random_number(1_000..9_999)}0#{SecureRandom.random_number(100..999)}"
+            dob = Date.new(1950, 1, 1) + SecureRandom.random_number(10_000)
+            named_client.update!(SSN: ssn, DOB: dob)
+            clear_setup_breadcrumbs
+
+            input = { first_name: first_name, last_name: last_name, ssn_serial: ssn.last(digits), dob: dob.iso8601 }
+            query_with_ids = <<~GRAPHQL
+              query ClientSearch($input: ClientSearchInput!) {
+                clientSearch(input: $input) {
+                  nodes {
+                    id
+                    externalIds { identifier }
+                  }
+                }
+              }
+            GRAPHQL
+            _, result = post_graphql_single(query: query_with_ids, variables: { input: input }, headers: { 'X-Hmis-Client-Id' => named_client.id.to_s })
+
+            expect(result.dig('data', 'clientSearch', 'nodes').map { |node| node['id'] }).to eq([named_client.id.to_s])
+            expect_one_report_without(first_name, last_name, dob.iso8601, dob.strftime('%m/%d/%Y'), ssn)
+            expect(sentry_payload).not_to match(/(?<![\h.])#{ssn.last(4)}(?!\h)/)
+
+            expect(sentry_events.sole.request.headers['X-Hmis-Client-Id']).to eq(named_client.id.to_s)
+            crumbs = sentry_events.sole.breadcrumbs.members
+            params = crumbs.find { |crumb| crumb.category == 'start_processing.action_controller' }.data
+            expect(params[:controller]).to eq('Hmis::GraphqlController')
+            expect(params[:params].dig('variables', 'input')).to eq(
+              'firstName' => '[FILTERED]', 'lastName' => '[FILTERED]', 'ssnSerial' => '[FILTERED]', 'dob' => '[FILTERED]',
+            )
+            sql = crumbs.filter_map { |crumb| crumb.data[:sql] }
+            expect(sql).to include(match(/"Client"\."SSN".*"Client"\."DOB"|"Client"\."DOB".*"Client"\."SSN"/m))
+            expect(sql).to include(match(/INTO "hmis_client_search_queries".* VALUES \(\?, \?, #{hmis_user.id}, #{ds1.id},/m))
+          end
+        end
+      end
+    end
+
+    {
+      'clientSearch' => ->(spec, term) { spec.post_graphql(input: { text_search: term }) { spec.query } },
+      'clientOmniSearch' => ->(spec, term) { spec.post_graphql(text_search: term) { spec.omni_query } },
+    }.each do |field, request|
+      context "with #{field}" do
+        define_method(:found_ids) do |term|
+          response, result = request.call(self, term)
+          expect(response.status).to eq(200), result.inspect
+          result.dig('data', field, 'nodes').map { |node| node['id'].to_i }
+        end
+
+        it 'returns a client only to a user who can view them' do
+          client = client_holding('48481', project: p2)
+
+          expect(found_ids('48481')).to eq([])
+
+          create_access_control(hmis_user, p2)
+          expect(found_ids('48481')).to eq([client.id])
+        end
+
+        it 'returns a visible name match and omits a hidden client holding the name as an ID' do
+          visible = client_holding(nil, project: p1, last_name: 'Smith')
+          client_holding('SMITH', project: p2)
+
+          expect(found_ids('smith')).to eq([visible.id])
+        end
+
+        it 'finds a two-letter ID only for a client the user can view' do
+          visible = client_holding('QY', project: p1)
+          hidden = client_holding('QZ', project: p2)
+
+          expect(found_ids('qy')).to eq([visible.id])
+          expect(found_ids('qz')).to eq([])
+
+          create_access_control(hmis_user, p2)
+          expect(found_ids('qz')).to eq([hidden.id])
+        end
+
+        context 'for a restricted client' do
+          let!(:restricted) { client_holding('SMITH', project: p1).tap { |c| c.mark_as_restricted!(user: hmis_user) } }
+          before { create(:legacy_external_id, source: restricted, value: '48481') }
+
+          it 'returns the client to a user who can view restricted clients' do
+            expect(found_ids('smith')).to eq([restricted.id])
+            expect(found_ids('48481')).to eq([restricted.id])
+          end
+
+          it 'omits the client, and keeps the name match, for a user who cannot view restricted clients' do
+            visible = client_holding(nil, project: p1, last_name: 'Smith')
+            remove_permissions(access_control, :can_view_restricted_clients)
+
+            expect(found_ids('smith')).to eq([visible.id])
+            expect(found_ids('48481')).to eq([])
+          end
+        end
+      end
+    end
+  end
+
+  describe 'error report of a request that fails after its search has run' do
+    include_context 'sentry capture'
+
+    let(:first_name) { "qa#{SecureRandom.alphanumeric(10).downcase}" }
+    let(:last_name) { "zz#{SecureRandom.alphanumeric(10).downcase}" }
+    let!(:named_client) { create(:hmis_hud_client, data_source: ds1, first_name: first_name, last_name: last_name, with_enrollment_at: p1) }
+
+    # The activity log is written once the query has a result
+    def report_of_search(input, message: 'failed')
+      allow(Hmis::ActivityLog).to receive(:insert_all!).and_raise(ActiveRecord::StatementInvalid, message)
+      clear_sentry_events
+      response, result = post_graphql(input: input) { query }
+      expect(response.status).to eq(500), result.inspect
+      sentry_events.sole
+    end
+
+    def recorded_sql(event)
+      event.breadcrumbs.members.filter_map { |crumb| crumb.data[:sql] }
+    end
+
+    it 'removes names and the last four SSN digits from the exception message and keeps the client ID' do
+      last_four = "0#{SecureRandom.random_number(100..999)}"
+
+      event = report_of_search(
+        { first_name: first_name, last_name: last_name, ssn_serial: last_four },
+        message: "no match for #{first_name}, #{last_name.upcase} or #{last_four} in client #{named_client.id}",
+      )
+
+      expect(event.exception.values.first.value).to start_with("no match for [FILTERED], [FILTERED] or [FILTERED] in client #{named_client.id} (")
+      expect(sentry_payload.downcase).not_to include(first_name)
+      expect(sentry_payload.downcase).not_to include(last_name)
+    end
+
+    it 'leaves an SSN and a birth date sent as search text out of the report' do
+      ssn = "9#{SecureRandom.random_number(10_000_000..99_999_999)}"
+      dashed_ssn = [ssn[0, 3], ssn[3, 2], ssn[5, 4]].join('-')
+      dob = Date.new(1950, 1, 1) + SecureRandom.random_number(10_000)
+
+      { 'SSN' => dashed_ssn, 'DOB' => dob.strftime('%m/%d/%Y') }.each do |column, term|
+        event = report_of_search({ text_search: term }, message: "no match for #{term}")
+
+        expect(event.exception.values.first.value).to start_with('no match for [FILTERED] (')
+        params = event.breadcrumbs.members.find { |crumb| crumb.category == 'start_processing.action_controller' }.data[:params]
+        expect(params.dig('variables', 'input')).to eq('textSearch' => '[FILTERED]')
+        expect(recorded_sql(event)).to include(match(/"Client"\."#{column}" = \?/))
+        [ssn, dashed_ssn, dob.iso8601, dob.strftime('%m/%d/%Y')].each { |value| expect(sentry_payload).not_to include(value) }
+      end
+    end
+
+    it 'leaves an SSN with a leading zero out of the report and keeps a client ID' do
+      digits = SecureRandom.random_number(10_000_000..99_999_999).to_s
+
+      event = report_of_search({ text_search: "0#{digits}" })
+      expect(recorded_sql(event)).to include(match(/"Client"\."PersonalID" = \?/))
+      expect(sentry_payload).not_to include(digits)
+
+      event = report_of_search({ text_search: named_client.id.to_s })
+      expect(recorded_sql(event)).to include(match(/"Client"\."id" = #{named_client.id}\b/))
     end
   end
 

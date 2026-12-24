@@ -38,6 +38,18 @@ module GraphqlApplicationHelper
     GraphqlPermissionChecker.current_permission_for_context?(context, permission: permission, entity: entity)
   end
 
+  # Read once per request. An invalid configuration is reported and leaves the configured IDs out,
+  # so that pages and saved changes still return.
+  def client_external_id_types_for(data_source_id)
+    context[:client_external_id_types] ||= begin
+      HmisExternalApis::ClientExternalIdConfiguration.new.types
+    rescue HmisExternalApis::ClientExternalIdConfiguration::Misconfiguration => e
+      Sentry.capture_exception(e)
+      []
+    end
+    context[:client_external_id_types].select { |type| type.data_source_id == data_source_id }
+  end
+
   def data_source_client_preloader
     # memoize into context; data source relies on stable object identity
     context[:data_source_client_preloader] ||= ->(clients) {

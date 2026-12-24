@@ -83,6 +83,7 @@ class Hmis::ClientMergeAudit < Hmis::HmisBase
     'client_alerts' => 'client_id',
     'mci_ids' => 'source_id',
     'mci_unique_ids' => 'source_id',
+    'external_ids' => 'source_id',
     'scan_cards' => 'client_id',
     'client_locations' => 'client_id',
     'source_clients' => 'destination_id',

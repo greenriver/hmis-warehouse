@@ -9,6 +9,8 @@
 # generic key value store for db-managed config
 # @see docs/features/warehouse/app-config-property.md
 class AppConfigProperty < ApplicationRecord
+  has_paper_trail
+
   before_validation :strip_whitespace
 
   validates :key, presence: true, uniqueness: true

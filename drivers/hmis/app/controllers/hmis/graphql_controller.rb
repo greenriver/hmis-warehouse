@@ -85,7 +85,7 @@ module Hmis
       when nil
         {}
       else
-        raise ArgumentError, "Unexpected parameter: #{variables_param}"
+        raise ArgumentError, "Unexpected variables type: #{variables_param.class}"
       end
     end
 
@@ -98,7 +98,7 @@ module Hmis
 
       Sentry.capture_exception_with_info(
         err,
-        err.message,
+        'GraphQL request failed',
         { backtrace: err.backtrace.to_s },
       )
 

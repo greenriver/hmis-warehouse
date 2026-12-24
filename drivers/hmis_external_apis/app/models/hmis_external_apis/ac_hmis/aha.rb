@@ -97,7 +97,7 @@ module HmisExternalApis::AcHmis
       raise NoMciUniqueIdError if client_not_found_response?(result)
 
       data = result.parsed_body&.dig('data')
-      raise(Error, "Scores API response missing `data` key. Response body: `#{result.parsed_body}`") unless data
+      raise(Error, "Scores API response missing `data` key. Response keys: #{result.parsed_body&.keys&.join(', ')}") unless data
 
       parsed_by_generator = parse_response_scores(data, requested_generators, external_request_log_id: result.request_log&.id)
       build_results(parsed_by_generator, requested_generators)

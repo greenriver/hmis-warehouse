@@ -4994,6 +4994,11 @@ enum ExternalIdentifierType {
   CLIENT_ID
 
   """
+  Configured external ID
+  """
+  EXTERNAL_ID
+
+  """
   MCI ID
   """
   MCI_ID
@@ -6079,6 +6084,11 @@ type GlobalFeatureFlags {
   Whether Bulk Void is enabled
   """
   bulkVoidEnabled: Boolean!
+
+  """
+  Labels of the external ID types configured for the current data source
+  """
+  clientExternalIdLabels: [String!]!
 
   """
   Whether Coordinated Entry is enabled
