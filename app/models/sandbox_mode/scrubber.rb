@@ -107,6 +107,8 @@ class SandboxMode::Scrubber
     presign = AppConfigProperty.where(key: 'external_forms/presign_url').update_all(value: 'https://sandbox.invalid/')
     recaptcha = AppConfigProperty.where(key: 'external_forms/recaptcha_key').delete_all
     result['app_config_properties'] = presign + recaptcha
+    # Versions hold copies of the values replaced above
+    result['app_config_property_versions'] = GrPaperTrail::Version.where(item_type: AppConfigProperty.sti_name).delete_all
     result['delayed_jobs'] = Delayed::Job.delete_all
     scrub(result, 'idp_service_configs', Idp::ServiceConfig, manage_users: false)
   end
