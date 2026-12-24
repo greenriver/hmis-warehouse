@@ -289,6 +289,41 @@ RSpec.describe Hmis::GraphqlController, type: :request do
       end
     end
 
+    context 'when a rule specifies only other funder' do
+      let!(:county_projects) { create_list(:hmis_hud_project, 2, data_source: ds1, organization: o1) }
+      let!(:city_project) { create :hmis_hud_project, data_source: ds1, organization: o1 }
+      let!(:other_funder_rule) { create(:hmis_form_instance, definition: form, data_source: ds1, entity: nil, other_funder: 'County Fund') }
+
+      before do
+        county_projects.each { |project| create(:hmis_hud_funder, data_source: ds1, project: project, funder: 46, other_funder: 'County Fund') }
+        create(:hmis_hud_funder, data_source: ds1, project: city_project, funder: 46, other_funder: 'City Fund')
+      end
+
+      it 'returns only projects with that other funder, loading funders in one query' do
+        expect do
+          response, result = post_graphql(id: form.id) { query }
+          expect(response.status).to eq(200), result.inspect
+          matches = result.dig('data', 'formDefinition', 'projectMatches', 'nodes')
+          expect(matches.map { |match| match['projectName'] }).to match_array(county_projects.map(&:name))
+        end.to make_database_queries(matching: /\ASELECT "Funder"\.\* FROM/, count: 1)
+      end
+    end
+
+    context 'when no rule specifies a funder' do
+      let!(:org_rule) { create :hmis_form_instance, definition: form, data_source: ds1, entity: o1 }
+
+      before { [43, 44].each { |funder| create(:hmis_hud_funder, data_source: ds1, project: p1, funder: funder) } }
+
+      it 'returns each project without querying funders' do
+        expect do
+          response, result = post_graphql(id: form.id) { query }
+          expect(response.status).to eq(200), result.inspect
+          matches = result.dig('data', 'formDefinition', 'projectMatches', 'nodes')
+          expect(matches.map { |match| match['projectName'] }).to contain_exactly(p1.name, p2.name)
+        end.not_to make_database_queries(matching: /"Funder"/)
+      end
+    end
+
     context 'when a rule specifies project type' do
       let!(:p4) { create :hmis_hud_project, data_source: ds1, organization: o1, project_type: 2 }
       let!(:form3) { create :hmis_form_definition, identifier: 'form-3', data_source: ds1 }

@@ -82,11 +82,9 @@ module Types
         matches_any_project = p_t[:id].in(instance_scope.select { |inst| inst.entity_type == 'Hmis::Hud::Project' }.map(&:entity_id))
         matches_any_org = o_t[:id].in(instance_scope.select { |inst| inst.entity_type == 'Hmis::Hud::Organization' }.map(&:entity_id))
         group_instances = instance_scope.select { |inst| inst.entity_type == Hmis::ProjectGroup.sti_name }
-        matches_any_funder = f_t[:funder].in(instance_scope.map(&:funder))
         matches_any_project_type = p_t[:project_type].in(instance_scope.map(&:project_type))
 
         project_filter = matches_any_project.
-          or(matches_any_funder).
           or(matches_any_project_type).
           or(matches_any_org)
 
@@ -97,16 +95,24 @@ module Types
           project_filter = project_filter.or(p_t[:id].in(group_project_ids.arel))
         end
 
+        funders = instance_scope.filter_map(&:funder)
+        other_funders = instance_scope.filter_map { |inst| inst.other_funder.presence }
+        if funders.any? || other_funders.any?
+          funder_project_ids = Hmis::Hud::Project.unscoped.joins(:funders).
+            where(f_t[:funder].in(funders).or(f_t[:other_funder].in(other_funders))).
+            select(:id)
+          project_filter = project_filter.or(p_t[:id].in(funder_project_ids.arel))
+        end
+
         project_scope = project_scope.
           joins(:organization).
-          left_outer_joins(:funders).
           where(project_filter)
       end
 
       # Preload organization. Preload funders or project groups only if any of these rules are funder- or group-based (micro-optimizing)
       project_scope = project_scope.preload(:organization)
       project_scope = project_scope.preload(:project_groups) if instance_scope.find { |inst| inst.entity_type == Hmis::ProjectGroup.sti_name }
-      project_scope = project_scope.preload(:funders) if instance_scope.find { |inst| inst.funder.present? }
+      project_scope = project_scope.preload(:funders) if instance_scope.find { |inst| inst.funder.present? || inst.other_funder.present? }
 
       # Despite all the scope refinement, we still need this second pass with the InstanceProjectMatch,
       # to express the full logic (e.g. "funder AND project type" match), and to get the matches sorted by rank.
