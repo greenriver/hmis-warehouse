@@ -68,6 +68,12 @@ A submission carries the same answers twice, in two differently keyed JSON blobs
 
 Form validation and assessment-date lookup read `values`. Everything in `run!` reads `hud_values`. The front-end computes `hud_values` from the definition's `mapping` before submitting; the server does not derive one from the other.
 
+## Project groups at submission
+
+The record form and assessment mutations store the slugs of the project's project groups in `hmis_form_processors.project_group_slugs`. Each save overwrites them, including edits after submission; earlier values are in the processor's PaperTrail versions. `NULL` means nothing was recorded or the record has no project. An empty array means the project was in no group with a slug.
+
+Nothing reads the column; forms are filtered by the project's current groups. The stored slugs are the groups at save time, which are not always the ones the form was filtered by: a new project's form and a file's form are shown unfiltered.
+
 ## Container processors
 
 `run!` splits `hud_values` into containers, then routes each field to a processor.

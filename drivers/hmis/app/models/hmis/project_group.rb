@@ -119,6 +119,14 @@ module Hmis
       find_by(id: id)&.projects&.pluck(:id) || []
     end
 
+    def self.slugs_for(project, data_source_id: project.data_source_id)
+      project.project_groups.
+        where(data_source_id: data_source_id).
+        where.not(slug: nil).
+        order(:slug).
+        pluck(:slug)
+    end
+
     def self.maintain_project_lists!
       find_each(&:maintain_projects!)
     end

@@ -172,6 +172,7 @@ class Hmis::Hud::CustomAssessment < Hmis::Hud::Base
   def save_submitted_assessment!(current_user:, as_wip: false)
     data_integrity_reconciliation
     Hmis::Hud::CustomAssessment.transaction do
+      form_processor.assign_project_group_slugs
       # Save FormProcessor to save wip values and/or related records
       form_processor.save! # Not passing validation context because records have already been validated
 
