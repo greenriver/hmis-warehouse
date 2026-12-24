@@ -37,7 +37,9 @@ RSpec.describe 'User access summary query', type: :request do
 
   enrollment_types.each do |enrollment_label, enrollment_factory|
     let!(:e1) { create enrollment_factory, data_source: ds1, project: p1, client: c1 }
-    let!(:e2) { create enrollment_factory, data_source: ds1, project: p2, client: c2 }
+    # The search also looks for clients by number, so use an ID that no client has as its ID or PersonalID
+    let(:unshared_id) { [Hmis::Hud::Client, Hmis::Hud::Enrollment].map { |model| model.with_deleted.maximum(:id).to_i }.max + 1_000_000 }
+    let!(:e2) { create enrollment_factory, id: unshared_id, data_source: ds1, project: p2, client: c2 }
     context "with #{enrollment_label} activity logs processed" do
       let!(:log1) do
         create :hmis_activity_log, resolved_fields: { "Enrollment/#{e1.id}" => [] }, data_source: ds1, user: other_hmis_user, created_at: now - 2.days

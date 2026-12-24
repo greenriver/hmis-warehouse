@@ -553,8 +553,8 @@ RSpec.describe Hmis::GraphqlController, type: :request do
             _, result = post_graphql_single(query: query_with_ids, variables: { input: input }, headers: { 'X-Hmis-Client-Id' => named_client.id.to_s })
 
             expect(result.dig('data', 'clientSearch', 'nodes').map { |node| node['id'] }).to eq([named_client.id.to_s])
-            expect_one_report_without(first_name, last_name, dob.iso8601, ssn)
-            expect(sentry_payload).not_to match(/(?<![\d.])#{ssn.last(4)}(?!\d)/)
+            expect_one_report_without(first_name, last_name, dob.iso8601, dob.strftime('%m/%d/%Y'), ssn)
+            expect(sentry_payload).not_to match(/(?<![\h.])#{ssn.last(4)}(?!\h)/)
 
             expect(sentry_events.sole.request.headers['X-Hmis-Client-Id']).to eq(named_client.id.to_s)
             crumbs = sentry_events.sole.breadcrumbs.members
@@ -627,6 +627,67 @@ RSpec.describe Hmis::GraphqlController, type: :request do
           end
         end
       end
+    end
+  end
+
+  describe 'error report of a request that fails after its search has run' do
+    include_context 'sentry capture'
+
+    let(:first_name) { "qa#{SecureRandom.alphanumeric(10).downcase}" }
+    let(:last_name) { "zz#{SecureRandom.alphanumeric(10).downcase}" }
+    let!(:named_client) { create(:hmis_hud_client, data_source: ds1, first_name: first_name, last_name: last_name, with_enrollment_at: p1) }
+
+    # The activity log is written once the query has a result
+    def report_of_search(input, message: 'failed')
+      allow(Hmis::ActivityLog).to receive(:insert_all!).and_raise(ActiveRecord::StatementInvalid, message)
+      clear_sentry_events
+      response, result = post_graphql(input: input) { query }
+      expect(response.status).to eq(500), result.inspect
+      sentry_events.sole
+    end
+
+    def recorded_sql(event)
+      event.breadcrumbs.members.filter_map { |crumb| crumb.data[:sql] }
+    end
+
+    it 'removes names and the last four SSN digits from the exception message and keeps the client ID' do
+      last_four = "0#{SecureRandom.random_number(100..999)}"
+
+      event = report_of_search(
+        { first_name: first_name, last_name: last_name, ssn_serial: last_four },
+        message: "no match for #{first_name}, #{last_name.upcase} or #{last_four} in client #{named_client.id}",
+      )
+
+      expect(event.exception.values.first.value).to start_with("no match for [FILTERED], [FILTERED] or [FILTERED] in client #{named_client.id} (")
+      expect(sentry_payload.downcase).not_to include(first_name)
+      expect(sentry_payload.downcase).not_to include(last_name)
+    end
+
+    it 'leaves an SSN and a birth date sent as search text out of the report' do
+      ssn = "9#{SecureRandom.random_number(10_000_000..99_999_999)}"
+      dashed_ssn = [ssn[0, 3], ssn[3, 2], ssn[5, 4]].join('-')
+      dob = Date.new(1950, 1, 1) + SecureRandom.random_number(10_000)
+
+      { 'SSN' => dashed_ssn, 'DOB' => dob.strftime('%m/%d/%Y') }.each do |column, term|
+        event = report_of_search({ text_search: term }, message: "no match for #{term}")
+
+        expect(event.exception.values.first.value).to start_with('no match for [FILTERED] (')
+        params = event.breadcrumbs.members.find { |crumb| crumb.category == 'start_processing.action_controller' }.data[:params]
+        expect(params.dig('variables', 'input')).to eq('textSearch' => '[FILTERED]')
+        expect(recorded_sql(event)).to include(match(/"Client"\."#{column}" = \?/))
+        [ssn, dashed_ssn, dob.iso8601, dob.strftime('%m/%d/%Y')].each { |value| expect(sentry_payload).not_to include(value) }
+      end
+    end
+
+    it 'leaves an SSN with a leading zero out of the report and keeps a client ID' do
+      digits = SecureRandom.random_number(10_000_000..99_999_999).to_s
+
+      event = report_of_search({ text_search: "0#{digits}" })
+      expect(recorded_sql(event)).to include(match(/"Client"\."PersonalID" = \?/))
+      expect(sentry_payload).not_to include(digits)
+
+      event = report_of_search({ text_search: named_client.id.to_s })
+      expect(recorded_sql(event)).to include(match(/"Client"\."id" = #{named_client.id}\b/))
     end
   end
 

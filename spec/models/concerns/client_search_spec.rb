@@ -51,9 +51,9 @@ RSpec.describe ClientSearch do
   describe '.text_searcher with numeric Scan Card codes' do
     before { allow(HmisEnforcement).to receive(:hmis_enabled?).and_return(true) }
 
-    let!(:id_client) { create(:hmis_hud_client) }
+    let!(:id_client) { create(:hmis_hud_client, personal_id: SecureRandom.hex) }
     let!(:personal_id_client) { create(:hmis_hud_client, personal_id: '987654321') }
-    let!(:card_client) { create(:hmis_hud_client) }
+    let!(:card_client) { create(:hmis_hud_client, personal_id: SecureRandom.hex) }
 
     def search(text)
       Hmis::Hud::Client.text_searcher(text, sorted: false)
@@ -131,9 +131,9 @@ RSpec.describe ClientSearch do
   describe '.text_searcher with numeric record IDs' do
     before { allow(HmisEnforcement).to receive(:hmis_enabled?).and_return(true) }
 
-    let!(:id_client) { create(:hmis_hud_client) }
-    let!(:holder) { create(:hmis_hud_client, data_source: id_client.data_source) }
-    let(:merged_client) { create(:hmis_hud_client) }
+    let!(:id_client) { create(:hmis_hud_client, personal_id: SecureRandom.hex) }
+    let!(:holder) { create(:hmis_hud_client, personal_id: SecureRandom.hex, data_source: id_client.data_source) }
+    let(:merged_client) { create(:hmis_hud_client, personal_id: SecureRandom.hex) }
     let(:destination_id) { create(:hmis_warehouse_client, source: id_client, data_source: id_client.data_source).destination_id }
 
     before do
