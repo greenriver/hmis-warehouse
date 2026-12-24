@@ -119,6 +119,27 @@ RSpec.describe Hmis::GraphqlController, type: :request do
       end
     end
 
+    it 'stores no project group slugs when only validating' do
+      create(:hmis_project_group, data_source: ds1, slug: 'alpha', with_projects: [p1])
+
+      response, result = post_graphql(input: input.merge(validate_only: true)) { mutation }
+
+      expect(response.status).to eq(200), result&.inspect
+      expect(result.dig('data', 'submitHouseholdAssessments', 'errors')).to be_empty
+      stored = [a1, a2, a3].map { |assessment| assessment.form_processor.reload.project_group_slugs }
+      expect(stored).to eq([nil, nil, nil])
+    end
+
+    it 'stores the project group slugs on every submitted assessment' do
+      create(:hmis_project_group, data_source: ds1, slug: 'alpha', with_projects: [p1])
+
+      response, result = post_graphql(input: input) { mutation }
+
+      expect(response.status).to eq(200), result&.inspect
+      stored = [a1, a2, a3].map { |assessment| assessment.form_processor.reload.project_group_slugs }
+      expect(stored).to eq([['alpha'], ['alpha'], ['alpha']])
+    end
+
     context 'when the assessments are submitted by a different user than the one who first saved them' do
       let!(:other_user) { create(:user, first_name: 'someone', last_name: 'else') }
       let!(:other_hmis_user) { other_user.related_hmis_user(ds1) }
