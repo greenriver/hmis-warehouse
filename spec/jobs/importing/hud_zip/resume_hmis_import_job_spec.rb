@@ -27,6 +27,7 @@ module Importing
       before do
         allow(importer_class).to receive(:new).with(loader_id: loader_log.id, data_source_id: data_source.id).and_return(importer)
         allow(importer).to receive(:importer_log=)
+        allow(importer).to receive(:active_job=)
         allow(importer).to receive(:resume!)
       end
 
@@ -42,6 +43,53 @@ module Importing
 
         expect(lock_held_during_resume).to be(true)
         expect(completed_at_during_resume).to be_nil
+      end
+
+      it 'hands itself to the importer' do
+        job = described_class.new(import_id: import.id)
+        job.perform_now
+        expect(importer).to have_received(:active_job=).with(job)
+      end
+
+      it 'sets the import completed_at and releases the lock when the resume is stopped' do
+        allow(importer).to receive(:resume!) do
+          importer_log.update!(status: 'cancelled')
+          raise ApplicationJob::JobCancelled, 'Job 1 cancelled'
+        end
+
+        described_class.perform_now(import_id: import.id)
+
+        expect(import.reload.completed_at).to be_within(1.minute).of(Time.current)
+        expect(GrdaWarehouse::DataSource.advisory_lock_exists?(lock_name)).to be(false)
+        expect(importer_log.reload.status).to eq('cancelled')
+      end
+
+      it 'puts the importer log back to paused when a cancel discards the job before it resumes' do
+        allow(described_class).to receive(:queue_adapter_name).and_return('delayed_job')
+        cancelled_row = Delayed::Job.create!(handler: '--- {}', cancellation_requested_at: Time.current)
+        job = described_class.new(import_id: import.id)
+        job.provider_job_id = cancelled_row.id
+
+        job.perform_now
+
+        expect(importer).not_to have_received(:resume!)
+        expect(importer_log.reload.status).to eq('paused')
+        expect(import.reload.completed_at).to eq(paused_at)
+      end
+
+      it 'replaces the upload job id with the running resume job before the resume starts' do
+        stale_row = Delayed::Job.create!(handler: '--- {}')
+        upload = create(:grda_warehouse_upload, data_source: data_source, delayed_job_id: stale_row.id)
+        import.update!(upload: upload)
+        queued_row = Delayed::Job.create!(handler: '--- {}')
+        job = described_class.new(import_id: import.id)
+        job.provider_job_id = queued_row.id
+        claimed_during_resume = nil
+        allow(importer).to receive(:resume!) { claimed_during_resume = upload.reload.delayed_job_id }
+
+        job.perform_now
+
+        expect(claimed_during_resume).to eq(queued_row.id)
       end
 
       it 'sets the import completed_at when the resumed import completes' do

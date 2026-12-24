@@ -91,6 +91,41 @@ RSpec.describe JobDetail, type: :model do
     end
   end
 
+  describe '#stoppable_import?' do
+    before do
+      stub_const('TestStoppableImportJob', Class.new(ApplicationJob) do
+        def self.stoppable_import? = true
+      end)
+    end
+
+    it 'returns true for jobs that declare themselves stoppable imports' do
+      payload = double('ActiveJobWrapper', job_data: { 'job_class' => 'TestStoppableImportJob' })
+      allow(job).to receive(:payload_object).and_return(payload)
+      expect(describe.stoppable_import?).to be true
+    end
+
+    it 'returns false for interruptible jobs that are not imports' do
+      stub_const('TestInterruptibleJob', Class.new(ApplicationJob) { def self.interruptible? = true })
+      payload = double('ActiveJobWrapper', job_data: { 'job_class' => 'TestInterruptibleJob' })
+      allow(job).to receive(:payload_object).and_return(payload)
+      expect(describe.stoppable_import?).to be false
+    end
+
+    it 'returns false when the job class no longer exists' do
+      payload = double('ActiveJobWrapper', job_data: { 'job_class' => 'NonExistentClass' })
+      allow(job).to receive(:payload_object).and_return(payload)
+      expect(describe.stoppable_import?).to be false
+    end
+
+    it 'is declared by each HMIS import job' do
+      [Importing::HudZip::HmisAutoMigrateJob, Importing::HudZip::FetchAndImportJob, Importing::HudZip::ResumeHmisImportJob].each do |klass|
+        payload = double('ActiveJobWrapper', job_data: { 'job_class' => klass.name })
+        allow(job).to receive(:payload_object).and_return(payload)
+        expect(JobDetail.new(job).stoppable_import?).to be(true), klass.name
+      end
+    end
+  end
+
   describe '#job_name' do
     it 'returns the name from the job' do
       allow(job).to receive(:name).and_return('Reporting::Hud::RunReportJob (args)')

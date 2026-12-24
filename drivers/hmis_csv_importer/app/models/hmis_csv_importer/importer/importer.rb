@@ -73,7 +73,16 @@ module HmisCsvImporter::Importer
     include ArelHelper
     include Memery
 
-    attr_accessor :import, :range, :data_source, :importer_log
+    # HmisCsv defines log_timing directly on the class, so the checkpoint wraps it by prepending.
+    module CancellationCheckpoint
+      def log_timing(message)
+        check_cancellation!
+        super
+      end
+    end
+    prepend CancellationCheckpoint
+
+    attr_accessor :import, :range, :data_source, :importer_log, :active_job
 
     SELECT_BATCH_SIZE = 10_000
     INSERT_BATCH_SIZE = 5_000
@@ -146,8 +155,8 @@ module HmisCsvImporter::Importer
 
     # Needs to return an import_log instance
     def import!(import_log = nil)
-      start_import
       @import_log = import_log
+      start_import
       log_timing :analyze_tables
       log_timing :pre_process!
       log_timing :validate_data_set!
@@ -158,19 +167,26 @@ module HmisCsvImporter::Importer
       # Determine what changes will be made and make note for alerting and monitoring. This is only needed if the data source is configured to pause on errors.
       log_timing :precalculate_change_counts if @data_source.ever_pause_imports_with_errors? || @data_source.ever_notify_for_imports?
 
+      # Notifications go out only after the stop cutoff, so they never describe an import that was then stopped.
+      # refuse to proceed with the import if there are any errors and that setting is in effect
+      # if this is a dry run, pause, but don't notify unless there are errors
+      if should_pause? || @dry_run
+        pause_import
+        notify_of_import_status
+        return
+      end
+
+      pass_stop_cutoff!(:importing)
       # Send any notifications that might be relevant to the error state of this import
       notify_of_import_status
-
-      # refuse to proceed with the import if there are any errors and that setting is in effect
-      return pause_import if should_pause?
-      # if this is a dry run, pause, but don't notify unless there are errors
-      return pause_import if @dry_run
-
       ingest!
       log_timing :post_ingest_cleanup!
       log_timing :invalidate_aggregated_enrollments!
       complete_import
       post_process
+    rescue ApplicationJob::JobCancelled
+      record_cancellation
+      raise
     end
 
     def resume!
@@ -181,11 +197,42 @@ module HmisCsvImporter::Importer
       # this isn't quite right, but we don't store it,
       # and we may have paused for a significant amount of time
       @started_at = Time.current
+      pass_stop_cutoff!(:importing)
       ingest!
       log_timing :post_ingest_cleanup!
       log_timing :invalidate_aggregated_enrollments!
       complete_import
       post_process
+    rescue ApplicationJob::JobCancelled
+      record_cancellation
+      raise
+    end
+
+    # Last chance to stop, before the import either ingests or pauses. The job row lock orders this
+    # check and the status write against a stop request, which checks the status under the same lock.
+    private def pass_stop_cutoff!(status)
+      job_row = Delayed::Job.find_by(id: active_job.provider_job_id) if active_job&.provider_job_id.present?
+      return close_cancellation_checks!(status) unless job_row
+
+      job_row.with_lock { close_cancellation_checks!(status) }
+    end
+
+    private def close_cancellation_checks!(status)
+      check_cancellation!
+      @cancellation_checks_closed = true
+      importer_log.update(status: status)
+    end
+
+    private def check_cancellation!
+      return if @cancellation_checks_closed
+
+      active_job&.check_cancellation!
+    end
+
+    private def record_cancellation
+      Rails.logger.info("Import stopped by request #{hash_as_log_str log_ids}")
+      importer_log.update!(status: :cancelled, completed_at: Time.current)
+      @import_log&.update!(importer_log: importer_log)
     end
 
     ##
@@ -485,29 +532,32 @@ module HmisCsvImporter::Importer
         row_failures = []
         # Set any import overrides for this class and data source so we avoid going back to the db
         klass.import_overrides = import_overrides_for(file_name, @data_source.id)
-        scope.find_each(batch_size: SELECT_BATCH_SIZE) do |source|
-          row_failures = []
+        scope.find_in_batches(batch_size: SELECT_BATCH_SIZE) do |sources|
+          check_cancellation!
+          sources.each do |source|
+            row_failures = []
 
-          # Avoiding newing up a AR model here is faster
-          # run_row_validations and process_batch are both fine
-          # to with with the raw source.hmis_data as a ActiveSupport::HashWithIndifferentAccess
-          destination = klass.attrs_from(source, deidentified: @deidentified)
-          destination['importer_log_id'] = importer_log_id
-          destination['pre_processed_at'] = pre_processed_at
+            # Avoiding newing up a AR model here is faster
+            # run_row_validations and process_batch are both fine
+            # to with with the raw source.hmis_data as a ActiveSupport::HashWithIndifferentAccess
+            destination = klass.attrs_from(source, deidentified: @deidentified)
+            destination['importer_log_id'] = importer_log_id
+            destination['pre_processed_at'] = pre_processed_at
 
-          destination['source_hash'] = klass.new(destination).calculate_source_hash
+            destination['source_hash'] = klass.new(destination).calculate_source_hash
 
-          row_failures = run_row_validations(klass, destination, file_name, importer_log)
-          failures.concat row_failures.compact
-          # Don't insert any where we have actual errors
-          batch << destination unless validation_failures_contain_errors?(row_failures)
-          if batch.count == INSERT_BATCH_SIZE
-            process_batch!(klass, batch, file_name, type: 'pre_processed', upsert: klass.upsert?)
-            batch = []
-          end
-          if failures.count == INSERT_BATCH_SIZE
-            HmisCsvImporter::HmisCsvValidation::Base.import(failures, validate: use_ar_model_validations)
-            failures = []
+            row_failures = run_row_validations(klass, destination, file_name, importer_log)
+            failures.concat row_failures.compact
+            # Don't insert any where we have actual errors
+            batch << destination unless validation_failures_contain_errors?(row_failures)
+            if batch.count == INSERT_BATCH_SIZE
+              process_batch!(klass, batch, file_name, type: 'pre_processed', upsert: klass.upsert?)
+              batch = []
+            end
+            if failures.count == INSERT_BATCH_SIZE
+              HmisCsvImporter::HmisCsvValidation::Base.import(failures, validate: use_ar_model_validations)
+              failures = []
+            end
           end
         end
         process_batch!(klass, batch, file_name, type: 'pre_processed', upsert: klass.upsert?) if batch.present? # ensure we get the last batch
@@ -678,7 +728,6 @@ module HmisCsvImporter::Importer
     def ingest!
       # Reset add/remove counts used for import thresholds
       reset_import_counts
-      importer_log.update(status: :importing)
       # Record everything that exists in the warehouse, that would be covered by this import,
       # as pending deletion.  We'll remove the pending where appropriate
       log_timing :mark_tree_as_dead
@@ -1663,7 +1712,7 @@ module HmisCsvImporter::Importer
       Rails.logger.info "pause_import #{hash_as_log_str({ importer_log_id: importer_log.id })}"
 
       @import_log&.update(importer_log: importer_log)
-      importer_log.update(status: :paused)
+      pass_stop_cutoff!(:paused)
     end
 
     def summary_for(file, type)

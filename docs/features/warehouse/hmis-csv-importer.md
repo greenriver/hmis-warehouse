@@ -4,6 +4,8 @@ sources:
   - drivers/hmis_csv_importer/app/models/hmis_csv_importer/loader/current_living_sit_id_regenerator.rb
   - drivers/hmis_csv_importer/app/models/hmis_csv_importer/importer/importer.rb
   - drivers/hmis_csv_importer/app/models/hmis_csv_importer/importer/pending_set.rb
+  - drivers/hmis_csv_importer/app/controllers/hmis_csv_importer/import_stops_controller.rb
+  - drivers/hmis_csv_importer/app/models/hmis_csv_importer/extensions/grda_warehouse/import_log_extension.rb
   - drivers/hmis_csv_importer/app/models/hmis_csv_importer/hmis_csv_cleanup/base.rb
   - drivers/hmis_csv_importer/app/models/hmis_csv_importer/hmis_csv_cleanup/keep_current_living_situations_outside_export_range.rb
   - drivers/hmis_csv_twenty_twenty_six/app/models/hmis_csv_twenty_twenty_six/importer/import_concern.rb
@@ -138,6 +140,10 @@ After `ingest!` finishes and the import is marked complete (`complete_import`), 
 
 `GrdaWarehouse::ImportThreshold` defines error-count and record-count thresholds. Each needs both a minimum count and a minimum percent to be met. Whether a met threshold pauses the import or only sends a notification is a separate per-data-source flag. Change counts (`added`, `removed`) are only estimated before ingest when thresholds are configured, so a source without them has no pre-ingest counts; they are recomputed from the actual batches during ingest. Every dry run pauses, and a paused import has not touched warehouse tables. A user with `can_view_imports` and `can_upload_hud_zips` on the data source resumes it from the import page.
 
+### Stopping an import
+
+A running import stops through its job's `cancellation_requested_at`. A user with `can_view_imports` and `can_upload_hud_zips` on the data source uses the Stop button on the import page; an admin can use Cancel on the Delayed Job page. The import checks for the request between loader files, at importer phase boundaries, between pre-process batches, and once more just before it ingests or pauses, so a stopped import leaves the warehouse unchanged. That last check and the switch to `importing` or `paused` run under a lock on the job's `Delayed::Job` row, as does the Stop request, so a Stop is either recorded first or refused. Import status notifications go out only after this check, so a stopped import sends none. A resumed import starts ingest as soon as it gets the data source lock, so it can't be stopped. Once ingest starts, the import runs to the end, the Stop button is disabled, and an admin Cancel is accepted but has no effect. A stopped import's loader or importer log status becomes `cancelled`, the UI shows "Stopped", and it cannot be resumed; upload the file again or wait for the next import. A stopped S3 import is not fetched again until a new file arrives, because `recently_imported?` matches it by file name.
+
 ## Cleanups and aggregators
 
 Cleanups are per-data-source fixes applied on every import, instead of console runs that are easy to skip and not project-scoped (see [ADR 0007](../../adr/0007-hmis-hud-import-cleanups-via-importer-extensions.md)). They default off and are enabled by class name in the data source's `import_cleanups` setting, keyed by staging model. Cleanups run in `run_order`, lowest first.
@@ -210,7 +216,7 @@ Each import run produces a chain of records that connect the UI to internal stat
 - `GrdaWarehouse::ImportLog` — top-level import record shown in the UI at `/imports/:id`. STI base class. Linked from `Upload` via `import_log`.
 - `HmisCsvImporter::ImportLog` — STI subclass that links to the loader and importer logs via `loader_log` and `importer_log` associations.
 - `HmisCsvImporter::Loader::LoaderLog` — tracks the loader phase: per-file row counts, timing, errors.
-- `HmisCsvImporter::Importer::ImporterLog` — tracks the importer phase: `status` (including `paused` / `resuming`), `summary` (per-file add/remove/unchanged counts), and `phase_metrics` (per-phase timing and query diagnostics).
+- `HmisCsvImporter::Importer::ImporterLog` — tracks the importer phase: `status`, `summary` (per-file add/remove/unchanged counts), and `phase_metrics` (per-phase timing and query diagnostics).
 
 To trace a specific import from a Rails console: `GrdaWarehouse::ImportLog.find(1234).importer_log`.
 
@@ -224,6 +230,8 @@ Imports run asynchronously on the `long_running` Delayed Job queue.
 - `HmisCsvImporter::Cleanup::Expire*Job` — periodic cleanup of expired staging data.
 
 - `post_process` enqueues additional jobs onto the same `long_running` queue — for example service history rebuilds (`ServiceHistory::RebuildEnrollmentsByBatchJob`) and, for OP HMIS data sources, `Hmis::MigrateAssessmentsJob` (see [Post-process](#post-process)).
+
+The three import jobs are interruptible (see [Stopping an import](#stopping-an-import)).
 
 The importer does not wrap its run in a surrounding transaction. Import jobs acquire a
 per-data-source advisory lock so that only one import runs at a time for a given data source.

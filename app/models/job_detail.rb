@@ -142,6 +142,11 @@ class JobDetail
     executor_class.respond_to?(:interruptible?) && executor_class.interruptible?
   end
 
+  # True if executor_class runs an HMIS CSV import that users may stop from the import page
+  def stoppable_import?
+    executor_class.respond_to?(:stoppable_import?) && executor_class.stoppable_import?
+  end
+
   # The domain-specific class being processed (e.g. "HudSpmReport::Fy2026::Generator").
   # This provides high-level context for what the job is actually doing, which may
   # be more specific than the executor_class itself.

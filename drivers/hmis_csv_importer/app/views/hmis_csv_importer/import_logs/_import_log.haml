@@ -2,6 +2,7 @@
 - status = @import.import_time(details: true)
 - ds_name = @import.data_source.name
 - loader_failed = @import.loader_log&.status.to_s == 'failed'
+- stopped = @import.stopped?
 
 %h1= Translation.translate("Import Log from #{ds_name}")
 - if loader_failed
@@ -13,6 +14,8 @@
         %div= message
     - else
       The import failed before any data reached the warehouse.
+- if stopped
+  .alert.alert-warning Import stopped before it wrote to the warehouse. The warehouse is unchanged.
 = render 'hmis_csv_importer/import_logs/import_threshold_description'
 .row
   .col
@@ -28,11 +31,12 @@
           - import_time = @import&.importer_log&.import_time
           - if import_time
             %tr
-              %th Imported
+              %th= stopped ? 'Ran before stopping' : 'Imported'
               %td= import_time
-            %tr
-              %th Post-Processing
-              %td= @import&.importer_log&.post_processing_time(@import)
+            - unless stopped
+              %tr
+                %th Post-Processing
+                %td= @import&.importer_log&.post_processing_time(@import)
           %tr
             %th Completed In
             %td
@@ -45,6 +49,16 @@
                     Resume Import
                   - if warning
                     .alert.alert-warning.mt-2= warning
+              - if @import.running_import_job.present? && current_user.policy_for(@import.data_source).can_stop_imports?
+                - if @import.past_stop_cutoff?
+                  %button.btn.btn-danger.btn-sm.ml-4{ type: 'button', disabled: true, title: HmisCsvImporter::Importer::ImporterLog::STOP_UNAVAILABLE } Stop Import
+                  %span.text-muted.ml-2= HmisCsvImporter::Importer::ImporterLog::STOP_UNAVAILABLE
+                - elsif @import.stop_requested?
+                  %span.text-muted.ml-4 Stop requested
+                - elsif @import.stoppable_job
+                  = link_to hmis_csv_importer_import_stop_path(@import), class: 'ml-4 btn btn-danger btn-sm', method: :put, data: { confirm: HmisCsvImporter::Importer::ImporterLog::STOP_WARNING } do
+                    %i.icon-cross
+                    Stop Import
           %tr
             %th Files Found
             %td
