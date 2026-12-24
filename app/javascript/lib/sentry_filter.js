@@ -1,6 +1,6 @@
 // Removes SSNs, dates without a time, URL query strings and element labels from browser error
 // reports, and keeps record IDs. The Ruby counterparts are lib/util/sentry_event_filter.rb and
-// lib/util/sentry_text_filter.rb. Names have no pattern, so a name in an error message stays.
+// lib/util/sentry_text_filter.rb.
 //
 // The patterns capture the preceding character because a lookbehind is a syntax error in Safari
 // before 16.4, which would stop the whole bundle from loading.

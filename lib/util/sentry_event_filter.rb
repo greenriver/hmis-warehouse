@@ -11,7 +11,8 @@ require_relative 'sentry_text_filter'
 
 # Removes names, SSNs and birth dates from Sentry error and transaction events, and keeps record IDs.
 # Values are dropped from the places user input lands (SQL, request params, job arguments, query
-# strings), and patterns cover the remaining text.
+# strings). In the remaining text, the values the request sent and anything shaped like an SSN or a
+# date are replaced.
 #
 # Must return the event itself, not a Hash -- sentry-ruby 6.x silently discards the event if
 # `before_send` returns anything other than the event type it was given. Breadcrumbs and context
@@ -24,10 +25,19 @@ class SentryEventFilter
   # Set by config/initializers/sentry.rb
   BOOT_TAGS = [:client, :container_variant, :target_group_name, :dev_user, :cluster_type, :service].freeze
 
-  ID_KEY = /(?:\A|_)ids?\z|[a-z0-9]Ids?\z/
+  ID_KEY = /(?:\A|_)ids?\z|[a-z0-9]Ids?\z|IDs?\z/
   ROUTING_KEYS = ['controller', 'action', 'format', 'operationName', 'locale'].freeze
   ROUTING_VALUE = /\A[\w\/:.-]{1,100}\z/
   PAGE_KEYS = ['page', 'per_page'].freeze
+  # Params whose values are ordinary words chosen by the app, such as ENROLLMENT or desc
+  OPTION_KEY = /(?:\A|_|[a-z0-9])(?:role|type|sort|order|direction|status)(?:e?s)?\z/i
+  OPTION_KEYS = [*ROUTING_KEYS, *PAGE_KEYS, 'query', 'commit', 'button', '_method', 'utf8', 'authenticity_token'].freeze
+
+  # Where Rack and Rails keep the params they have parsed. The first holds all of them.
+  ALL_PARAMS = 'action_dispatch.request.parameters'
+  PARTIAL_PARAMS = ['action_dispatch.request.query_parameters', 'action_dispatch.request.request_parameters'].freeze
+  HINT_KEY = :submitted_terms
+
   # A form body sent with the wrong content type is parsed as one long key
   PARAM_KEY = /\A[\w.:\[\]-]{1,64}\z/
 
@@ -40,9 +50,13 @@ class SentryEventFilter
   DROPPED_KEYS = ['handler', 'body', 'query', 'http.query'].freeze
 
   def self.install(config, filter_parameters: Rails.application.config.filter_parameters - [:email])
-    callback = new(filter_parameters).method(:call)
-    config.before_send = callback
-    config.before_send_transaction = callback
+    filter = new(filter_parameters)
+    config.before_send = filter.method(:call)
+    config.before_send_transaction = filter.method(:call)
+
+    processors = Sentry::Scope.global_event_processors
+    processors.reject! { |processor| processor.is_a?(Method) && processor.receiver.is_a?(self) }
+    processors << filter.method(:read_request)
   end
 
   def initialize(filter_parameters)
@@ -51,8 +65,22 @@ class SentryEventFilter
     @pattern_filter = SentryTextFilter.new(sql_filter: @sql_filter)
   end
 
-  def call(event, _hint)
-    filter_event(event)
+  # An event processor, which runs in the thread of the request. #call can run in another thread
+  # after the request has ended, and the breadcrumb that holds the params can be gone or have some of
+  # them masked. The hint is passed on to #call and is not sent.
+  def read_request(event, hint)
+    env = Sentry.get_current_scope.rack_env || {}
+    params = env[ALL_PARAMS] ? [env[ALL_PARAMS]] : env.values_at(*PARTIAL_PARAMS).compact
+    hint[HINT_KEY] = submitted_terms(params)
+    event
+  rescue StandardError => e
+    Rails.logger.error("SentryEventFilter failed: #{e.class}")
+    reduce(event)
+    event
+  end
+
+  def call(event, hint)
+    filter_event(event, (hint || {}).fetch(HINT_KEY, []))
     event
   rescue StandardError => e
     # An error raised here would lose the report and could not itself be reported, so send what is
@@ -64,8 +92,8 @@ class SentryEventFilter
 
   private
 
-  def filter_event(event)
-    text = SentryTextFilter.new(sql_filter: @sql_filter, terms: submitted_values(event))
+  def filter_event(event, request_terms)
+    text = SentryTextFilter.new(sql_filter: @sql_filter, terms: request_terms | submitted_terms(event_params(event)))
 
     event.message = text.call(event.message.to_s)
     event.extra = clean_hash(event.extra, text)
@@ -151,38 +179,35 @@ class SentryEventFilter
     end
   end
 
-  def mask_params(params, removed = [])
-    mask('params', params, removed) { |key, value| keep_param?(key, value) }
+  def mask_params(params)
+    mask('params', params) { |key, value| keep_param?(key, value) }
   end
 
   def mask_arguments(arguments)
-    mask('arguments', arguments, []) { |key, value| keep_argument?(key, value) }
+    mask('arguments', arguments) { |key, value| keep_argument?(key, value) }
   end
 
   # Keeps the structure of user input, and the values the block accepts
-  #
-  # @param removed [Array<String>] collects the strings that were replaced
-  def mask(key, value, removed, depth = 0, &keep)
+  def mask(key, value, depth = 0, &keep)
     return value if value.in?([nil, true, false, ''])
 
     unless sensitive_key?(key) || depth >= MAX_DEPTH
       case value
-      when Hash then return mask_hash(key, value, removed, depth, &keep)
-      when Array then return value.map { |item| mask(key, item, removed, depth + 1, &keep) }
+      when Hash then return mask_hash(key, value, depth, &keep)
+      when Array then return value.map { |item| mask(key, item, depth + 1, &keep) }
       else return value if yield(key, value)
       end
     end
 
-    removed << value if value.is_a?(String)
     MASK
   end
 
-  def mask_hash(parent_key, hash, removed, depth, &keep)
+  def mask_hash(parent_key, hash, depth, &keep)
     hash.to_h do |key, value|
       name = key.to_s
       # ActiveJob wraps dates and other objects as { _aj_serialized: class, value: ... }
       value_key = name == 'value' && hash.key?('_aj_serialized') ? parent_key : name
-      [PARAM_KEY.match?(name) ? key : MASK, mask(value_key, value, removed, depth + 1, &keep)]
+      [PARAM_KEY.match?(name) ? key : MASK, mask(value_key, value, depth + 1, &keep)]
     end
   end
 
@@ -220,11 +245,27 @@ class SentryEventFilter
     @key_filter.filter_param(key, nil) == MASK
   end
 
-  # The strings removed from this event's request params
-  def submitted_values(event)
+  # Params recorded in the event itself
+  def event_params(event)
     params = event.breadcrumbs ? event.breadcrumbs.members.filter_map { |crumb| crumb.data[:params] if crumb.data.is_a?(Hash) } : []
     params << event.request.data if event.request&.data.is_a?(Hash)
-    params.each_with_object([]) { |values, removed| mask_params(values, removed) }.uniq
+    params
+  end
+
+  # The values in a list of params that must not appear in the text of an event
+  def submitted_terms(params)
+    params.each_with_object([]) { |values, terms| collect_terms('params', values, terms) }.uniq
+  end
+
+  def collect_terms(key, value, terms, sensitive: false, depth: 0)
+    return if depth > MAX_DEPTH || OPTION_KEYS.include?(key)
+
+    sensitive ||= sensitive_key?(key)
+    case value
+    when Hash then value.each { |name, item| collect_terms(name.to_s, item, terms, sensitive: sensitive, depth: depth + 1) }
+    when Array then value.each { |item| collect_terms(key, item, terms, sensitive: sensitive, depth: depth + 1) }
+    when String, Integer then terms << value.to_s if sensitive || !(record_id?(value) || OPTION_KEY.match?(key))
+    end
   end
 
   def exception_values(event)

@@ -7,12 +7,15 @@
 # frozen_string_literal: true
 
 # Removes SSNs, dates without a time, URL query strings and database row values from free text such
-# as exception messages. Names have no pattern, so the caller passes the terms to remove.
+# as exception messages, and the terms the caller passes.
 class SentryTextFilter
   MASK = '[FILTERED]'
   MIN_TERM_LENGTH = 3
   MAX_TERM_LENGTH = 200
   MAX_TERMS = 500
+
+  # Matched before the terms, so that a class name stays whole
+  NAMESPACED_CONSTANT = /\b[A-Z]\w*(?:::[A-Z]\w*)+/
 
   URL_WITH_QUERY = /((?:\b[a-z][a-z\d+.-]{0,20}:\/\/|(?<![\w\/.])\/)[^\s?#]*+)[?#]\S*/i
   # The query of a value that is only a URL can hold unescaped spaces
@@ -48,7 +51,7 @@ class SentryTextFilter
 
   def call(text)
     text = self.class.utf8(text)
-    text = text.gsub(@terms, MASK) if @terms
+    text = text.gsub(@terms) { |match| Regexp.last_match[:constant] ? match : MASK } if @terms
     text = text.sub(RECORD_CONDITIONS) { |conditions| @sql_filter.call(conditions, limit: nil) }
     text = filter_postgres_error(text) if POSTGRES_ERROR.match?(text)
     text = text.sub(LEADING_URL_WITH_QUERY, '\1').gsub(URL_WITH_QUERY, '\1')
@@ -74,6 +77,7 @@ class SentryTextFilter
     return if usable.empty?
 
     # Longest first, so a term is not left partly in place by a shorter one it starts with
-    /(?<![[:alnum:]])(?:#{Regexp.union(usable.sort_by { |term| -term.size }).source})(?![[:alnum:]])/i
+    alternatives = Regexp.union(usable.sort_by { |term| -term.size }).source
+    /(?<![[:alnum:]])(?:(?<constant>#{NAMESPACED_CONSTANT})|(?:#{alternatives})(?![[:alnum:]]))/i
   end
 end

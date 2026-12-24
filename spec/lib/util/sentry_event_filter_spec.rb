@@ -53,10 +53,6 @@ RSpec.describe SentryEventFilter do
     "zz#{SecureRandom.alphanumeric(10).downcase}"
   end
 
-  def random_ssn
-    "9#{SecureRandom.random_number(10**7...10**8)}"
-  end
-
   describe '#call' do
     it 'redacts sensitive values (including nested) across tags, extra, contexts, and user while preserving safe ones' do
       event = build_event(
@@ -183,6 +179,8 @@ RSpec.describe SentryEventFilter do
         [%(SELECT 1 -- it's Smith\nFROM "Client" /* it's Smith */ WHERE "id" = 5), %(SELECT 1 \nFROM "Client"  WHERE "id" = 5)],
       'keeps bind markers, column aliases and quotes inside identifiers' =>
         [%q(SELECT t0_r1, "O'Brien" FROM x WHERE a = $1 AND b = 'Ann'), %q(SELECT t0_r1, "O'Brien" FROM x WHERE a = $1 AND b = ?)],
+      'filters an escape string that ends after a backslash' =>
+        [%q("id" = 5 AND "LastName" = E'O\'Brien Smith\\), '"id" = 5 AND "LastName" = ?'],
       'drops the rest of a statement after an unterminated quote' =>
         [%q("id" = 5 AND "PersonalID" = '1234), '"id" = 5 AND "PersonalID" = ?'],
       'filters JSON keys and arrays' =>
@@ -235,6 +233,13 @@ RSpec.describe SentryEventFilter do
           '[FILTERED]' => ''
         },
       )
+    end
+
+    it 'keeps record IDs under HUD keys' do
+      params = { 'PersonalID' => 'a' * 32, 'ProjectID' => '123', 'ID' => 5, 'OrganizationIDs' => ['12', 'Smith', '900112222'] }
+
+      expect(filtered_breadcrumb('process_action.action_controller', { params: params }).data[:params]).
+        to eq('PersonalID' => 'a' * 32, 'ProjectID' => '123', 'ID' => 5, 'OrganizationIDs' => ['12', '[FILTERED]', '[FILTERED]'])
     end
 
     it 'filters records in mailer params' do
@@ -303,7 +308,7 @@ RSpec.describe SentryEventFilter do
     it 'leaves timestamps, UUIDs, git SHAs, trace ids, record IDs and backtraces unchanged' do
       [
         '2026-12-23 10:11:12 UTC', '2026-12-23T10:11:12.123456789Z', '2026-12-23 00:00:05', 'Wed, 23 Dec 2026 10:11:12.000000000 UTC +00:00',
-        '01234567-1234-1234-1234-123456789012', '2a61c8d486aa7ffc73861fb349501aa2e00a0832', 'client 12345678', 'client 1234567890',
+        '01234567-1234-1234-1234-123456789012', '2a61c8d486aa7ffc7386123456789aa2e00a0832', 'client 12345678', 'client 1234567890',
         "/app/models/client.rb:12:in 'Client#name'", ["/app/models/client.rb:12:in 'Client#name'", "/app/x_20261223.rb:900:in 'block in X#y'"].to_s
       ].each { |text| expect(filtered_text(text)).to eq(text) }
     end
@@ -350,6 +355,11 @@ RSpec.describe SentryEventFilter do
         to eq('PG::NumericValueOutOfRange: ERROR:  value "[FILTERED]" is out of range for type integer')
     end
 
+    it 'removes the text Postgres quotes in a syntax error' do
+      expect(filtered_text('PG::SyntaxError: ERROR:  syntax error at or near "Smith"')).
+        to eq('PG::SyntaxError: ERROR:  syntax error at or near "[FILTERED]"')
+    end
+
     it 'removes a search term from the exception, message and contexts when the same request sent it' do
       term = random_name
       event = error_event("no match for #{term.upcase} in Client", contexts: { errorInfo: { message: "failed: #{term}" } })
@@ -370,6 +380,48 @@ RSpec.describe SentryEventFilter do
       event.message = 'planned to import the annex'
 
       expect(filter.call(event, {}).message).to eq('planned to import the annex')
+    end
+
+    # Filters text with search terms taken from the params of the same request
+    def filtered_text_after(params, text, filter: self.filter)
+      event = add_breadcrumb(build_event, 'start_processing.action_controller', { params: params })
+      event.message = text
+      filter.call(event, {}).message
+    end
+
+    it 'removes a search term that starts with a shorter one' do
+      expect(filtered_text_after({ 'q' => 'Ann', 'name' => 'Ann Smith' }, 'no match for Ann Smith or Ann')).
+        to eq('no match for [FILTERED] or [FILTERED]')
+    end
+
+    it 'keeps record IDs that the same request sent' do
+      hex = 'a1' * 16
+      text = "Couldn't find Client with 'id'=12345 or #{hex}"
+
+      expect(filtered_text_after({ 'q' => '12345', 'filters' => { 'project' => [hex, 12_345] } }, text)).to eq(text)
+    end
+
+    it 'removes a number sent under a sensitive key' do
+      params = { 'input' => { 'ssnSerial' => '6789', 'ssn' => { 'last_four' => [4321] } }, 'client_id' => '1234' }
+
+      expect(filtered_text_after(params, 'no match for 6789 or 4321 in 1234', filter: described_class.new([:ssn]))).
+        to eq('no match for [FILTERED] or [FILTERED] in 1234')
+    end
+
+    it 'keeps words that the same request sent as an option or routing value' do
+      params = {
+        'role' => 'ENROLLMENT', 'recordType' => 'Client', 'project_types' => ['shelter'], 'sort' => 'updated', 'sortOrder' => 'OLDEST',
+        'direction' => 'desc', 'status' => 'active', 'commit' => 'Save', '_method' => 'patch', 'query' => 'names', 'operationName' => 'Search'
+      }
+      text = 'enrollment client shelter updated oldest desc active save patch names search'
+
+      expect(filtered_text_after(params, text)).to eq(text)
+      expect(filtered_text_after({ 'other' => 'shelter' }, text)).to eq(text.sub('shelter', '[FILTERED]'))
+    end
+
+    it 'keeps a namespaced class name that contains a search term' do
+      expect(filtered_text_after({ 'q' => 'enrollment' }, "undefined method 'x' for Hmis::Hud::Enrollment, Enrollment::Entry or Enrollment")).
+        to eq("undefined method 'x' for Hmis::Hud::Enrollment, Enrollment::Entry or [FILTERED]")
     end
 
     it 'filters invalid UTF-8 without losing the event' do
@@ -498,6 +550,89 @@ RSpec.describe SentryEventFilter do
 
       expect(sentry_events.sole).to be_a(Sentry::ErrorEvent)
       expect(sentry_events.sole.extra).to eq(last_name: '[FILTERED]', client_id: 12)
+      expect(sentry_payload).not_to include(name)
+    end
+
+    # Captures a message inside a request, as the Rack middleware does
+    def capture_in_request(message, env)
+      Sentry.with_scope do |scope|
+        scope.set_rack_env(Rack::MockRequest.env_for('/clients').merge(env))
+        yield if block_given?
+        Sentry.capture_message(message)
+      end
+      sentry_events.sole
+    end
+
+    it 'removes search terms of the request when its breadcrumb is gone' do
+      name = random_name
+      params = { 'variables' => { 'input' => { 'lastName' => name, 'ssnSerial' => '6789' } }, 'id' => '1234' }
+
+      event = capture_in_request("no match for #{name} or 6789 in 1234", { 'action_dispatch.request.parameters' => params }) do
+        Sentry.add_breadcrumb(Sentry::Breadcrumb.new(category: 'start_processing.action_controller', data: { params: params }))
+        100.times { |i| Sentry.add_breadcrumb(Sentry::Breadcrumb.new(category: 'sql.active_record', data: { sql: "SELECT #{i}" })) }
+      end
+
+      expect(event.message).to eq('no match for [FILTERED] or [FILTERED] in 1234')
+      expect(event.breadcrumbs.members.map(&:category).uniq).to eq(['sql.active_record'])
+      expect(sentry_payload).not_to include(name)
+    end
+
+    it 'removes search terms of a request that fails before it reaches a controller' do
+      env = { 'action_dispatch.request.query_parameters' => { 'q' => 'Smith' }, 'action_dispatch.request.request_parameters' => { 'name' => 'Ann' } }
+
+      expect(capture_in_request('no match for Ann or Smith', env).message).to eq('no match for [FILTERED] or [FILTERED]')
+    end
+
+    it 'does not read the body of a request' do
+      body = StringIO.new('q=Smith')
+
+      expect(capture_in_request('failed', { 'rack.input' => body, 'REQUEST_METHOD' => 'POST' }).message).to eq('failed')
+      expect(body.pos).to eq(0)
+    end
+
+    it 'removes search terms of the request from a transaction' do
+      name = random_name
+      Sentry.with_scope do |scope|
+        scope.set_rack_env(Rack::MockRequest.env_for('/clients').merge('action_dispatch.request.parameters' => { 'q' => name }))
+        transaction = Sentry.start_transaction(name: '/clients', op: 'http.server')
+        transaction.with_child_span(op: 'x', description: "search #{name}") { nil }
+        transaction.finish
+      end
+
+      expect(sentry_events.sole.spans.sole[:description]).to eq('search [FILTERED]')
+    end
+
+    it 'sends an event without details when the request params cannot be read' do
+      name = random_name
+      unreadable = Object.new
+      def unreadable.to_s = raise(ArgumentError)
+
+      event = capture_in_request("no match for #{name}", { 'action_dispatch.request.parameters' => { unreadable => name } })
+
+      expect(event.tags).to eq(event_filter: 'failed')
+      expect(event.message).to eq('')
+      expect(sentry_payload).not_to include(name)
+    end
+
+    it 'reads the request once when installed again' do
+      SentryEventFilter.install(Sentry.configuration)
+
+      expect(Sentry::Scope.global_event_processors.size).to eq(1)
+      expect(capture_in_request('no match for Smith', { 'action_dispatch.request.parameters' => { 'q' => 'Smith' } }).message).to eq('no match for [FILTERED]')
+    end
+
+    it 'filters an event of a failed delayed job, which has no request' do
+      name = random_name
+      job = Delayed::Job.enqueue(Delayed::PerformableMethod.new(Date, :iso8601, [name]))
+      job.update!(last_error: 'last run failed for 900-11-2222')
+
+      Delayed::Worker.new.run(job)
+
+      event = sentry_events.find { |sent| sent.is_a?(Sentry::ErrorEvent) }
+      expect(event.exception.values.first.type).to eq('Date::Error')
+      expect(event.contexts[:'Delayed-Job']).to include(id: job.id.to_s, job_class: 'Date#iso8601', handler: '[FILTERED]', last_error: 'last run failed for [FILTERED]')
+      expect(event.tags).not_to include(:event_filter)
+      expect(sentry_payload).not_to include(name)
     end
 
     it 'filters transaction events' do
@@ -543,6 +678,31 @@ RSpec.describe SentryEventFilter do
       expect(event.spans).to eq([])
       expect(event.contexts).to eq(trace: { trace_id: transaction.trace_id, span_id: transaction.span_id })
       expect(event.tags).to eq(event_filter: 'failed')
+    end
+  end
+
+  describe 'config/initializers/sentry.rb' do
+    around do |example|
+      processors = Sentry::Scope.global_event_processors.dup
+      example.run
+    ensure
+      Sentry::Scope.global_event_processors.replace(processors)
+    end
+
+    it 'filters both kinds of event and turns metrics off' do
+      config = Sentry::Configuration.new
+      # The SDK patches other gems when it starts, so only configure it
+      allow(Sentry).to receive(:init) { |&block| block.call(config) }
+      allow(ENV).to receive(:[]).and_call_original
+      allow(ENV).to receive(:[]).with('WAREHOUSE_SENTRY_DSN').and_return('http://12345:67890@sentry.localdomain/sentry/42')
+
+      load Rails.root.join('config/initializers/sentry.rb')
+
+      expect(Sentry).to have_received(:init).once
+      expect([config.before_send, config.before_send_transaction]).to all(have_attributes(receiver: an_instance_of(described_class), name: :call))
+      expect(config.enable_metrics).to be(false)
+      expect(Sentry::Scope.global_event_processors.size).to eq(1)
+      expect(Sentry).not_to be_initialized
     end
   end
 end
