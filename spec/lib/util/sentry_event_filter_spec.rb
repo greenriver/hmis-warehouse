@@ -155,8 +155,12 @@ RSpec.describe SentryEventFilter do
         [%q("id" IN (5, 900112222, 7) AND "PersonalID" IN ('12', 'Smith', '34')), %q("id" IN (5, ?, 7) AND "PersonalID" IN ('12', ?, '34'))],
       'filters numeric strings compared with other columns' =>
         [%q("SSN" = '1234' OR "SSN" ILIKE '%1234' OR ids."value" = '555'), '"SSN" = ? OR "SSN" ILIKE ? OR ids."value" = ?'],
-      'filters values after an ID column when the comparison is not = or IN' =>
-        [%q("PersonalID" LIKE '1234' OR "PersonalID" != '1234' OR "id" > '1234'), '"PersonalID" LIKE ? OR "PersonalID" != ? OR "id" > ?'],
+      'keeps hex, UUID and numeric values matched with an ID column by LIKE' =>
+        [%(e."PersonalID" ILIKE '#{hex}' OR "PersonalID" LIKE '#{uuid}' OR "PersonalID" ilike '1234'), %(e."PersonalID" ILIKE '#{hex}' OR "PersonalID" LIKE '#{uuid}' OR "PersonalID" ilike '1234')],
+      'filters text, wildcards and nine digits matched with an ID column by LIKE' =>
+        [%q("PersonalID" ILIKE '%2222' OR "PersonalID" LIKE '2222%' OR "PersonalID" ILIKE 'Smith' OR "PersonalID" ILIKE '900112222'), '"PersonalID" ILIKE ? OR "PersonalID" LIKE ? OR "PersonalID" ILIKE ? OR "PersonalID" ILIKE ?'],
+      'filters values after an ID column when the comparison is not =, IN or LIKE' =>
+        [%q("PersonalID" != '1234' OR "id" > '1234' OR "id" ~ '1234'), '"PersonalID" != ? OR "id" > ? OR "id" ~ ?'],
       'filters a value compared with a function call or a row' =>
         [%q(RIGHT("SSN", 4) = '1234' OR ("id", "SSN") IN ((1, '1234'))), 'RIGHT("SSN", 4) = ? OR ("id", "SSN") IN ((1, ?))'],
       'filters values in a subquery compared with an ID column' =>

@@ -28,7 +28,7 @@ module ClientSearch
       never_cond = sa[:id].eq(nil)
 
       max_pk = 2_147_483_648 # PK is a 4 byte signed INT (2 ** ((4 * 8) - 1))
-      term_is_possibly_pk = numeric ? text.to_i < max_pk : false
+      term_is_possibly_pk = text.match?(/\A[1-9]\d*\z/) && text.to_i < max_pk
 
       # Numeric IDs can collide with migrated-in Scan Card codes, so the numeric branch matches both
       numeric_id_search = text.match?(/\A\d+\z/) && [32, 36].exclude?(text.size)

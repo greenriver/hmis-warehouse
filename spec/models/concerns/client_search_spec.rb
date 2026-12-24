@@ -80,8 +80,8 @@ RSpec.describe ClientSearch do
     it 'matches a scan card code with leading zeros only on the exact value' do
       create(:hmis_scan_card_code, client: card_client, value: '00123456789')
 
-      expect(search('00123456789')).to include(card_client)
-      expect(search('123456789')).not_to include(card_client)
+      expect(search('00123456789')).to contain_exactly(card_client)
+      expect(search('123456789')).to eq([])
     end
 
     it 'ignores an expired scan card code' do
@@ -125,6 +125,75 @@ RSpec.describe ClientSearch do
       create(:hmis_scan_card_code, client: card_client, value: id_client.id.to_s)
 
       expect(search(id_client.id.to_s)).to contain_exactly(id_client)
+    end
+  end
+
+  describe '.text_searcher with numeric record IDs' do
+    before { allow(HmisEnforcement).to receive(:hmis_enabled?).and_return(true) }
+
+    let!(:id_client) { create(:hmis_hud_client) }
+    let!(:holder) { create(:hmis_hud_client, data_source: id_client.data_source) }
+    let(:merged_client) { create(:hmis_hud_client) }
+    let(:destination_id) { create(:hmis_warehouse_client, source: id_client, data_source: id_client.data_source).destination_id }
+
+    before do
+      Hmis::ClientMergeHistory.create!(retained_client: id_client, deleted_client: merged_client, client_merge_audit: create(:hmis_client_merge_audit, actor: create(:hmis_user)))
+      merged_client.destroy!
+    end
+
+    def search(text)
+      Hmis::Hud::Client.text_searcher(text, sorted: false)
+    end
+
+    it 'finds a client by its own, merged or destination ID' do
+      expect(search(id_client.id.to_s)).to contain_exactly(id_client)
+      expect(search(merged_client.id.to_s)).to contain_exactly(id_client)
+      expect(search(destination_id.to_s)).to include(id_client)
+    end
+
+    { 'with a leading zero' => '0%d', 'followed by a dash and digits' => '%d-12' }.each do |description, template|
+      it "does not find a client by a record ID #{description}" do
+        [id_client.id, merged_client.id, destination_id].each do |id|
+          expect(search(format(template, id))).to eq([])
+        end
+      end
+    end
+
+    it 'finds only the holder of a PersonalID with a leading zero' do
+      holder.update!(personal_id: "0#{id_client.id}")
+
+      expect(search("0#{id_client.id}")).to contain_exactly(holder)
+    end
+
+    it 'finds only the holder of a scan card code with a leading zero' do
+      create(:hmis_scan_card_code, client: holder, value: "0#{id_client.id}")
+
+      expect(search("0#{id_client.id}")).to contain_exactly(holder)
+    end
+
+    it 'finds only the holder of a configured external ID with a leading zero' do
+      AppConfigProperty.create!(
+        key: HmisExternalApis::ClientExternalIdConfiguration::KEY,
+        value: [{ 'data_source_id' => holder.data_source_id, 'namespace' => 'legacy_a', 'label' => 'Legacy ID (A)' }],
+      )
+      create(:legacy_external_id, source: holder, value: "0#{id_client.id}")
+
+      expect(search("0#{id_client.id}")).to contain_exactly(holder)
+    end
+  end
+
+  describe '.text_searcher with a 32-character PersonalID' do
+    { 'hex' => '0A1B2C3D4E5F60718293A4B5C6D7E8F9', 'all digits' => '01234567890123456789012345678901' }.each do |description, personal_id|
+      it "finds the client by the plain and dashed forms (#{description})" do
+        target_client.data_source.update!(munged_personal_id: true)
+        target_client.update!(PersonalID: personal_id)
+        dashed = target_client.uuid
+
+        expect(dashed).to match(/\A\w{8}-\w{4}-\w{4}-\w{4}-\w{12}\z/)
+        [personal_id, personal_id.downcase, dashed].each do |term|
+          expect(GrdaWarehouse::Hud::Client.searchable.text_searcher(term, sorted: false)).to contain_exactly(target_client)
+        end
+      end
     end
   end
 end

@@ -7,7 +7,7 @@
 # frozen_string_literal: true
 
 # Replaces literal values in SQL with "?", for use in error reports. Numbers stay, except those
-# with nine digits. A quoted string stays only where an ID column is compared (=, IN) with something
+# with nine digits. A quoted string stays only where an ID column is compared (=, IN, LIKE) with something
 # shaped like a record ID, because free text can also be compared with an ID column.
 #
 # The statement is read in one pass: separate passes for quotes, comments and identifiers would
@@ -37,7 +37,7 @@ class SentrySqlFilter
 
   # @param limit [Integer, nil] bytes of the statement to keep
   def call(sql, limit: DEFAULT_LIMIT)
-    # Where the scan is in a comparison with an ID column: :column, :equals, :in, :list, or nil
+    # Where the scan is in a comparison with an ID column: :column, :value, :in, :list, or nil
     state = nil
     statement = truncate(SentryTextFilter.utf8(sql), limit)
     filtered = statement.gsub(TOKEN) do |token|
@@ -47,7 +47,7 @@ class SentrySqlFilter
 
       value = match[:string] || match[:number]
       if value
-        keep = match[:number] ? !nine_digits?(token) : match[:closed] && state.in?([:equals, :list]) && ID_VALUE.match?(token[1..-2])
+        keep = match[:number] ? !nine_digits?(token) : match[:closed] && state.in?([:value, :list]) && ID_VALUE.match?(token[1..-2])
         state = nil unless state == :list
         keep ? token : '?'
       elsif match[:literal] || match[:broken_name]
@@ -64,7 +64,7 @@ class SentrySqlFilter
   private
 
   def next_state(state, token)
-    return :equals if state == :column && token == '='
+    return :value if state == :column && token.match?(/\A(?:=|I?LIKE)\z/i)
     return :in if state == :column && token.casecmp?('IN')
     return :list if (state == :in && token == '(') || (state == :list && token == ',')
 
