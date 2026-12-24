@@ -179,6 +179,7 @@ module HmisDataQualityTool
         left_outer_joins(:exit).
         preload(
           :exit,
+          :service_history_enrollment,
           :services,
           :employment_educations,
           :current_living_situations,
@@ -308,8 +309,8 @@ module HmisDataQualityTool
       report_item.head_of_household_count = hh&.select(&:head_of_household?)&.count || 0
       report_item.household_type = household_type(report_item.household_min_age, report_item.household_max_age)
 
-      report_item.hh_veteran_count = hh&.select { |hm| hm.client.veteran? }&.count || 0
-      report_item.hoh_veteran = hh&.any? { |hm| hm.head_of_household && hm.client.veteran? }
+      report_item.hh_veteran_count = hh&.select(&:veteran?)&.count || 0
+      report_item.hoh_veteran = hh&.any? { |hm| hm.head_of_household? && hm.veteran? }
 
       report_item.ch_details_expected = adult_or_hoh
       report_item.health_dv_at_entry_expected = adult_or_hoh
@@ -400,7 +401,10 @@ module HmisDataQualityTool
       report_item.annual_assessment_status = annual_assessment_complete(enrollment, hoh.first_date_in_program) if annual_expected
 
       # NOTE: we exclude HIV/AIDS from this calculation as it may not be asked everywhere
-      report_item.disability_at_entry_collected = enrollment.disabilities_at_entry.not_hiv&.map(&:DisabilityResponse)&.all? { |dr| dr.in?(HudHelper.util.disability_responses.keys - [99]) } || false
+      # A missing DisabilityType is skipped too, matching the SQL in Disability.not_hiv
+      non_hiv_disabilities = enrollment.disabilities_at_entry.reject { |d| d.DisabilityType.nil? || d.hiv? }
+      collected_responses = HudHelper.util.disability_responses.keys - [99]
+      report_item.disability_at_entry_collected = non_hiv_disabilities.all? { |d| d.DisabilityResponse.in?(collected_responses) }
 
       max_date = [report.filter.end, Date.current].min
       en_services = enrollment.services&.select { |s| s.DateProvided.present? && s.DateProvided <= max_date }

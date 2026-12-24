@@ -194,7 +194,7 @@ module HmisDataQualityTool
       # NOTE: this is a change for FY2024 where the LSA no longer includes multi-year DQ checks for clients
       client_ids_at_chosen_projects = GrdaWarehouse::Hud::Enrollment.joins(:project, :client).
         open_during_range(report.filter.range).
-        merge(GrdaWarehouse::Hud::Project.where(id: report.filter.effective_project_ids)).
+        merge(GrdaWarehouse::Hud::Project.where(id: report.effective_project_ids)).
         pluck(c_t[:id]).to_set
       client_scope(report).find_in_batches do |batch|
         intermediate = {}
@@ -278,7 +278,7 @@ module HmisDataQualityTool
       in_range_enrollments = destination_client.source_enrollments.select do |en|
         en.project.present? && en.open_during_range?(report.filter.range)
       end.uniq
-      report_item.enrollments = in_range_enrollments.select { |en| en.project&.id&.in?(report.filter.effective_project_ids) }
+      report_item.enrollments = in_range_enrollments.select { |en| en.project&.id&.in?(report.effective_project_ids) }
       # Overlap checks may compare against the client's enrollments outside the report's projects;
       # everything else on the report item stays limited to the report's projects.
       overlap_enrollments = report.goal_config.global_overlap_checks ? in_range_enrollments : report_item.enrollments

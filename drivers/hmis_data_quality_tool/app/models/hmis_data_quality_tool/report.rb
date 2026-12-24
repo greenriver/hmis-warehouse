@@ -15,6 +15,15 @@ module HmisDataQualityTool
     include ActionView::Helpers::NumberHelper
     include ArelHelper
 
+    # The only household member values the report reads. Keeping these instead of
+    # ServiceHistoryEnrollment records avoids holding every client and enrollment for the whole run.
+    HouseholdMember = Data.define(:age, :head_of_household, :veteran, :first_date_in_program) do
+      alias_method :head_of_household?, :head_of_household
+      alias_method :veteran?, :veteran
+      # HudReports::Clients#annual_assessment_expected? reads entry_date, as on ServiceHistoryEnrollment
+      alias_method :entry_date, :first_date_in_program
+    end
+
     belongs_to :user, optional: true
     has_many :clients
     has_many :enrollments
@@ -115,6 +124,7 @@ module HmisDataQualityTool
       self.options = filter_object.to_h
       # force reset the filter cache
       @filter = nil
+      @effective_project_ids = nil
       filter
     end
 
@@ -128,6 +138,11 @@ module HmisDataQualityTool
         f.update(options.with_indifferent_access.merge(enforce_one_year_range: false, require_service_during_range: false)) if options.present?
         f
       end
+    end
+
+    # The filter re-queries on every call, so keep the ids for per-client checks
+    def effective_project_ids
+      @effective_project_ids ||= filter.effective_project_ids.to_set
     end
 
     private def coc_code
@@ -372,7 +387,7 @@ module HmisDataQualityTool
 
       @household ||= {}.tap do |households|
         GrdaWarehouse::Hud::Enrollment.joins(:service_history_enrollment).
-          preload(:exit, client: :warehouse_client_source).
+          preload(:client, service_history_enrollment: :client).
           merge(report_scope).distinct.
           where.not(HouseholdID: nil).
           find_each do |enrollment|
@@ -382,9 +397,15 @@ module HmisDataQualityTool
             she = enrollment.service_history_enrollment
             next unless enrollment.client.present?
 
-            # Make sure the age reflects the reporting age
-            she.age = enrollment.client&.age_on(report_age_date)
-            households[key] << she
+            # The destination client, which is missing if it was soft-deleted
+            destination_client = she.client
+            households[key] << HouseholdMember.new(
+              # Make sure the age reflects the reporting age
+              age: enrollment.client.age_on(report_age_date),
+              head_of_household: she.head_of_household,
+              veteran: destination_client&.veteran? || false,
+              first_date_in_program: she.first_date_in_program,
+            )
           end
       end
       @household[household_key(data_source_id, household_id)]

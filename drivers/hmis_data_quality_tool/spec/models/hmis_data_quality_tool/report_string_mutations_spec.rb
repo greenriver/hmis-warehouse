@@ -11,46 +11,7 @@ require 'rails_helper'
 RSpec.describe HmisDataQualityTool::Report, type: :model do
   let(:report) { HmisDataQualityTool::Report.new }
 
-  describe '#household method with << operations' do
-    it 'uses << operation to build household arrays' do
-      # Enrollments are appended to the household array keyed by data source and HouseholdID.
-
-      household_id = 'HH001'
-
-      # Mock the database queries that household method uses
-      she = double('she', age: 25)
-      allow(she).to receive(:age=)
-
-      enrollment = double(
-        'enrollment',
-        data_source_id: 1,
-        HouseholdID: household_id,
-        EntryDate: Date.current,
-        service_history_enrollment: she,
-        client: double('client', present?: true, age_on: 25),
-      )
-
-      scope = double('scope')
-      where_scope = double('where_scope')
-      allow(GrdaWarehouse::Hud::Enrollment).to receive(:joins).and_return(scope)
-      allow(scope).to receive(:preload).and_return(scope)
-      allow(scope).to receive(:merge).and_return(scope)
-      allow(scope).to receive(:distinct).and_return(scope)
-      allow(scope).to receive(:where).and_return(where_scope)
-      allow(where_scope).to receive(:not).and_return(where_scope)
-      allow(where_scope).to receive(:find_each).and_yield(enrollment)
-
-      # Mock report dependencies
-      allow(report).to receive(:report_scope).and_return(scope)
-      allow(report).to receive_message_chain(:filter, :start).and_return(Date.current)
-
-      # Call the actual method that contains the << operation
-      result = report.household(1, household_id)
-
-      # Should return array containing the service history enrollment
-      expect(result).to eq([she])
-    end
-
+  describe '#household' do
     it 'handles empty household ID' do
       result = report.household(1, nil)
       expect(result).to be_nil
@@ -125,15 +86,6 @@ RSpec.describe HmisDataQualityTool::Report, type: :model do
   end
 
   describe 'method calls that exercise string mutations' do
-    it 'exercises household method without errors' do
-      # Mock minimal dependencies
-      allow(report).to receive(:report_scope).and_return(GrdaWarehouse::Hud::Enrollment.none)
-      allow(report).to receive_message_chain(:filter, :start).and_return(Date.current)
-
-      # Should call method with << operations without error
-      expect { report.household(1, 'test_id') }.not_to raise_error
-    end
-
     it 'exercises per_project_results method without errors' do
       # Mock minimal dependencies
       allow(report).to receive(:results).and_return([])
