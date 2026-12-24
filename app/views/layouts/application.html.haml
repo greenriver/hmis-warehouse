@@ -106,6 +106,7 @@
     %script{ nonce: content_security_policy_nonce }
       :plain
         window.CSP_NONCE = #{content_security_policy_nonce.to_json};
+        window.sentryConfig = #{sentry_frontend_config.to_json};
     = javascript_include_tag "cable_ready.umd.js", "data-turbo-track": "reload"
     = javascript_include_tag 'application'
     = javascript_include_tag 'application_esbuild'
@@ -116,7 +117,3 @@
     = yield :page_js
     = render "inactive_session_modal"
     = svg 'symbol-defs'
-
-    %script{ nonce: content_security_policy_nonce }
-      :plain
-        window.sentryConfig = #{sentry_frontend_config.to_json};

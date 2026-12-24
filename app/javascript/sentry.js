@@ -56,10 +56,10 @@ if (config.dsn) {
   Sentry.configureScope(
     (scope) => {
       if (config.user) {
-        scope.setUser(config.user);
+        scope.setUser({ id: config.user });
       }
-      if (config.trueUserId) {
-        scope.setExtra('true_user_id', config.trueUserId);
+      if (config.true_user_id) {
+        scope.setExtra('true_user_id', config.true_user_id);
       }
     },
   );
