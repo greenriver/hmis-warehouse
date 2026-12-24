@@ -28,10 +28,12 @@ class SentryTextFilter
   DATE_ONLY = /(?:#{MIDNIGHT}|(?![\w-]|[T ]\d{1,2}:\d{2}))/
   DATES = [
     /(?<![\w-])\d{4}-\d{2}-\d{2}#{DATE_ONLY}/,
-    # Not part of a path, such as exports/2026/12/24/clients.csv
-    /(?<![\w\/.-])\d{4}\/\d{1,2}\/\d{1,2}#{DATE_ONLY}(?!\/)/,
+    # Not part of a path, such as exports/2026/12/24/clients.csv, but can be the end of a range
+    /(?:(?<=\.\.)|(?<![\w\/.-]))\d{4}\/\d{1,2}\/\d{1,2}#{DATE_ONLY}(?!\/)/,
     /(?<![\w\/-])\d{1,2}([\/-])\d{1,2}\1\d{4}#{DATE_ONLY}/,
     /\b(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun), \d{1,2} [A-Z][a-z]{2} \d{4}#{DATE_ONLY}/,
+    # The default format in config/initializers/time.rb
+    /\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) {1,2}\d{1,2}, \d{4}(?: 12:00 am\b|(?!\w| {1,2}\d{1,2}:\d{2}))/,
   ].freeze
 
   POSTGRES_ERROR = /PG::|\bERROR: {2}/

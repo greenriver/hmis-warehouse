@@ -242,6 +242,20 @@ RSpec.describe SentryEventFilter do
         to eq('PersonalID' => 'a' * 32, 'ProjectID' => '123', 'ID' => 5, 'OrganizationIDs' => ['12', '[FILTERED]', '[FILTERED]'])
     end
 
+    it 'filters an SSN or date in a param name and keeps ordinary names' do
+      params = {
+        'clients' => { '900-11-2222' => { 'id' => '5' }, '900112222' => '', '1980-01-02' => '', '12' => '', 'client_id' => '7' },
+        'q[900-11-2222]' => '', 'client[addresses][0][project_id]' => '8', 'hmis.route:x' => '', id: '9'
+      }
+
+      expect(filtered_breadcrumb('process_action.action_controller', { params: params }).data[:params].to_a).to eq(
+        [
+          ['clients', { '[FILTERED]' => '', '12' => '', 'client_id' => '7' }],
+          ['q[[FILTERED]]', ''], ['client[addresses][0][project_id]', '[FILTERED]'], ['hmis.route:x', ''], [:id, '9']
+        ],
+      )
+    end
+
     it 'ignores spaces around a value when it checks for a record ID' do
       params = { 'client_id' => '12345 ', 'personal_id' => ' 900112222 ' }
 
@@ -304,6 +318,9 @@ RSpec.describe SentryEventFilter do
       'midnight ISO timestamp' => ['born 1980-01-02T00:00:00.000Z', 'born [FILTERED]'],
       'long date' => ['born Tue, 01 Jan 1980', 'born [FILTERED]'],
       'long midnight timestamp' => ['born Tue, 01 Jan 1980 00:00:00.000000000 UTC +00:00', 'born [FILTERED]'],
+      'date range with slashes that starts with the year' => ['1980/01/02..1980/01/03 or 1980/1/2...1980/1/3', '[FILTERED]..[FILTERED] or [FILTERED]...[FILTERED]'],
+      'date that starts with a month name' => ['born Jan  2, 1980, or Mar 17, 1958.', 'born [FILTERED], or [FILTERED].'],
+      'midnight timestamp that starts with a month name' => ['born Jan  2, 1980 12:00 am in Boston', 'born [FILTERED] in Boston'],
       'query string inside a sentence' => ['GET https://api.test/x?q=Smith failed', 'GET https://api.test/x failed'],
       'conditions of a missing record' =>
         [%q(Couldn't find Client with 'id'=5 [WHERE "Client"."LastName" = 'Smith']), %q(Couldn't find Client with 'id'=5 [WHERE "Client"."LastName" = ?])],
@@ -313,11 +330,19 @@ RSpec.describe SentryEventFilter do
       end
     end
 
+    it "filters a date and a midnight time in the app's default format" do
+      date = Date.new(1980, 1, 2)
+
+      expect(filtered_text("from #{date.to_fs} to #{date.in_time_zone.to_fs}")).to eq('from [FILTERED] to [FILTERED]')
+    end
+
     it 'leaves timestamps, UUIDs, git SHAs, trace ids, record IDs and backtraces unchanged' do
       [
         '2026-12-23 10:11:12 UTC', '2026-12-23T10:11:12.123456789Z', '2026-12-23 00:00:05', 'Wed, 23 Dec 2026 10:11:12.000000000 UTC +00:00',
         '01234567-1234-1234-1234-123456789012', '2a61c8d486aa7ffc7386123456789aa2e00a0832', 'client 12345678', 'client 1234567890',
         '/reports/2026/12/24', 'exports/2026/12/24/clients.csv', '2026/12/24/clients.csv', '2026/12/24 10:11:12 [error] 5#5', '2026/12/24 00:00:05',
+        './2026/12/24', '../2026/12/24', 'v.2026/12/24', '2026/12/23 10:11:12..2026/12/24 10:11:12',
+        'Jan  2, 2026  3:04 pm', 'Jan  2, 2026 12:00 pm', 'Jan  2, 2026 12:01 am', 'Dec 24, 2026 10:11 am',
         "/app/models/client.rb:12:in 'Client#name'", ["/app/models/client.rb:12:in 'Client#name'", "/app/x_20261223.rb:900:in 'block in X#y'"].to_s
       ].each { |text| expect(filtered_text(text)).to eq(text) }
     end
@@ -420,6 +445,16 @@ RSpec.describe SentryEventFilter do
 
       expect(filtered_text_after(params, 'failed for 12345, 5550100, 6789 and Smith', filter: described_class.new([:phone]))).
         to eq('failed for 12345, [FILTERED], [FILTERED] and [FILTERED]')
+    end
+
+    it 'removes a number nested under an SSN or birth date key when its own key is an ID' do
+      params = {
+        'ssn' => { 'id' => '4321' }, 'dob' => [{ 'id' => '19800102' }], 'birthdate' => { 'value' => { 'id' => '19800103' } },
+        'phone' => { 'id' => '12345' }
+      }
+
+      expect(filtered_text_after(params, 'failed for 4321, 19800102, 19800103 and 12345', filter: described_class.new([:ssn, :dob, :birthdate, :phone]))).
+        to eq('failed for [FILTERED], [FILTERED], [FILTERED] and 12345')
     end
 
     it 'removes a number sent under a sensitive key' do

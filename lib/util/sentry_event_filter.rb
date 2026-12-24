@@ -41,6 +41,9 @@ class SentryEventFilter
   # A form body sent with the wrong content type is parsed as one long key
   PARAM_KEY = /\A[\w.:\[\]-]{1,64}\z/
 
+  # Keys that hold an SSN or birth date, so an ID nested under one is not a record ID
+  PERSONAL_NUMBER_KEY = /ssn|dob|birth/i
+
   REPORT_DATE_KEYS = ['start', 'end', 'start_date', 'end_date'].freeze
   NAMESPACED_CLASS = /\A[A-Z]\w*(?:::[A-Z]\w*)+\z/
   GLOBAL_ID = /\Agid:\/\/[\w-]+\/[\w:]+\/(?!\d{9}\z)[\w-]+\z/
@@ -207,8 +210,16 @@ class SentryEventFilter
       name = key.to_s
       # ActiveJob wraps dates and other objects as { _aj_serialized: class, value: ... }
       value_key = name == 'value' && hash.key?('_aj_serialized') ? parent_key : name
-      [PARAM_KEY.match?(name) ? key : MASK, mask(value_key, value, depth + 1, &keep)]
+      [filter_param_name(key), mask(value_key, value, depth + 1, &keep)]
     end
+  end
+
+  def filter_param_name(key)
+    name = key.to_s
+    return MASK unless PARAM_KEY.match?(name)
+
+    filtered = @pattern_filter.call(name)
+    filtered == name ? key : filtered
   end
 
   def keep_param?(key, value)
@@ -257,16 +268,16 @@ class SentryEventFilter
     params.each_with_object([]) { |values, terms| collect_terms('params', values, terms) }.uniq
   end
 
-  def collect_terms(key, value, terms, sensitive: false, depth: 0)
+  def collect_terms(key, value, terms, sensitive: false, personal_number: false, depth: 0)
     return if depth > MAX_DEPTH || OPTION_KEYS.include?(key)
 
     sensitive_name = sensitive_key?(key)
-    # An ID under a sensitive key, such as the id of a phone number, is still a record ID
-    keep = !sensitive_name && (sensitive ? ID_KEY.match?(key) && record_id?(value) : record_id?(value) || OPTION_KEY.match?(key))
-    sensitive ||= sensitive_name
+    # An ID under most sensitive keys, such as the id of a phone number, is still a record ID
+    keep = !sensitive_name && (sensitive ? !personal_number && ID_KEY.match?(key) && record_id?(value) : record_id?(value) || OPTION_KEY.match?(key))
+    nested = { sensitive: sensitive || sensitive_name, personal_number: personal_number || PERSONAL_NUMBER_KEY.match?(key), depth: depth + 1 }
     case value
-    when Hash then value.each { |name, item| collect_terms(name.to_s, item, terms, sensitive: sensitive, depth: depth + 1) }
-    when Array then value.each { |item| collect_terms(key, item, terms, sensitive: sensitive, depth: depth + 1) }
+    when Hash then value.each { |name, item| collect_terms(name.to_s, item, terms, **nested) }
+    when Array then value.each { |item| collect_terms(key, item, terms, **nested) }
     when String, Integer then terms << value.to_s unless keep
     end
   end
