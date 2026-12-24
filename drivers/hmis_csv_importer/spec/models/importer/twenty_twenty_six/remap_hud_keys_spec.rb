@@ -24,6 +24,11 @@ RSpec.describe HmisCsvImporter, type: :model do
     end
   end
 
+  after(:all) do
+    HmisCsvImporter::Utility.clear!
+    GrdaWarehouse::Utility.clear!
+  end
+
   it 'remaps the client PersonalID to a stable de-identified value' do
     expect(GrdaWarehouse::Hud::Client.source.first.PersonalID).to eq(Digest::MD5.hexdigest('PersonalID--TEST-SRC--C-1'))
   end

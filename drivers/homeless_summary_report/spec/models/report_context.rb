@@ -48,7 +48,8 @@ RSpec.shared_context 'report context', shared_context: :metadata do
   end
 
   def cleanup
-    # We don't need to do anything here currently
+    # setup and run! are called in before(:all), so their rows are committed
+    GrdaWarehouse::Utility.clear!
   end
 end
 
