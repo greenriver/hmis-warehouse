@@ -114,6 +114,7 @@ RSpec.describe Hmis::GraphqlController, type: :request do
     type = { 'data_source_id' => ds1.id, 'namespace' => 'legacy_a', 'label' => 'Legacy ID (A)' }
     AppConfigProperty.create!(key: HmisExternalApis::ClientExternalIdConfiguration::KEY, value: [type])
     create(:legacy_external_id, source: c1)
+    mci_id = create(:mci_external_id, source: c1, remote_credential: create(:ac_hmis_mci_credential))
 
     aggregate_failures 'checking response' do
       response, result = post_graphql({ client_ids: [c1.id.to_s, c2.id.to_s] }) { query }
@@ -124,7 +125,7 @@ RSpec.describe Hmis::GraphqlController, type: :request do
           'id' => cs1.id.to_s,
           'clientId' => c1.id.to_s,
           'projectId' => p1.project_id,
-          'mciIds' => [],
+          'mciIds' => [a_hash_including('identifier' => mci_id.value, 'label' => 'MCI ID')],
           'customDataElements' => include(a_hash_including('key' => cded1.key, 'value' => a_hash_including('valueString' => cde1.value_string))),
         ),
         # show cs2: not viewable, is right service type, and is 18+
