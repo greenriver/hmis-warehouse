@@ -242,6 +242,13 @@ RSpec.describe SentryEventFilter do
         to eq('PersonalID' => 'a' * 32, 'ProjectID' => '123', 'ID' => 5, 'OrganizationIDs' => ['12', '[FILTERED]', '[FILTERED]'])
     end
 
+    it 'ignores spaces around a value when it checks for a record ID' do
+      params = { 'client_id' => '12345 ', 'personal_id' => ' 900112222 ' }
+
+      expect(filtered_breadcrumb('process_action.action_controller', { params: params }).data[:params]).
+        to eq('client_id' => '12345 ', 'personal_id' => '[FILTERED]')
+    end
+
     it 'filters records in mailer params' do
       data = filtered_breadcrumb('process.action_mailer', { mailer: 'NotifyUser', action: :sent, params: { user: User.new(first_name: 'Ann') } }).data
 
@@ -292,6 +299,7 @@ RSpec.describe SentryEventFilter do
       'SSN without separators' => ['ssn=900112222, next', 'ssn=[FILTERED], next'],
       'ISO date' => ['born 1980-01-02', 'born [FILTERED]'],
       'US date' => ['born 1/2/1980', 'born [FILTERED]'],
+      'date with slashes that starts with the year' => ['born 1980/1/2, or 1980/01/02', 'born [FILTERED], or [FILTERED]'],
       'midnight timestamp' => ['born 1980-01-02 00:00:00 UTC', 'born [FILTERED]'],
       'midnight ISO timestamp' => ['born 1980-01-02T00:00:00.000Z', 'born [FILTERED]'],
       'long date' => ['born Tue, 01 Jan 1980', 'born [FILTERED]'],
@@ -309,6 +317,7 @@ RSpec.describe SentryEventFilter do
       [
         '2026-12-23 10:11:12 UTC', '2026-12-23T10:11:12.123456789Z', '2026-12-23 00:00:05', 'Wed, 23 Dec 2026 10:11:12.000000000 UTC +00:00',
         '01234567-1234-1234-1234-123456789012', '2a61c8d486aa7ffc7386123456789aa2e00a0832', 'client 12345678', 'client 1234567890',
+        '/reports/2026/12/24', 'exports/2026/12/24/clients.csv', '2026/12/24/clients.csv', '2026/12/24 10:11:12 [error] 5#5', '2026/12/24 00:00:05',
         "/app/models/client.rb:12:in 'Client#name'", ["/app/models/client.rb:12:in 'Client#name'", "/app/x_20261223.rb:900:in 'block in X#y'"].to_s
       ].each { |text| expect(filtered_text(text)).to eq(text) }
     end
@@ -399,6 +408,18 @@ RSpec.describe SentryEventFilter do
       text = "Couldn't find Client with 'id'=12345 or #{hex}"
 
       expect(filtered_text_after({ 'q' => '12345', 'filters' => { 'project' => [hex, 12_345] } }, text)).to eq(text)
+    end
+
+    it 'keeps a record ID that the same request sent with spaces around it' do
+      expect(filtered_text_after({ 'textSearch' => '12345 ', 'q' => ' 678' }, "Couldn't load Client 12345 or 678")).
+        to eq("Couldn't load Client 12345 or 678")
+    end
+
+    it 'keeps a record ID nested under a sensitive key when its own key is an ID and is not sensitive' do
+      params = { 'phoneNumbers' => [{ 'id' => '12345', 'value' => '5550100', 'phone_id' => '6789', 'clientId' => 'Smith' }] }
+
+      expect(filtered_text_after(params, 'failed for 12345, 5550100, 6789 and Smith', filter: described_class.new([:phone]))).
+        to eq('failed for 12345, [FILTERED], [FILTERED] and [FILTERED]')
     end
 
     it 'removes a number sent under a sensitive key' do

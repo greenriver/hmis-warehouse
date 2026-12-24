@@ -232,7 +232,7 @@ class SentryEventFilter
   end
 
   def record_id?(value)
-    (value.is_a?(String) || value.is_a?(Integer)) && SentrySqlFilter::ID_VALUE.match?(value.to_s)
+    (value.is_a?(String) || value.is_a?(Integer)) && SentrySqlFilter::ID_VALUE.match?(value.to_s.strip)
   end
 
   def nine_digits?(integer)
@@ -260,11 +260,14 @@ class SentryEventFilter
   def collect_terms(key, value, terms, sensitive: false, depth: 0)
     return if depth > MAX_DEPTH || OPTION_KEYS.include?(key)
 
-    sensitive ||= sensitive_key?(key)
+    sensitive_name = sensitive_key?(key)
+    # An ID under a sensitive key, such as the id of a phone number, is still a record ID
+    keep = !sensitive_name && (sensitive ? ID_KEY.match?(key) && record_id?(value) : record_id?(value) || OPTION_KEY.match?(key))
+    sensitive ||= sensitive_name
     case value
     when Hash then value.each { |name, item| collect_terms(name.to_s, item, terms, sensitive: sensitive, depth: depth + 1) }
     when Array then value.each { |item| collect_terms(key, item, terms, sensitive: sensitive, depth: depth + 1) }
-    when String, Integer then terms << value.to_s if sensitive || !(record_id?(value) || OPTION_KEY.match?(key))
+    when String, Integer then terms << value.to_s unless keep
     end
   end
 
