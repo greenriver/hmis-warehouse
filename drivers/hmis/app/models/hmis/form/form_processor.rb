@@ -63,65 +63,6 @@ class Hmis::Form::FormProcessor < ::GrdaWarehouseBase
   # Validation errors encountered during form processing (as opposed to validation errors caught pre-processing by the validation step)
   attr_reader :processing_errors
 
-  # The migration AddDefinitionIdIndexToHmisFormProcessors builds the same index in development and test.
-  # Keep the definitions in sync.
-  DEFINITION_ID_INDEX_NAME = 'index_hmis_form_processors_on_definition_id_and_id'
-  DEFINITION_ID_INDEX_COLUMNS = [:definition_id, :id].freeze
-
-  class IndexBuildInProgress < StandardError; end
-
-  # Run by the :hmis_form_processor_definition_index TaskQueue task, outside a deploy: a concurrent
-  # build waits for every older transaction, so it can't finish under a deploy's lock_timeout.
-  #
-  # An invalid index is either a failed build or one still being built, possibly by hand in psql.
-  # Dropping one still being built would wait for it to finish and then throw it away, so this raises
-  # instead while another backend holds the lock a concurrent build takes on the table. VACUUM and
-  # ANALYZE take the same lock and also match, except autovacuum when this role can see backend_type.
-  def self.ensure_definition_id_index!
-    validity = definition_id_index_validity
-    return if validity == true
-
-    if validity == false
-      raise IndexBuildInProgress, "#{DEFINITION_ID_INDEX_NAME} is invalid and #{table_name} is locked by another session" if definition_id_index_build_in_progress?
-
-      connection.remove_index(table_name, name: DEFINITION_ID_INDEX_NAME, algorithm: :concurrently)
-    end
-
-    connection.add_index(table_name, DEFINITION_ID_INDEX_COLUMNS, name: DEFINITION_ID_INDEX_NAME, algorithm: :concurrently)
-  end
-
-  # true (valid), false (invalid), or nil (no such index)
-  def self.definition_id_index_validity
-    connection.select_value(<<~SQL)
-      SELECT i.indisvalid
-      FROM pg_index i
-      JOIN pg_class c ON c.oid = i.indexrelid
-      WHERE c.relname = #{connection.quote(DEFINITION_ID_INDEX_NAME)}
-        AND i.indrelid = #{connection.quote(table_name)}::regclass
-    SQL
-  end
-
-  # pg_locks is readable by every role; pg_stat_progress_create_index hides other roles' rows.
-  # pg_stat_activity.backend_type is NULL for other roles' sessions without pg_read_all_stats,
-  # which counts as a build.
-  def self.definition_id_index_build_in_progress?
-    connection.select_value(<<~SQL)
-      SELECT EXISTS (
-        SELECT 1
-        FROM pg_locks l
-        LEFT JOIN pg_stat_activity a ON a.pid = l.pid
-        WHERE l.locktype = 'relation'
-          AND l.database = (SELECT oid FROM pg_database WHERE datname = current_database())
-          AND l.relation = #{connection.quote(table_name)}::regclass
-          AND l.mode = 'ShareUpdateExclusiveLock'
-          AND l.granted
-          AND l.pid <> pg_backend_pid()
-          AND a.backend_type IS DISTINCT FROM 'autovacuum worker'
-      )
-    SQL
-  end
-  private_class_method :definition_id_index_validity, :definition_id_index_build_in_progress?
-
   def add_processing_error(error)
     @processing_errors ||= HmisErrors::Errors.new
     @processing_errors.push(error)

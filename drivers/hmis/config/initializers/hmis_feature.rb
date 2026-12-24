@@ -12,8 +12,9 @@ end
 
 # Registered regardless of ENABLE_HMIS_API: every warehouse database has hmis_form_processors.
 # Large installations get the index by hand before deploy; this builds it everywhere else.
+# Remove with the class once rolled out.
 Rails.application.config.queued_tasks[:hmis_form_processor_definition_index] = -> do
-  Hmis::Form::FormProcessor.ensure_definition_id_index!
+  Hmis::Tasks::BuildFormProcessorDefinitionIndex.run!
 end
 
 if ENV['ENABLE_HMIS_API'] == 'true'

@@ -8,14 +8,14 @@
 
 require 'rails_helper'
 
-RSpec.describe Hmis::Form::FormProcessor, '.ensure_definition_id_index!' do
+RSpec.describe Hmis::Tasks::BuildFormProcessorDefinitionIndex, '.run!' do
   # CREATE INDEX CONCURRENTLY can't run inside the per-example transaction, so this group manages
   # the index itself: it drops it first, then rebuilds it afterwards, leaving the test database as
   # structure.sql defines it.
   self.use_transactional_tests = false
 
-  let(:connection) { described_class.connection }
-  let(:index_name) { described_class::DEFINITION_ID_INDEX_NAME }
+  let(:connection) { GrdaWarehouseBase.connection }
+  let(:index_name) { described_class::INDEX_NAME }
 
   def index_validity
     connection.select_value(<<~SQL)
@@ -38,10 +38,10 @@ RSpec.describe Hmis::Form::FormProcessor, '.ensure_definition_id_index!' do
   end
 
   before { connection.remove_index(:hmis_form_processors, name: index_name, if_exists: true) }
-  after { described_class.ensure_definition_id_index! }
+  after { described_class.run! }
 
   it 'builds the definition_id, id index when it is missing' do
-    statements = captured_sql { described_class.ensure_definition_id_index! }
+    statements = captured_sql { described_class.run! }
 
     expect(index_validity).to be(true)
     expect(statements).to include(a_string_including('CREATE INDEX CONCURRENTLY'))
@@ -51,17 +51,17 @@ RSpec.describe Hmis::Form::FormProcessor, '.ensure_definition_id_index!' do
   end
 
   it 'leaves an existing valid index in place' do
-    described_class.ensure_definition_id_index!
+    described_class.run!
 
-    expect { described_class.ensure_definition_id_index! }.not_to(change { index_oid })
+    expect { described_class.run! }.not_to(change { index_oid })
   end
 
   it 'rebuilds an invalid index left by a failed concurrent build' do
     skip_unless_superuser
-    described_class.ensure_definition_id_index!
+    described_class.run!
     mark_index_invalid
 
-    statements = captured_sql { described_class.ensure_definition_id_index! }
+    statements = captured_sql { described_class.run! }
 
     expect(index_validity).to be(true)
     expect(statements).to include(a_string_including('DROP INDEX CONCURRENTLY'), a_string_including('CREATE INDEX CONCURRENTLY'))
@@ -96,14 +96,14 @@ RSpec.describe Hmis::Form::FormProcessor, '.ensure_definition_id_index!' do
 
   it 'raises and keeps the invalid index while another session holds the lock a concurrent build takes' do
     skip_unless_superuser
-    described_class.ensure_definition_id_index!
+    described_class.run!
     mark_index_invalid
     original_oid = index_oid
 
     with_build_lock_held do
       # Without the guard, DROP INDEX CONCURRENTLY would wait on the held lock; fail instead of hanging.
       connection.execute("SET lock_timeout = '5s'")
-      expect { described_class.ensure_definition_id_index! }.to raise_error(described_class::IndexBuildInProgress)
+      expect { described_class.run! }.to raise_error(described_class::IndexBuildInProgress)
       expect([index_oid, index_validity]).to eq([original_oid, false])
     end
   ensure
@@ -111,13 +111,13 @@ RSpec.describe Hmis::Form::FormProcessor, '.ensure_definition_id_index!' do
   end
 
   it 'skips a valid index without raising while another session holds the build lock' do
-    described_class.ensure_definition_id_index!
+    described_class.run!
     original_oid = index_oid
 
     with_build_lock_held do
       # A regression that checks the lock before validity would raise here; fail instead of hanging.
       connection.execute("SET lock_timeout = '5s'")
-      described_class.ensure_definition_id_index!
+      described_class.run!
       expect([index_oid, index_validity]).to eq([original_oid, true])
     end
   ensure
@@ -126,7 +126,7 @@ RSpec.describe Hmis::Form::FormProcessor, '.ensure_definition_id_index!' do
 
   it 'raises when the calling role cannot see the lock holder in pg_stat_activity' do
     skip_unless_superuser
-    described_class.ensure_definition_id_index!
+    described_class.run!
     mark_index_invalid
     original_oid = index_oid
     role = "idx_spec_#{SecureRandom.hex(4)}"
@@ -135,7 +135,7 @@ RSpec.describe Hmis::Form::FormProcessor, '.ensure_definition_id_index!' do
     with_build_lock_held do
       connection.execute("SET lock_timeout = '5s'")
       connection.execute("SET ROLE #{role}")
-      expect { described_class.ensure_definition_id_index! }.to raise_error(described_class::IndexBuildInProgress)
+      expect { described_class.run! }.to raise_error(described_class::IndexBuildInProgress)
       connection.execute('RESET ROLE')
       expect([index_oid, index_validity]).to eq([original_oid, false])
     end
