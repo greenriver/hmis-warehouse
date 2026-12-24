@@ -106,6 +106,21 @@ RSpec.describe HmisExternalApis::AcHmis::Aha, type: :model do
     end
   end
 
+  context 'when the API response has no data' do
+    let!(:mci_unique_id) { create(:mci_unique_id_external_id, source: client, remote_credential: remote_credential) }
+
+    def stub_body(parsed_body)
+      response = double('response', error: false, http_status: 200, parsed_body: parsed_body)
+      setup_api_expectation(mci_unique_ids: mci_unique_id.value, response: response)
+    end
+
+    it 'raises an error with the keys of the response and not its values' do
+      stub_body({ 'result' => 'error', 'message' => 'Smith' })
+
+      expect { aha.fetch_score(client) }.to raise_error(HmisErrors::ApiError, 'Scores API response missing `data` key. Response keys: result, message')
+    end
+  end
+
   context 'when client has MCI unique ID' do
     let!(:mci_unique_id) { create(:mci_unique_id_external_id, source: client, remote_credential: remote_credential) }
 

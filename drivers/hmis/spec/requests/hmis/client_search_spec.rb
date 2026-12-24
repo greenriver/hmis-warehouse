@@ -508,6 +508,66 @@ RSpec.describe Hmis::GraphqlController, type: :request do
           expect(result.dig('data', 'clientSearch', 'nodes').map { |node| node['id'] }).to eq([named_client.id.to_s])
           expect_one_report_without(first_name, last_name)
         end
+
+        it 'reports a failed request once, with the message on the exception only' do
+          clear_setup_breadcrumbs
+
+          post_graphql(input: { text_search: last_name }) { query }
+
+          event = sentry_events.sole
+          expect(event.exception.values.first.value).to include(HmisExternalApis::ClientExternalIdConfiguration::KEY)
+          expect(event.contexts['errorInfo']).to include(message: 'GraphQL request failed', backtrace: include('client_external_id_configuration.rb'))
+          expect(event.contexts['errorInfo'].to_s).not_to include(HmisExternalApis::ClientExternalIdConfiguration::KEY)
+        end
+
+        it 'reports the type of variables that are not a Hash, without their content' do
+          clear_setup_breadcrumbs
+
+          post '/hmis/hmis-gql', params: { query: query, variables: [last_name] }.to_json, headers: graphql_post_headers
+
+          expect(response.status).to eq(500)
+          expect(sentry_events.sole.exception.values.first.value).to start_with('Unexpected variables type: Array')
+          expect(sentry_payload.downcase).not_to include(last_name)
+        end
+
+        # The search box takes the last four digits, but accepts more
+        [4, 9].each do |digits|
+          it "reports a field search by name, #{digits} SSN digits and birth date without those values" do
+            # The zero keeps the last four from matching a line number or record ID in the report
+            ssn = "9#{SecureRandom.random_number(1_000..9_999)}0#{SecureRandom.random_number(100..999)}"
+            dob = Date.new(1950, 1, 1) + SecureRandom.random_number(10_000)
+            named_client.update!(SSN: ssn, DOB: dob)
+            clear_setup_breadcrumbs
+
+            input = { first_name: first_name, last_name: last_name, ssn_serial: ssn.last(digits), dob: dob.iso8601 }
+            query_with_ids = <<~GRAPHQL
+              query ClientSearch($input: ClientSearchInput!) {
+                clientSearch(input: $input) {
+                  nodes {
+                    id
+                    externalIds { identifier }
+                  }
+                }
+              }
+            GRAPHQL
+            _, result = post_graphql_single(query: query_with_ids, variables: { input: input }, headers: { 'X-Hmis-Client-Id' => named_client.id.to_s })
+
+            expect(result.dig('data', 'clientSearch', 'nodes').map { |node| node['id'] }).to eq([named_client.id.to_s])
+            expect_one_report_without(first_name, last_name, dob.iso8601, ssn)
+            expect(sentry_payload).not_to match(/(?<![\d.])#{ssn.last(4)}(?!\d)/)
+
+            expect(sentry_events.sole.request.headers['X-Hmis-Client-Id']).to eq(named_client.id.to_s)
+            crumbs = sentry_events.sole.breadcrumbs.members
+            params = crumbs.find { |crumb| crumb.category == 'start_processing.action_controller' }.data
+            expect(params[:controller]).to eq('Hmis::GraphqlController')
+            expect(params[:params].dig('variables', 'input')).to eq(
+              'firstName' => '[FILTERED]', 'lastName' => '[FILTERED]', 'ssnSerial' => '[FILTERED]', 'dob' => '[FILTERED]',
+            )
+            sql = crumbs.filter_map { |crumb| crumb.data[:sql] }
+            expect(sql).to include(match(/"Client"\."SSN".*"Client"\."DOB"|"Client"\."DOB".*"Client"\."SSN"/m))
+            expect(sql).to include(match(/INTO "hmis_client_search_queries".* VALUES \(\?, \?, #{hmis_user.id}, #{ds1.id},/m))
+          end
+        end
       end
     end
 

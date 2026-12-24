@@ -90,8 +90,6 @@ module HmisExternalApis
     end
 
     def invalid!(problem)
-      # The report needs only the exception, not the request's earlier breadcrumbs
-      Sentry.get_current_scope.clear_breadcrumbs if Sentry.initialized?
       raise Misconfiguration, "#{KEY}: #{problem}"
     end
   end

@@ -1,0 +1,79 @@
+###
+# Copyright Green River Data Group, Inc.
+#
+# License detail: https://github.com/greenriver/hmis-warehouse/blob/production/LICENSE.md
+###
+
+# frozen_string_literal: true
+
+# Removes SSNs, dates without a time, URL query strings and database row values from free text such
+# as exception messages. Names have no pattern, so the caller passes the terms to remove.
+class SentryTextFilter
+  MASK = '[FILTERED]'
+  MIN_TERM_LENGTH = 3
+  MAX_TERM_LENGTH = 200
+  MAX_TERMS = 500
+
+  URL_WITH_QUERY = /((?:\b[a-z][a-z\d+.-]{0,20}:\/\/|(?<![\w\/.])\/)[^\s?#]*+)[?#]\S*/i
+  # The query of a value that is only a URL can hold unescaped spaces
+  LEADING_URL_WITH_QUERY = /\A((?:[a-z][a-z\d+.-]{0,20}:\/)?\/[^\s?#]*+)[?#].*\z/im
+
+  # The boundaries leave UUIDs, fractions of a second and generated names alone
+  SSN = /(?<![\w.-])(?:\d{3}([-. ])\d{2}\1\d{4}|\d{9})(?![\w-])/
+
+  MIDNIGHT = /[T ]00:00(?::00(?:\.0+)?)?(?: ?(?:Z|UTC))?(?: ?[+-]\d{2}:?\d{2})?(?![\d:]|\.\d)/
+  DATE_ONLY = /(?:#{MIDNIGHT}|(?![\w-]|[T ]\d{1,2}:\d{2}))/
+  DATES = [
+    /(?<![\w-])\d{4}-\d{2}-\d{2}#{DATE_ONLY}/,
+    /(?<![\w\/-])\d{1,2}([\/-])\d{1,2}\1\d{4}#{DATE_ONLY}/,
+    /\b(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun), \d{1,2} [A-Z][a-z]{2} \d{4}#{DATE_ONLY}/,
+  ].freeze
+
+  POSTGRES_ERROR = /PG::|\bERROR: {2}/
+  POSTGRES_SECTIONS = /\b(?:DETAIL|HINT|CONTEXT|QUERY|STATEMENT|LINE \d+):.*\z/m
+  # ActiveRecord::RecordNotFound quotes the conditions of the query
+  RECORD_CONDITIONS = /\[WHERE .*\]/m
+
+  def self.utf8(text)
+    return text.scrub if text.encoding == Encoding::UTF_8
+    return text.dup.force_encoding(Encoding::UTF_8).scrub if text.encoding == Encoding::BINARY
+
+    text.encode(Encoding::UTF_8, invalid: :replace, undef: :replace)
+  end
+
+  def initialize(sql_filter:, terms: [])
+    @sql_filter = sql_filter
+    @terms = terms_pattern(terms)
+  end
+
+  def call(text)
+    text = self.class.utf8(text)
+    text = text.gsub(@terms, MASK) if @terms
+    text = text.sub(RECORD_CONDITIONS) { |conditions| @sql_filter.call(conditions, limit: nil) }
+    text = filter_postgres_error(text) if POSTGRES_ERROR.match?(text)
+    text = text.sub(LEADING_URL_WITH_QUERY, '\1').gsub(URL_WITH_QUERY, '\1')
+    [SSN, *DATES].reduce(text) { |result, pattern| result.gsub(pattern, MASK) }
+  end
+
+  private
+
+  def filter_postgres_error(text)
+    text.
+      sub(POSTGRES_SECTIONS, '').
+      rstrip.
+      sub(/: ".*\z/m, %(: "#{MASK}")).
+      gsub(/\b(near|value) ".*"/m, %(\\1 "#{MASK}"))
+  end
+
+  def terms_pattern(terms)
+    usable = terms.
+      map { |term| self.class.utf8(term).strip }.
+      select { |term| term.size.between?(MIN_TERM_LENGTH, MAX_TERM_LENGTH) && term != MASK }.
+      uniq.
+      first(MAX_TERMS)
+    return if usable.empty?
+
+    # Longest first, so a term is not left partly in place by a shorter one it starts with
+    /(?<![[:alnum:]])(?:#{Regexp.union(usable.sort_by { |term| -term.size }).source})(?![[:alnum:]])/i
+  end
+end

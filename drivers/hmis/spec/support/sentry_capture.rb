@@ -25,7 +25,7 @@ RSpec.shared_context 'sentry capture' do
       config.auto_session_tracking = false
       config.background_worker_threads = 0
       config.release = 'test'
-      config.before_send = SentryEventFilter.new(Rails.application.config.filter_parameters - [:email]).method(:call)
+      SentryEventFilter.install(config)
     end
     setup_sentry_test
     Sentry::Rails::Breadcrumb::ActiveSupportLogger.inject(Sentry.configuration.rails.active_support_logger_subscription_items)
