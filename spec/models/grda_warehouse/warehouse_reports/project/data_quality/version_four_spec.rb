@@ -20,7 +20,8 @@ RSpec.describe GrdaWarehouse::WarehouseReports::Project::DataQuality::VersionFou
       )
     end
     after(:all) do
-      cleanup_hmis_csv_fixtures
+      # The import runs in before(:all), so its rows are committed
+      GrdaWarehouse::Utility.clear!
     end
 
     describe 'a single project report' do
