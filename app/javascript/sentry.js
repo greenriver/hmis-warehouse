@@ -1,4 +1,5 @@
 import * as Sentry from '@sentry/browser';
+import { filterBreadcrumb, filterEvent } from './lib/sentry_filter';
 
 const config = window.sentryConfig || {};
 const hostname = window.location.hostname;
@@ -47,9 +48,9 @@ if (config.dsn) {
     // Add integrations here if needed
     allowUrls: [hostname],
     ignoreErrors: [],
-    beforeSend(event) {
-      return event;
-    },
+    beforeSend: filterEvent,
+    beforeSendTransaction: filterEvent,
+    beforeBreadcrumb: filterBreadcrumb,
   });
 
   Sentry.configureScope(
