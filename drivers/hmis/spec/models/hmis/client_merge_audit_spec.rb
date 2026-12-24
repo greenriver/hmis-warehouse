@@ -47,12 +47,14 @@ RSpec.describe Hmis::ClientMergeAudit, type: :model do
         'invalid_key' => { '1' => { 'some_field' => 'value' } },
         'enrollments' => { '123' => { 'client_id' => 'ABC123' } }, # wrong field
         'files' => { '456' => { 'PersonalID' => 789 } }, # wrong field
+        'external_ids' => { '60' => { 'client_id' => 999 } }, # wrong field
       }
       audit.send(:validate_pre_merge_mappings_structure)
       expect(audit.errors[:pre_merge_mappings]).to be_present
       expect(audit.errors[:pre_merge_mappings]).to include(/mapping keys invalid_key are unexpected/)
       expect(audit.errors[:pre_merge_mappings]).to include(/Invalid mapping structure for enrollments/)
       expect(audit.errors[:pre_merge_mappings]).to include(/Invalid mapping structure for files/)
+      expect(audit.errors[:pre_merge_mappings]).to include(/Invalid mapping structure for external_ids/)
     end
   end
 

@@ -160,10 +160,12 @@ RSpec.describe HmisExternalApis::ExternalId, type: :model do
       expect(search('48481')).to eq([])
     end
 
-    it "ignores another data source's namespace" do
+    it "matches a namespace only to clients in its type's data source" do
       holder('48481', namespace: 'legacy_c')
+      match = holder('48482', namespace: 'legacy_c', client: client_named('Zzother', data_source: ds2))
 
       expect(search('48481')).to eq([])
+      expect(search('48482')).to eq([match])
     end
 
     it 'still finds a name when a client outside the searched set holds it as an ID' do

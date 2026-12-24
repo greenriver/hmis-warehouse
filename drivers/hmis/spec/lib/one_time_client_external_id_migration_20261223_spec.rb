@@ -96,13 +96,23 @@ RSpec.describe OneTimeClientExternalIdMigration20261223 do
     expect(summary.created).to eq(2)
   end
 
-  it 'defaults to a dry run that counts the rows and writes none' do
+  it 'defaults to a dry run that prints the counts, lists skipped rows up to the limit and writes none' do
+    stub_const("#{described_class}::REPORT_LIMIT", 1)
     add_value(client, '48481')
+    listed = add_value(client, 'abc')
+    unlisted = add_value(client, 'def')
     summary = nil
 
     expect do
       summary = described_class.new(cded_key: cded.key, namespaces: namespaces).run!
-    end.to output(/\[DRY RUN\].*would create 1 /).to_stdout
+    end.to output(
+      satisfy do |printed|
+        printed.match?(/\[DRY RUN\].*3 values, would create 1 .* 2 invalid,/) &&
+          printed.include?("[DRY RUN] Invalid: CDE #{listed.id},") &&
+          !printed.include?("CDE #{unlisted.id},") &&
+          printed.include?('[DRY RUN] ... and 1 more invalid rows')
+      end,
+    ).to_stdout
 
     expect(summary.to_h).to include(created: 1, dry_run: true)
     expect(rows).to eq([])
@@ -192,8 +202,8 @@ RSpec.describe OneTimeClientExternalIdMigration20261223 do
     ).to_stdout
   end
 
-  it "skips a value equal to the client's own SSN without printing it" do
-    client.update!(SSN: '900112222')
+  it "skips a value equal to the digits of the client's own SSN without printing it" do
+    client.update_column(:SSN, '900-11-2222')
     element = add_value(client, '900112222')
     summary = nil
 
@@ -380,9 +390,11 @@ RSpec.describe 'one_time_client_external_id_migration_20261223 rake task', type:
     run_task('legacy_client_id', 'aaa=legacy_a', 'false')
 
     expect(OneTimeClientExternalIdMigration20261223).to have_received(:new).with(cded_key: 'legacy_client_id', namespaces: { 'aaa' => 'legacy_a' }, dry_run: false)
+    expect(migration).to have_received(:run!)
   end
 
-  it 'rejects a malformed namespaces argument or dry_run value' do
+  it 'rejects a blank cded_key, a malformed namespaces argument or a bad dry_run value' do
+    expect { run_task(' ', 'aaa=legacy_a') }.to raise_error(/cded_key is required/)
     expect { run_task('legacy_client_id', 'aaa') }.to raise_error(ArgumentError, /namespaces/)
     expect { run_task('legacy_client_id', 'aaa=legacy_a', 'yes') }.to raise_error(/dry_run must be true or false/)
     expect(OneTimeClientExternalIdMigration20261223).not_to have_received(:new)

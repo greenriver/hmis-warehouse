@@ -206,7 +206,13 @@ RSpec.describe Hmis::UndoMergeClientsJob, type: :job do
 
   describe '#perform with non-MCI external IDs' do
     let!(:retained_ids) { [create(:legacy_external_id, source: retained_client), create(:legacy_external_id, source: retained_client, namespace: 'legacy_b')] }
-    let!(:deleted_ids) { [create(:legacy_external_id, source: deleted_client), create(:legacy_external_id, source: deleted_client, namespace: 'legacy_b')] }
+    let!(:deleted_ids) do
+      [
+        create(:legacy_external_id, source: deleted_client),
+        create(:legacy_external_id, source: deleted_client, namespace: 'legacy_b'),
+        create(:mci_external_id, source: deleted_client),
+      ]
+    end
 
     before do
       Hmis::MergeClientsJob.perform_now(client_ids: [retained_client.id, deleted_client.id], actor_id: actor.id)
@@ -243,7 +249,7 @@ RSpec.describe Hmis::UndoMergeClientsJob, type: :job do
       undo
 
       expect(ids_of(unrelated)).to eq([reassigned.id])
-      expect(ids_of(deleted_client)).to eq([deleted_ids.last.id])
+      expect(ids_of(deleted_client)).to match_array(deleted_ids.drop(1).map(&:id))
     end
 
     it 'moves nothing on a dry run' do

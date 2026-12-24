@@ -420,7 +420,13 @@ RSpec.describe Hmis::GraphqlController, type: :request do
         let(:source_client) { client_proxy_in_pool_1.client.source_clients.sole.as_hmis }
         let!(:mci_id) { create :mci_external_id, source: source_client, remote_credential: mci_cred }
 
-        it 'resolves MCI ID' do
+        before do
+          type = { 'data_source_id' => ds1.id, 'namespace' => 'legacy_a', 'label' => 'Legacy ID (A)' }
+          AppConfigProperty.create!(key: HmisExternalApis::ClientExternalIdConfiguration::KEY, value: [type])
+          create(:legacy_external_id, source: source_client)
+        end
+
+        it 'resolves only the MCI ID when the client also has a configured external ID' do
           response, result = post_graphql(**variables) { query }
           expect(response.status).to eq(200), result.inspect
 

@@ -685,10 +685,13 @@ RSpec.describe Hmis::MergeClientsJob, type: :model do
           unconfigured = create(:legacy_external_id, source: client2, namespace: 'some_other_system')
           without_namespace = create(:external_id, source: client2)
           expect(without_namespace.namespace).to be_nil
+          project = create(:hmis_hud_project, id: client2.id, data_source: data_source)
+          project_row = create(:external_id, source: project, namespace: HmisExternalApis::AcHmis::Mper::SYSTEM_ID, remote_credential: mci_cred)
 
           merge
 
           expect(ids_of(client1)).to contain_exactly(unconfigured.id, without_namespace.id)
+          expect(ids_of(project)).to eq([project_row.id])
         end
 
         context 'when rows share a remote credential that one client can hold only once' do
@@ -722,12 +725,12 @@ RSpec.describe Hmis::MergeClientsJob, type: :model do
           end
 
           it 'moves a row whose credential the retained client holds only on an MCI ID' do
-            create(:mci_external_id, source: client1, remote_credential: credential, namespace: HmisExternalApis::AcHmis::Mci::SYSTEM_ID)
+            mci = create(:mci_external_id, source: client1, remote_credential: credential, namespace: HmisExternalApis::AcHmis::Mci::SYSTEM_ID)
             row = create(:legacy_external_id, source: client2, remote_credential: credential)
 
             merge
 
-            expect(ids_of(client1)).to include(row.id)
+            expect(ids_of(client1)).to contain_exactly(mci.id, row.id)
           end
         end
       end

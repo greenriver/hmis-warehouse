@@ -78,12 +78,13 @@ RSpec.describe HmisExternalApis::ClientExternalIdConfiguration, type: :model do
   end
 
   describe 'misconfiguration' do
-    def expect_misconfiguration(value, problem)
+    def expect_misconfiguration(value, problem, without: nil)
       configure(value)
 
       expect { described_class.new.types }.to raise_error(described_class::Misconfiguration) do |error|
         expect(error.message).to include(described_class::KEY)
         expect(error.message).to match(problem)
+        expect(error.message).not_to include(without) if without
       end
     end
 
@@ -111,8 +112,14 @@ RSpec.describe HmisExternalApis::ClientExternalIdConfiguration, type: :model do
       end
     end
 
+    ['namespace', 'label'].each do |field|
+      it "rejects a blank #{field}" do
+        expect_misconfiguration([entry(field => ' ')], /#{field} must be a non-blank string/)
+      end
+    end
+
     it 'rejects a namespace repeated within a data source' do
-      expect_misconfiguration([entry, entry(label: 'Other')], /duplicate namespace/)
+      expect_misconfiguration([entry, entry(label: 'Other')], /duplicate namespace/, without: 'legacy_a')
     end
 
     it 'rejects a namespace repeated across data sources' do

@@ -540,17 +540,22 @@ RSpec.describe Hmis::GraphqlController, type: :request do
 
         it 'finds a two-letter ID only for a client the user can view' do
           visible = client_holding('QY', project: p1)
-          client_holding('QZ', project: p2)
+          hidden = client_holding('QZ', project: p2)
 
           expect(found_ids('qy')).to eq([visible.id])
           expect(found_ids('qz')).to eq([])
+
+          create_access_control(hmis_user, p2)
+          expect(found_ids('qz')).to eq([hidden.id])
         end
 
         context 'for a restricted client' do
           let!(:restricted) { client_holding('SMITH', project: p1).tap { |c| c.mark_as_restricted!(user: hmis_user) } }
+          before { create(:legacy_external_id, source: restricted, value: '48481') }
 
           it 'returns the client to a user who can view restricted clients' do
             expect(found_ids('smith')).to eq([restricted.id])
+            expect(found_ids('48481')).to eq([restricted.id])
           end
 
           it 'omits the client, and keeps the name match, for a user who cannot view restricted clients' do
@@ -558,6 +563,7 @@ RSpec.describe Hmis::GraphqlController, type: :request do
             remove_permissions(access_control, :can_view_restricted_clients)
 
             expect(found_ids('smith')).to eq([visible.id])
+            expect(found_ids('48481')).to eq([])
           end
         end
       end
