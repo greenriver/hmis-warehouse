@@ -38,7 +38,7 @@ module Hmis
             pluck(e_t[:id])
         end
 
-        enrollment_ids << search_term.to_i if search_term =~ /\A\d+\z/
+        enrollment_ids << search_term.to_i if GrdaWarehouseBase.possibly_pk?(search_term)
         scope = scope.where(enrollment_id: enrollment_ids.uniq)
       end
       scope = scope.where(project_id: project_ids) if project_ids.present?

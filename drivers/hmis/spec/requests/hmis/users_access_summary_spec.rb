@@ -151,6 +151,15 @@ RSpec.describe 'User access summary query', type: :request do
           expect(records.map { |h| h['clientId'] }).to contain_exactly(c2.id.to_s)
         end
 
+        it 'filters by enrollment id' do
+          records = run_query(id: other_hmis_user.id, filters: { searchTerm: e2.id.to_s })
+          expect(records.map { |h| h['enrollmentId'] }).to contain_exactly(e2.id.to_s)
+        end
+
+        it 'finds nothing for an enrollment id with a leading zero' do
+          expect(run_query(id: other_hmis_user.id, filters: { searchTerm: "0#{e2.id}" })).to eq([])
+        end
+
         it 'filters by project id' do
           records = run_query(id: other_hmis_user.id, filters: { project: p1.id })
           expect(records.size).to eq(1)
