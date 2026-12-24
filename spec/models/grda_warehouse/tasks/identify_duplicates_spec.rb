@@ -398,8 +398,21 @@ RSpec.describe GrdaWarehouse::Tasks::IdentifyDuplicates, type: :model do
       end
     end
 
+    describe '.enqueue_full_run!' do
+      let(:full_runs) { Delayed::Job.jobs_for_class('GrdaWarehouse::Tasks::IdentifyDuplicates').jobs_for_class('run!') }
+
+      before { Delayed::Job.jobs_for_class('GrdaWarehouse::Tasks::IdentifyDuplicates').delete_all }
+
+      it 'makes the run available immediately when no run_at is given' do
+        described_class.enqueue_full_run!
+
+        expect(full_runs.sole.run_at).to be <= Time.current
+      end
+    end
+
     describe '#run!' do
       let(:processor) { GrdaWarehouse::Tasks::IdentifyDuplicates.new(run_post_processing: false) }
+      let(:full_runs) { Delayed::Job.jobs_for_class('GrdaWarehouse::Tasks::IdentifyDuplicates').jobs_for_class('run!') }
 
       before { Delayed::Job.jobs_for_class('GrdaWarehouse::Tasks::IdentifyDuplicates').delete_all }
 
@@ -409,7 +422,13 @@ RSpec.describe GrdaWarehouse::Tasks::IdentifyDuplicates, type: :model do
         expect(Delayed::Job.jobs_for_class('GrdaWarehouse::Tasks::IdentifyDuplicates').count).to eq(0)
       end
 
-      context 'when the advisory lock is held by a per-client run' do
+      it 'links unprocessed clients while a delayed full run is waiting' do
+        described_class.enqueue_full_run!(run_at: 5.minutes.from_now)
+
+        expect { processor.run! }.to change(GrdaWarehouse::WarehouseClient, :count).by(1)
+      end
+
+      context 'when the advisory lock is held' do
         before do
           allow(GrdaWarehouseBase).to receive(:with_advisory_lock).
             with('identify_duplicates', hash_including(timeout_seconds: GrdaWarehouse::Tasks::IdentifyDuplicates::PER_CLIENT_LOCK_TIMEOUT_SECONDS)).
@@ -419,7 +438,45 @@ RSpec.describe GrdaWarehouse::Tasks::IdentifyDuplicates, type: :model do
         it 'enqueues a full run instead of skipping' do
           expect { processor.run! }.to not_change(GrdaWarehouse::WarehouseClient, :count)
 
-          expect(Delayed::Job.jobs_for_class('GrdaWarehouse::Tasks::IdentifyDuplicates').jobs_for_class('run!').count).to eq(1)
+          expect(full_runs.count).to eq(1)
+        end
+
+        it 'sends the already running message when notifications are on' do
+          notifier = instance_double(ApplicationNotifier, ping: nil)
+          processor.instance_variable_set(:@notifier, notifier)
+          processor.instance_variable_set(:@send_notifications, true)
+
+          processor.run!
+
+          expect(notifier).to have_received(:ping).with('Identify duplicates already running, enqueueing a full run instead.').once
+        end
+
+        it 'delays the replacement when the blocked run is itself a running job' do
+          described_class.enqueue_full_run!
+          running = full_runs.sole
+          running.update!(locked_at: Time.current, locked_by: 'worker')
+
+          processor.run!
+
+          replacement = full_runs.where.not(id: running.id).sole
+          expect(replacement.run_at).to be_within(5.seconds).of(5.minutes.from_now)
+          expect(replacement.queue).to eq(ENV.fetch('DJ_LONG_QUEUE_NAME', :long_running).to_s)
+        end
+
+        it 'does not enqueue another run while a delayed one is waiting' do
+          processor.run!
+
+          expect { processor.run! }.to not_change(full_runs, :count).from(1)
+        end
+
+        it 'enqueues a replacement when the earlier full run failed' do
+          described_class.enqueue_full_run!
+          failed = full_runs.sole
+          failed.update!(failed_at: Time.current)
+
+          processor.run!
+
+          expect(full_runs.where.not(id: failed.id).count).to eq(1)
         end
       end
     end
@@ -632,10 +689,11 @@ RSpec.describe GrdaWarehouse::Tasks::IdentifyDuplicates, type: :model do
           Delayed::Job.jobs_for_class('GrdaWarehouse::Tasks::IdentifyDuplicates').delete_all
         end
 
-        it 'enqueues a full run instead of linking' do
+        it 'enqueues a delayed full run instead of linking' do
           expect { processor.ensure_source_client_linked!(client_in_source.id) }.to not_change(GrdaWarehouse::WarehouseClient, :count)
 
-          expect(Delayed::Job.jobs_for_class('GrdaWarehouse::Tasks::IdentifyDuplicates').jobs_for_class('run!').count).to eq(1)
+          job = Delayed::Job.jobs_for_class('GrdaWarehouse::Tasks::IdentifyDuplicates').jobs_for_class('run!').sole
+          expect(job.run_at).to be_within(5.seconds).of(5.minutes.from_now)
         end
 
         it 'does not enqueue a second full run when one is waiting' do
