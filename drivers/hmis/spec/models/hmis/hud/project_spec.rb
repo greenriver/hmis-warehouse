@@ -283,6 +283,42 @@ RSpec.describe Hmis::Hud::Project, type: :model do
     end
   end
 
+  describe '.receiving_legacy_referrals' do
+    let!(:referral_definition) { create(:hmis_form_definition, data_source: data_source, status: :published, role: :REFERRAL) }
+    let!(:member) { create(:hmis_hud_project, data_source: data_source) }
+    let!(:non_member) { create(:hmis_hud_project, data_source: data_source) }
+    let!(:group) { create(:hmis_project_group, data_source: data_source, with_projects: [member]) }
+
+    before do
+      create(:hmis_form_instance, definition: referral_definition, data_source: data_source, entity: group, active: true)
+    end
+
+    it 'returns projects in a group targeted by an active referral rule' do
+      result = described_class.receiving_legacy_referrals(data_source.id)
+
+      expect(result).to include(member)
+      expect(result).not_to include(non_member)
+    end
+
+    it 'loads group membership with a query count independent of the number of projects' do
+      count_queries = lambda do
+        count = 0
+        callback = ->(*) { count += 1 }
+        ActiveSupport::Notifications.subscribed(callback, 'sql.active_record') do
+          described_class.receiving_legacy_referrals(data_source.id).to_a
+        end
+        count
+      end
+
+      count_queries.call # warm schema caches
+      few = count_queries.call
+      group.projects << Array.new(5) { create(:hmis_hud_project, data_source: data_source) }
+      many = count_queries.call
+
+      expect(many).to eq(few)
+    end
+  end
+
   describe '.with_ce_enabled' do
     context 'with config matching by project_id' do
       let!(:config) { create(:hmis_project_ce_config, project: project) }

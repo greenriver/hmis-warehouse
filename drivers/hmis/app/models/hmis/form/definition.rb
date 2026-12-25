@@ -620,7 +620,7 @@ class Hmis::Form::Definition < ::GrdaWarehouseBase
 
   # if the enrollment and project match
   def project_and_enrollment_match(...)
-    instances.map { |i| i.project_and_enrollment_match(...) }.compact.min_by(&:rank)
+    instances.map { |i| i.project_and_enrollment_match(...) }.compact.min_by(&:sort_key)
   end
 
   # Walk definition items either as open structs or hashes

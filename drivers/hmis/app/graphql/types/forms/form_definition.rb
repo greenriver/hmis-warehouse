@@ -81,30 +81,45 @@ module Types
 
         matches_any_project = p_t[:id].in(instance_scope.select { |inst| inst.entity_type == 'Hmis::Hud::Project' }.map(&:entity_id))
         matches_any_org = o_t[:id].in(instance_scope.select { |inst| inst.entity_type == 'Hmis::Hud::Organization' }.map(&:entity_id))
-        matches_any_funder = f_t[:funder].in(instance_scope.map(&:funder))
+        group_instances = instance_scope.select { |inst| inst.entity_type == Hmis::ProjectGroup.sti_name }
         matches_any_project_type = p_t[:project_type].in(instance_scope.map(&:project_type))
+
+        project_filter = matches_any_project.
+          or(matches_any_project_type).
+          or(matches_any_org)
+
+        if group_instances.any?
+          # Only live groups count; the paranoid default scope on ProjectGroup drops soft-deleted ones.
+          live_groups = Hmis::ProjectGroup.where(id: group_instances.map(&:entity_id))
+          group_project_ids = Hmis::Hud::Project.unscoped.joins(:project_groups).merge(live_groups).select(:id)
+          project_filter = project_filter.or(p_t[:id].in(group_project_ids.arel))
+        end
+
+        funders = instance_scope.filter_map(&:funder)
+        other_funders = instance_scope.filter_map { |inst| inst.other_funder.presence }
+        if funders.any? || other_funders.any?
+          funder_project_ids = Hmis::Hud::Project.unscoped.joins(:funders).
+            where(f_t[:funder].in(funders).or(f_t[:other_funder].in(other_funders))).
+            select(:id)
+          project_filter = project_filter.or(p_t[:id].in(funder_project_ids.arel))
+        end
 
         project_scope = project_scope.
           joins(:organization).
-          left_outer_joins(:funders).
-          where(
-            matches_any_project.
-              or(matches_any_funder).
-              or(matches_any_project_type).
-              or(matches_any_org),
-          )
+          where(project_filter)
       end
 
-      # Preload organization, and funders only if any of these rules are funder-based (micro-optimizing)
+      # Preload organization. Preload funders or project groups only if any of these rules are funder- or group-based (micro-optimizing)
       project_scope = project_scope.preload(:organization)
-      project_scope = project_scope.preload(:funders) if instance_scope.find { |inst| inst.funder.present? }
+      project_scope = project_scope.preload(:project_groups) if instance_scope.find { |inst| inst.entity_type == Hmis::ProjectGroup.sti_name }
+      project_scope = project_scope.preload(:funders) if instance_scope.find { |inst| inst.funder.present? || inst.other_funder.present? }
 
       # Despite all the scope refinement, we still need this second pass with the InstanceProjectMatch,
       # to express the full logic (e.g. "funder AND project type" match), and to get the matches sorted by rank.
       # returns `Hmis::Form::InstanceProjectMatch`
       instance_scope.map { |instance| instance.project_matches(project_scope) }.
-        flatten.sort_by(&:rank).reverse. # lower rank means a better match
-        map { |match| [match.project.id, match] }. # map per project ID, the later added to the hash (lower ranked) matches overwrite the earlier ones
+        flatten.sort_by(&:sort_key).reverse. # best match last
+        map { |match| [match.project.id, match] }. # map per project ID, the later added to the hash (better) matches overwrite the earlier ones
         to_h.values
     end
 

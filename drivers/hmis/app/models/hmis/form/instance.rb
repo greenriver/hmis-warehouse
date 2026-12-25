@@ -35,7 +35,7 @@
 # - EXCLUSIVE roles (Project, Client, Enrollment): Only the single BEST matching form is displayed per context.
 #   The application picks one form using InstanceProjectMatch/InstanceEnrollmentMatch ranking logic.
 # - INCLUSIVE roles (Services, Custom Assessments): ALL matching forms are displayed.
-#   If any Form Instance enables a form for a project (by project, type, org, etc.), it appears.
+#   If any Form Instance enables a form for a project (by project, project group, type, org, etc.), it appears.
 #
 # Note that rules only select forms for *new* data entry. An existing record is edited with the definition
 # recorded on its form processor, which may be retired or no longer enabled by any rule.
@@ -72,6 +72,7 @@ class Hmis::Form::Instance < ::GrdaWarehouseBase
   validates :funder, inclusion: { in: HudHelper.util.funding_sources.keys }, allow_blank: true
   validates :project_type, inclusion: { in: HudHelper.util.project_types.keys }, allow_blank: true
   validate :validate_external_form_restrictions
+  validate :validate_project_group_restrictions
   validate :validate_service_form_restrictions
 
   # 'system' instances can't be deleted
@@ -82,6 +83,7 @@ class Hmis::Form::Instance < ::GrdaWarehouseBase
   scope :inactive, -> { where(active: false) }
 
   scope :for_projects, -> { where(entity_type: Hmis::Hud::Project.sti_name) }
+  scope :for_project_groups, -> { where(entity_type: Hmis::ProjectGroup.sti_name) }
   scope :for_organizations, -> { where(entity_type: Hmis::Hud::Organization.sti_name) }
   scope :defaults, -> do
                      where(
@@ -160,6 +162,15 @@ class Hmis::Form::Instance < ::GrdaWarehouseBase
     errors.add(:base, :invalid, full_message: 'External forms can only have one active rule') if new_record? && definition.instances.active.for_projects.exists?
   end
 
+  def validate_project_group_restrictions
+    return unless entity.is_a?(Hmis::ProjectGroup)
+
+    errors.add(:entity, :invalid, full_message: 'Project group must be in the same data source as the rule') if entity.data_source_id != data_source_id
+    return unless project_type.present? || funder.present? || other_funder.present?
+
+    errors.add(:base, :invalid, full_message: 'Project group rules cannot also specify a project type or funder')
+  end
+
   def validate_service_form_restrictions
     return unless definition.role.to_s == 'SERVICE'
 
@@ -190,15 +201,13 @@ class Hmis::Form::Instance < ::GrdaWarehouseBase
   def self.detect_best_instance_for_project(project:)
     matches = in_data_source(project.data_source_id).
       map { |i| i.project_match(project) }.compact
-    # with_index for stable sort
-    matches.sort_by.with_index { |match, idx| [match.rank, idx] }.first&.instance
+    matches.min_by(&:sort_key)&.instance
   end
 
   def self.detect_best_instance_for_enrollment(enrollment:)
     matches = in_data_source(enrollment.data_source_id).
       map { |i| i.project_and_enrollment_match(project: enrollment.project, enrollment: enrollment) }.compact
-    # with_index for stable sort
-    matches.sort_by.with_index { |match, idx| [match.rank, idx] }.first&.instance
+    matches.min_by(&:sort_key)&.instance
   end
 
   def project_match(project)

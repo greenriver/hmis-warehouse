@@ -225,6 +225,54 @@ RSpec.describe Hmis::GraphqlController, type: :request do
       end
     end
 
+    context 'when a rule targets a project group' do
+      let!(:group) { create :hmis_project_group, data_source: ds1, with_projects: [p1] }
+      let!(:group_rule) { create :hmis_form_instance, definition: form, entity: group, active: true, data_collected_about: 'ALL_CLIENTS' }
+
+      it 'returns projects matched through the group' do
+        response, result = post_graphql(id: form.id) { query }
+        expect(response.status).to eq(200), result.inspect
+        matches = result.dig('data', 'formDefinition', 'projectMatches', 'nodes')
+        expect(matches).to contain_exactly(a_hash_including('projectName' => p1.name))
+      end
+
+      context 'when the group has several projects' do
+        let!(:p3) { create :hmis_hud_project, data_source: ds1, organization: o1 }
+        let!(:p4) { create :hmis_hud_project, data_source: ds1, organization: o1 }
+        let!(:group) { create :hmis_project_group, data_source: ds1, with_projects: [p1, p2, p3, p4] }
+
+        it 'loads group memberships with one query regardless of how many projects match' do
+          expect do
+            _response, result = post_graphql(id: form.id) { query }
+            expect(result.dig('data', 'formDefinition', 'projectMatches', 'nodes').size).to eq(4), result.inspect
+          end.to make_database_queries(matching: /\ASELECT "hmis_project_project_groups"\.\* FROM/, count: 1)
+        end
+      end
+
+      it 'returns the project at its most recently updated rule when two group rules match' do
+        other_group = create :hmis_project_group, data_source: ds1, with_projects: [p1]
+        other_rule = create :hmis_form_instance, definition: form, entity: other_group, active: true, data_collected_about: 'HOH_AND_ADULTS'
+
+        [group_rule, other_rule].each do |newest|
+          [group_rule, other_rule].each { |rule| rule.update_columns(updated_at: rule == newest ? 1.day.ago : 2.days.ago) }
+
+          response, result = post_graphql(id: form.id) { query }
+          expect(response.status).to eq(200), result.inspect
+          matches = result.dig('data', 'formDefinition', 'projectMatches', 'nodes')
+          expect(matches).to contain_exactly(a_hash_including('projectName' => p1.name, 'dataCollectedAbout' => newest.data_collected_about))
+        end
+      end
+
+      it 'returns the project once, at its project rule, when a project rule also matches' do
+        create :hmis_form_instance, definition: form, entity: p1, active: true, data_collected_about: 'HOH_AND_ADULTS'
+
+        response, result = post_graphql(id: form.id) { query }
+        expect(response.status).to eq(200), result.inspect
+        matches = result.dig('data', 'formDefinition', 'projectMatches', 'nodes')
+        expect(matches).to contain_exactly(a_hash_including('projectName' => p1.name, 'dataCollectedAbout' => 'HOH_AND_ADULTS'))
+      end
+    end
+
     context 'when a rule specifies funder' do
       let!(:p3) { create :hmis_hud_project, data_source: ds1, organization: o1, funders: [43] }
       let!(:form2) { create :hmis_form_definition, identifier: 'form-2', data_source: ds1 }
@@ -238,6 +286,41 @@ RSpec.describe Hmis::GraphqlController, type: :request do
         expect(matches).to contain_exactly(
           a_hash_including('projectName' => p3.name),
         )
+      end
+    end
+
+    context 'when a rule specifies only other funder' do
+      let!(:county_projects) { create_list(:hmis_hud_project, 2, data_source: ds1, organization: o1) }
+      let!(:city_project) { create :hmis_hud_project, data_source: ds1, organization: o1 }
+      let!(:other_funder_rule) { create(:hmis_form_instance, definition: form, data_source: ds1, entity: nil, other_funder: 'County Fund') }
+
+      before do
+        county_projects.each { |project| create(:hmis_hud_funder, data_source: ds1, project: project, funder: 46, other_funder: 'County Fund') }
+        create(:hmis_hud_funder, data_source: ds1, project: city_project, funder: 46, other_funder: 'City Fund')
+      end
+
+      it 'returns only projects with that other funder, loading funders in one query' do
+        expect do
+          response, result = post_graphql(id: form.id) { query }
+          expect(response.status).to eq(200), result.inspect
+          matches = result.dig('data', 'formDefinition', 'projectMatches', 'nodes')
+          expect(matches.map { |match| match['projectName'] }).to match_array(county_projects.map(&:name))
+        end.to make_database_queries(matching: /\ASELECT "Funder"\.\* FROM/, count: 1)
+      end
+    end
+
+    context 'when no rule specifies a funder' do
+      let!(:org_rule) { create :hmis_form_instance, definition: form, data_source: ds1, entity: o1 }
+
+      before { [43, 44].each { |funder| create(:hmis_hud_funder, data_source: ds1, project: p1, funder: funder) } }
+
+      it 'returns each project without querying funders' do
+        expect do
+          response, result = post_graphql(id: form.id) { query }
+          expect(response.status).to eq(200), result.inspect
+          matches = result.dig('data', 'formDefinition', 'projectMatches', 'nodes')
+          expect(matches.map { |match| match['projectName'] }).to contain_exactly(p1.name, p2.name)
+        end.not_to make_database_queries(matching: /"Funder"/)
       end
     end
 

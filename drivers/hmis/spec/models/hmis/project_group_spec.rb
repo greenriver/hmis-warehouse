@@ -383,6 +383,40 @@ RSpec.describe Hmis::ProjectGroup, type: :model do
     end
   end
 
+  describe 'deleting a group used by form rules' do
+    let!(:group) { create(:hmis_project_group, data_source: hmis_ds) }
+    let!(:other_group) { create(:hmis_project_group, data_source: hmis_ds) }
+    let!(:form) { create(:hmis_form_definition, data_source: hmis_ds) }
+
+    it 'is blocked while an active rule targets the group' do
+      create(:hmis_form_instance, definition: form, entity: group, data_source: hmis_ds, active: true)
+
+      expect(group.destroy).to be false
+      expect(group.errors.full_messages).to include('Cannot delete project group used by an active form rule')
+      expect(described_class.find(group.id).deleted_at).to be_nil
+    end
+
+    it 'ignores active rules on a project or organization whose id equals the group id' do
+      shared_id = [Hmis::Hud::Project, Hmis::Hud::Organization, described_class].map { |m| m.with_deleted.maximum(:id).to_i }.max + 1
+      colliding_group = create(:hmis_project_group, id: shared_id, data_source: hmis_ds)
+      project = create(:hmis_hud_project, id: shared_id, data_source: hmis_ds, organization: o1)
+      organization = create(:hmis_hud_organization, id: shared_id, data_source: hmis_ds)
+      create(:hmis_form_instance, definition: form, entity: project, data_source: hmis_ds, active: true)
+      create(:hmis_form_instance, definition: form, entity: organization, data_source: hmis_ds, active: true)
+
+      expect(colliding_group.destroy).to be_truthy
+      expect(described_class.find_by(id: shared_id)).to be_nil
+    end
+
+    it 'succeeds when the only rule on the group is inactive' do
+      create(:hmis_form_instance, definition: form, entity: group, data_source: hmis_ds, active: false)
+      create(:hmis_form_instance, definition: form, entity: other_group, data_source: hmis_ds, active: true)
+
+      expect(group.destroy).to be_truthy
+      expect(described_class.find_by(id: group.id)).to be_nil
+    end
+  end
+
   describe '#markdown_notes' do
     subject(:group) { build(:hmis_project_group, data_source: hmis_ds) }
 

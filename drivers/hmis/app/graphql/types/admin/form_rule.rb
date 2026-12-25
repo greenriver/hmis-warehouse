@@ -32,6 +32,8 @@ module Types
     field :organization, HmisSchema::Organization, null: true
     field :project_id, ID, null: true
     field :project_name, String, null: true # Resolve project name, regardless of whether the current user has permission to view the project
+    field :project_group_id, ID, null: true
+    field :project_group_name, String, null: true # Resolved even if the group was deleted; nil without can_manage_form_rules?
     field :service_category, HmisSchema::ServiceCategory, null: true, method: :custom_service_category
     field :service_type, HmisSchema::ServiceType, null: true, method: :custom_service_type
     field :data_collected_about, Types::Forms::Enums::DataCollectedAbout, null: true
@@ -68,6 +70,19 @@ module Types
       load_ar_association(object, :entity)&.project_name
     end
 
+    def project_group_id
+      return unless project_group_rule_visible?
+
+      object.entity_id
+    end
+
+    def project_group_name
+      return unless project_group_rule_visible?
+
+      scope = Hmis::ProjectGroup.with_deleted.where(data_source_id: object.data_source_id)
+      dataloader.with(Sources::ActiveRecordScope, scope).load(object.entity_id)&.name
+    end
+
     def organization_id
       return unless object.entity_type == Hmis::Hud::Organization.sti_name
 
@@ -82,6 +97,12 @@ module Types
 
     def active_status
       object.active ? 'ACTIVE' : 'INACTIVE'
+    end
+
+    private def project_group_rule_visible?
+      return false unless object.entity_type == Hmis::ProjectGroup.sti_name
+
+      current_user.policy_for(Hmis::Form::Definition, policy_type: :form_definition).can_manage_form_rules?
     end
   end
 end
