@@ -22,10 +22,12 @@ module Hmis
   # - CE eligibility scope, where a single project group can
   #   limit which enrollments contribute to enrollment-scoped CE match fields
   #   (via hmis_ce/eligibility_project_group_id)
+  # - Form rules, where a rule can target a group to apply a form to its projects
+  #   (via Hmis::Form::Instance)
   # - Form item rules, where a `projectGroups` rule shows or hides an item based
   #   on whether the project is in the group with the given slug
   #
-  # Likely future uses include: reporting segmentation and form applicability.
+  # Likely future uses include reporting segmentation.
   #
   # See issue #9097 for broader product context and open questions around using
   # project groups as a general HMIS grouping primitive.
@@ -48,12 +50,17 @@ module Hmis
               allow_nil: true
     validate :slug_unchanged_while_referenced, if: -> { will_save_change_to_slug? && slug_in_database.present? }
     before_destroy :prevent_destroy_if_used_for_ce_eligibility
+    before_destroy :prevent_destroy_if_used_by_active_form_rules
     before_destroy :prevent_destroy_if_referenced_by_forms
 
     belongs_to :data_source, class_name: 'GrdaWarehouse::DataSource'
     has_and_belongs_to_many :projects, class_name: 'Hmis::Hud::Project', join_table: :hmis_project_project_groups, foreign_key: :hmis_project_group_id
     has_and_belongs_to_many :warehouse_projects, class_name: 'GrdaWarehouse::Hud::Project', join_table: :hmis_project_project_groups, foreign_key: :hmis_project_group_id
     has_many :workspaces, class_name: 'Hmis::Workspace', dependent: :restrict_with_error, foreign_key: :hmis_project_group_id
+
+    def active_form_rules
+      Hmis::Form::Instance.active.for_project_groups.where(entity_id: id)
+    end
 
     # GroupViewableEntities that are associated with this project group
     has_many :hmis_group_viewable_entities, -> { where(entity_type: 'Hmis::ProjectGroup') }, class_name: 'Hmis::GroupViewableEntity', foreign_key: :entity_id
@@ -157,6 +164,13 @@ module Hmis
       return unless used_for_ce_eligibility?
 
       errors.add(:base, 'Cannot delete project group configured as the CE eligibility project group')
+      throw(:abort)
+    end
+
+    def prevent_destroy_if_used_by_active_form_rules
+      return unless active_form_rules.exists?
+
+      errors.add(:base, 'Cannot delete project group used by an active form rule')
       throw(:abort)
     end
 

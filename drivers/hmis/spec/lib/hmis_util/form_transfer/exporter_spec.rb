@@ -119,6 +119,17 @@ RSpec.describe HmisUtil::FormTransfer::Exporter do
       )
     end
 
+    it 'warns about project group rules only' do
+      group = create(:hmis_project_group, data_source: data_source, with_projects: [rule_project])
+      group_rule = create(:hmis_form_instance, data_source: data_source, definition: definition, entity: group)
+
+      warnings = export(identifiers: ['pets'])['warnings']
+
+      expect(warnings.grep(/\Arule /)).to contain_exactly(
+        "rule #{group_rule.id} for pets targets a project group, which the import skips",
+      )
+    end
+
     it "exports the rule's project and every project in a rule's organization, but no others" do
       payload = export(identifiers: ['pets'])
 

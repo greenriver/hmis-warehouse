@@ -5575,6 +5575,8 @@ type FormRule {
   organization: Organization
   organizationId: ID
   otherFunder: String
+  projectGroupId: ID
+  projectGroupName: String
   projectId: ID
   projectName: String
   projectType: ProjectType
@@ -5596,6 +5598,7 @@ input FormRuleInput {
   funder: FundingSource
   organizationId: ID
   otherFunder: String
+  projectGroupId: ID
   projectId: ID
   projectType: ProjectType
   serviceCategoryId: ID
@@ -8107,6 +8110,11 @@ enum PickListType {
   """
   PROJECTS_SENDING_DIRECT_CE_REFERRALS
   PROJECT_CONFIG_TYPES
+
+  """
+  Project Groups
+  """
+  PROJECT_GROUP
   REFERRAL_OUTCOME
 
   """

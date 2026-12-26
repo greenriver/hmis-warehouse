@@ -23,7 +23,7 @@ The versioned form schema itself (`drivers/hmis/app/models/hmis/form/definition.
 
 ### `Hmis::Form::Instance`
 
-An applicability rule ("Form Rule" in the UI) binding a definition to a scope such as a project, organization, funder, or project type (`drivers/hmis/app/models/hmis/form/instance.rb`, table `hmis_form_instances`). This pipeline creates the **system** instances (`system: true`) that HUD compliance requires; everything else is user-created configuration. See [Form resolution](hmis-form-resolution.md) for the scope columns, rule ranking, and how the app picks a form.
+An applicability rule ("Form Rule" in the UI) binding a definition to a scope. This pipeline creates the **system** instances (`system: true`) that HUD compliance requires; everything else is user-created configuration. See [Form resolution](hmis-form-resolution.md) for the scope columns, rule ranking, and how the app picks a form.
 
 ## Seeding pipeline
 

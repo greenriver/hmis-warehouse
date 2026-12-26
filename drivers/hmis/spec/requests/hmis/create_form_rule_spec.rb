@@ -30,6 +30,8 @@ RSpec.describe 'Create Form Rule Mutation', type: :request do
             definitionId
             definitionRole
             projectId
+            projectGroupId
+            projectGroupName
             active
           }
           #{error_fields}
@@ -125,6 +127,108 @@ RSpec.describe 'Create Form Rule Mutation', type: :request do
         expect(form_rule['definitionId']).to eq(form_definition.id.to_s)
         expect(form_rule['projectId']).to be_nil
       end.to change(Hmis::Form::Instance, :count).by(1)
+    end
+  end
+
+  context 'when creating a project-group rule' do
+    let!(:group) { create(:hmis_project_group, data_source: ds1, with_projects: [p1]) }
+    let(:group_input) { { projectGroupId: group.id } }
+    let(:input) do
+      {
+        input: {
+          definitionId: form_definition.id,
+          input: group_input,
+        },
+      }
+    end
+
+    it 'creates the rule targeting the group' do
+      id = nil
+      expect do
+        response, result = post_graphql(input) { mutation }
+        expect(response.status).to eq(200), result.inspect
+
+        form_rule = result.dig('data', 'createFormRule', 'formRule')
+        expect(form_rule['projectGroupId']).to eq(group.id.to_s)
+        expect(form_rule['projectGroupName']).to eq(group.name)
+        expect(form_rule['projectId']).to be_nil
+        id = form_rule['id']
+      end.to change(Hmis::Form::Instance, :count).by(1)
+
+      expect(Hmis::Form::Instance.find(id).entity).to eq(group)
+    end
+
+    context 'when the group is in another data source' do
+      let!(:other_ds_group) { create(:hmis_project_group, data_source: create(:hmis_data_source)) }
+      let(:group_input) { { projectGroupId: other_ds_group.id } }
+
+      it 'does not create the rule' do
+        expect do
+          expect_gql_error post_graphql(input) { mutation }, message: "Couldn't find Hmis::ProjectGroup"
+        end.not_to change(Hmis::Form::Instance, :count)
+      end
+    end
+
+    context 'when the group id does not exist' do
+      let(:group_input) { { projectGroupId: (Hmis::ProjectGroup.maximum(:id) + 1000).to_s } }
+
+      it 'returns the same error as a group in another data source and creates nothing' do
+        expect do
+          expect_gql_error post_graphql(input) { mutation }, message: "Couldn't find Hmis::ProjectGroup"
+        end.not_to change(Hmis::Form::Instance, :count)
+      end
+    end
+
+    context 'when the group is combined with a project' do
+      let(:group_input) { { projectGroupId: group.id, projectId: p1.id } }
+
+      it 'returns a validation error and creates nothing' do
+        expect do
+          response, result = post_graphql(input) { mutation }
+          expect(response.status).to eq(200), result.inspect
+
+          errors = result.dig('data', 'createFormRule', 'errors')
+          expect(errors.pluck('fullMessage')).to eq(['Project group rules cannot also specify a project or organization'])
+        end.not_to change(Hmis::Form::Instance, :count)
+      end
+    end
+
+    context 'when the group is combined with an organization' do
+      let(:group_input) { { projectGroupId: group.id, organizationId: o1.id } }
+
+      it 'returns a validation error and creates nothing' do
+        expect do
+          response, result = post_graphql(input) { mutation }
+          expect(response.status).to eq(200), result.inspect
+
+          errors = result.dig('data', 'createFormRule', 'errors')
+          expect(errors.pluck('fullMessage')).to eq(['Project group rules cannot also specify a project or organization'])
+        end.not_to change(Hmis::Form::Instance, :count)
+      end
+    end
+
+    context 'when the group is combined with a project type' do
+      let(:group_input) { { projectGroupId: group.id, projectType: 'TH' } }
+
+      it 'returns the model validation error and creates nothing' do
+        expect do
+          response, result = post_graphql(input) { mutation }
+          expect(response.status).to eq(200), result.inspect
+
+          errors = result.dig('data', 'createFormRule', 'errors')
+          expect(errors.pluck('fullMessage')).to eq(['Project group rules cannot also specify a project type or funder'])
+        end.not_to change(Hmis::Form::Instance, :count)
+      end
+    end
+
+    context 'without can_configure_data_collection' do
+      let!(:access_control) { create_access_control(hmis_user, ds1, without_permission: [:can_configure_data_collection]) }
+
+      it 'raises access denied error and creates nothing' do
+        expect do
+          expect_access_denied post_graphql(input) { mutation }
+        end.not_to change(Hmis::Form::Instance, :count)
+      end
     end
   end
 
