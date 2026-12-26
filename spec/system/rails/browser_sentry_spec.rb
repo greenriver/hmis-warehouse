@@ -62,6 +62,24 @@ RSpec.feature 'Browser error reports', type: :rails_system do
       expect(event).to include('environment' => 'test', 'release' => Git.revision)
     end
 
+    it 'reports both the impersonated user and the admin' do
+      admin = create(:user)
+      admin.legacy_roles << create(:admin_role, can_impersonate_users: true)
+      sign_in_user(admin)
+      visit admin_users_path
+      within('tr', text: user.email) do
+        click_button 'Actions'
+        click_link 'Become'
+      end
+      expect(page).to have_current_path(root_path)
+      throw_in_page('Impersonated error')
+
+      event = wait_for_event
+
+      expect(event['user']).to include('id' => user.id)
+      expect(event['extra']).to include('true_user_id' => admin.id)
+    end
+
     it 'removes query strings, SSNs and birth dates from the whole report' do
       sign_in_user(user)
       visit root_path(q: 'Zzsearched')
