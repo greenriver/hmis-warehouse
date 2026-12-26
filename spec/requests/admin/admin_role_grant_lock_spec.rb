@@ -85,7 +85,7 @@ RSpec.describe 'Saving administrative roles one request at a time', :devise_only
     held = Queue.new
     release = Queue.new
     holder = Thread.new do
-      UserGroup.with_advisory_lock!(Admin::Concerns::AdminRoleGrantLock::ADMIN_ROLE_GRANT_LOCK_NAME, timeout_seconds: 5) do
+      ApplicationRecord.with_advisory_lock!(Admin::Concerns::AdminRoleGrantLock::ADMIN_ROLE_GRANT_LOCK_NAME, timeout_seconds: 5) do
         held << true
         release.pop(timeout: 20)
       end
@@ -172,6 +172,16 @@ RSpec.describe 'Saving administrative roles one request at a time', :devise_only
 
       expect(response).to have_http_status(:found)
       expect(User.where(email: email).count).to eq(1)
+    end
+
+    it 'keeps a group that gains a member while its deletion waits for the lock' do
+      response = request_while_lock_held(:delete, admin_user_group_path(empty_group), {}) do
+        empty_group.add(target)
+      end
+
+      expect(response).to have_http_status(:found)
+      expect(UserGroup.find_by(id: empty_group.id)).to eq(empty_group)
+      expect(empty_group.reload.users).to contain_exactly(target)
     end
 
     it 'reactivates the user only after the lock is released' do

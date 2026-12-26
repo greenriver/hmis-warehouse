@@ -13,11 +13,11 @@ module Admin
       extend ActiveSupport::Concern
 
       ADMIN_ROLE_GRANT_LOCK_NAME = 'AdminRoleGrant'
-      ADMIN_ROLE_GRANT_LOCK_TIMEOUT_SECONDS = 30
+      ADMIN_ROLE_GRANT_LOCK_TIMEOUT_SECONDS = 5
 
       # Declare before the callback that loads the record, so the record is read after the lock is held
       private def with_admin_role_grant_lock(&)
-        UserGroup.with_advisory_lock!(
+        ApplicationRecord.with_advisory_lock!(
           ADMIN_ROLE_GRANT_LOCK_NAME,
           timeout_seconds: ADMIN_ROLE_GRANT_LOCK_TIMEOUT_SECONDS,
           disable_query_cache: true,
