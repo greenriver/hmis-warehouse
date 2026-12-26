@@ -1,0 +1,64 @@
+---
+title: Getting started with warehouse access controls
+summary: An access control gives a group of users a set of permissions for a set of data. It joins one role, one user group and one collection.
+portals:
+  - warehouse
+requires_features:
+  - access_controls
+topics:
+  - warehouse-access-controls
+sources:
+  - app/models/access_control.rb
+  - app/models/collection.rb
+  - app/models/menu/menu.rb
+  - app/views/admin/access_controls/_form.haml
+  - app/views/admin/access_controls/index.haml
+  - app/views/admin/acl_imports/index.haml
+---
+
+Access controls decide what each person can see and do in the warehouse. Each one joins three parts:
+
+| Part | What it sets |
+|---|---|
+| **Role** | The permissions: what people can do |
+| **User group** | The people who get those permissions |
+| **Collection** | The data the permissions apply to, such as projects, reports or cohorts |
+
+Someone in several user groups gets the access from all of their access controls.
+
+## Set up access
+
+You need permission to edit users, roles and collections. The pages in these steps are also in the menu, under **Warehouse Admin**, then **Access**.
+
+1. In [Roles & Permissions](/admin/roles), create or choose a role with the permissions people need.
+2. In [User Groups](/admin/user_groups), create or choose a group and add the users. Manage their accounts in [Users](/admin/users).
+3. In [Collections](/admin/collections), create or choose a collection. Each collection holds one type of item, such as projects or reports.
+4. In [Access Controls](/admin/access_controls), select **Create a new Access Control** and choose the role, collection and user group.
+
+To set up many at once, upload an Excel file on the [access control import page](/admin/acl_imports). It has a sample file to start from. You can review the changes before you complete the import.
+
+## Example: CoC administrators
+
+This gives administrators at the XX-500 [CoC](../../glossary/continuum-of-care.md) access to its projects.
+
+| Part | Example |
+|---|---|
+| Role | CoC Administrators |
+| User group | Administrators at XX-500 |
+| Collection | Projects in XX-500 |
+
+## Example: report viewers
+
+Running reports takes two access controls, because reports and projects go in different collections. Both use the same user group, and a role that can view assigned reports.
+
+**Access control 1: the reports people can run**
+
+- Role: Report Viewers
+- User group: Users at XX-500
+- Collection: Reports for XX-500
+
+**Access control 2: the projects those reports can cover**
+
+- Role: Report Viewers
+- User group: Users at XX-500
+- Collection: Projects in XX-500
