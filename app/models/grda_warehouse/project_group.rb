@@ -170,10 +170,6 @@ module GrdaWarehouse
       filter.describe_filter_as_html(keys)
     end
 
-    private def save_filter!
-      update(options: filter.to_h)
-    end
-
     def maintain_projects!
       replace_projects!(GrdaWarehouse::Hud::Project.where(id: filter.effective_project_ids))
     end
@@ -183,9 +179,7 @@ module GrdaWarehouse
     def convert_to_filter!
       return unless options == {}
 
-      project_ids = projects.pluck(:id)
-      filter.update({ project_ids: project_ids })
-      save_filter!
+      update(options: filter.update({ project_ids: projects.pluck(:id) }).to_h)
     end
 
     def markdown_notes
@@ -239,6 +233,8 @@ module GrdaWarehouse
           group.update(options: group.filter.update({ project_ids: project_ids }).to_h)
           group.maintain_projects!
         end
+        left_out_ids = project_ids - group.projects.pluck(:id)
+        errors.concat(rows.select { |row| all_projects[[row['ProjectID'].to_s, row['data_source_id'].to_s]].in?(left_out_ids) })
       end
       errors
     end
@@ -278,36 +274,16 @@ module GrdaWarehouse
       filter.project_ids
     end
 
-    def project_ids=(ids)
-      filter.update(project_ids: ids)
-      save_filter!
-    end
-
     def organization_ids
       filter.organization_ids
-    end
-
-    def organization_ids=(ids)
-      filter.update(organization_ids: ids)
-      save_filter!
     end
 
     def project_type_numbers
       filter.project_type_numbers
     end
 
-    def project_type_numbers=(ids)
-      filter.update(project_type_numbers: ids)
-      save_filter!
-    end
-
     def data_source_ids
       filter.data_source_ids
-    end
-
-    def data_source_ids=(ids)
-      filter.update(data_source_ids: ids)
-      save_filter!
     end
 
     delegate :excluded_project_ids,

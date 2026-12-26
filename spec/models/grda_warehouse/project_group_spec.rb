@@ -108,6 +108,27 @@ RSpec.describe GrdaWarehouse::ProjectGroup, type: :model do
       expect(group.projects.pluck(:id)).to contain_exactly(open_project.id, confidential_project.id)
     end
 
+    it 'keeps the projects of a group with no options during hourly maintenance' do
+      group = create :project_group, options: {}, projects: [open_project, confidential_project]
+
+      described_class.maintain_project_lists!
+
+      saved_group = described_class.find(group.id)
+      expect(saved_group.projects).to contain_exactly(open_project, confidential_project)
+      expect(saved_group.project_ids).to contain_exactly(open_project.id, confidential_project.id)
+    end
+
+    it 'keeps the projects of a group with a blank name and no options, and maintains the groups after it' do
+      unnamed = create :project_group, options: {}, projects: [open_project]
+      unnamed.update_columns(name: '')
+      later_group = create :project_group, options: { project_ids: [confidential_project.id] }
+
+      described_class.maintain_project_lists!
+
+      expect(described_class.find(unnamed.id).projects).to contain_exactly(open_project)
+      expect(described_class.find(later_group.id).projects).to contain_exactly(confidential_project)
+    end
+
     it 'adds newly matching non-confidential projects during hourly maintenance' do
       open_project.update!(ProjectType: 1)
       group = create :project_group, options: { project_type_numbers: [1] }
@@ -240,7 +261,7 @@ RSpec.describe GrdaWarehouse::ProjectGroup, type: :model do
       expect(group.reload.projects.pluck(:id)).to contain_exactly(project_500.id, other_project_500.id, project_501.id)
     end
 
-    it 'applies the saved CoC selections to an import' do
+    it 'applies the saved CoC selections to an import and returns the rows they leave out' do
       picked = create_project
       group = create(:project_group, options: { included_coc_codes: ['XX-500'], excluded_coc_codes: ['XX-501'] })
       csv = CSV.generate do |rows|
@@ -249,7 +270,11 @@ RSpec.describe GrdaWarehouse::ProjectGroup, type: :model do
       end
       file = instance_double(ActionDispatch::Http::UploadedFile, content_type: 'text/csv', read: csv)
 
-      expect(described_class.import_csv(file)).to be_empty
+      errors = described_class.import_csv(file)
+
+      expect(errors).to contain_exactly(
+        a_hash_including('ProjectGroupName' => group.name, 'ProjectID' => project_501.ProjectID, 'data_source_id' => project_501.data_source_id.to_s),
+      )
 
       expect(described_class.find(group.id).projects.pluck(:id)).to contain_exactly(project_500.id, other_project_500.id, picked.id)
     end

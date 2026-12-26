@@ -41,6 +41,19 @@ RSpec.describe HmisAdmin::ProjectGroupsController, type: :request do
     expect(saved_group.projects).to contain_exactly(kept_project, removed_project)
   end
 
+  it 'does not save new criteria when rebuilding the project list fails' do
+    allow(Hmis::Hud::Project).to receive(:hmis).and_raise(ArgumentError, 'rebuild failed')
+
+    expect do
+      patch hmis_admin_project_group_path(project_group),
+            params: { filters: { name: 'New Name', inclusion_criteria: { project_ids: [added_project.id.to_s] }, exclusion_criteria: { project_ids: [''] } } }
+    end.to raise_error(ArgumentError, 'rebuild failed')
+
+    saved_group = Hmis::ProjectGroup.find_by!(id: project_group.id)
+    expect(saved_group.name).not_to eq('New Name')
+    expect(saved_group.parsed_inclusion_criteria.project_ids.map(&:to_i)).to contain_exactly(kept_project.id, removed_project.id)
+  end
+
   it 'records which projects a save added or removed, and the user' do
     PaperTrailHelper.with_paper_trail do
       patch hmis_admin_project_group_path(project_group),

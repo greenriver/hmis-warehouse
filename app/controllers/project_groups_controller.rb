@@ -24,7 +24,7 @@ class ProjectGroupsController < ApplicationController
   private def set_hidden_picks_dropped_on_save
     saved = @project_group.filter
     kept = @project_group.filter
-    limit_selections_to_viewable(kept)
+    limit_selections_to_offered(kept)
 
     @hidden_picks_dropped_on_save = {
       project_ids: GrdaWarehouse::Hud::Project,
@@ -79,7 +79,7 @@ class ProjectGroupsController < ApplicationController
         @project_group.assign_attributes(name: group_params[:name], notes: group_params[:notes])
         filter = ::Filters::ProjectGroupFilter.new(user_id: current_user.id, project_type_numbers: []).update(filter_params.merge(coc_codes: []))
         filter.coc_codes = []
-        limit_selections_to_viewable(filter)
+        limit_selections_to_offered(filter)
         @project_group.options = filter.to_h
         @project_group.save!
         editors = user_params[:editor_ids]&.reject(&:blank?)&.map(&:to_i)
@@ -118,7 +118,7 @@ class ProjectGroupsController < ApplicationController
         @project_group.assign_attributes(name: group_params[:name], notes: group_params[:notes])
         filter = ::Filters::ProjectGroupFilter.new(user_id: current_user.id, project_type_numbers: []).update(filter_params)
         filter.coc_codes = []
-        limit_selections_to_viewable(filter)
+        limit_selections_to_offered(filter)
         @project_group.options = filter.to_h
         @project_group.save!
         # START_ACL remove when ACL transition complete
@@ -216,33 +216,48 @@ class ProjectGroupsController < ApplicationController
 
   # Saved options are resolved against every project (`Filters::SystemProjectHudFilter`), so a
   # save keeps only what the form's pickers offer this editor:
-  # - Projects, organizations, and data sources: only ones the editor can see. The edit page
+  # - Projects, organizations, and data sources: only ones offered to the editor. The edit page
   #   warns that saving drops the rest.
-  # - Excluded projects: the editor's visible picks, plus the group's saved exclusions the editor
-  #   can't see, since dropping an exclusion would add its project back.
+  # - Excluded projects: the editor's offered picks, plus the group's saved exclusions the editor
+  #   isn't offered, since dropping an exclusion would add its project back.
   # - Included CoC codes: only ones offered to the editor. The edit page names the ones a save drops.
   # - Excluded CoC codes: kept like excluded projects, including saved ones the editor isn't offered,
   #   which the edit page lists.
   # - Project groups: cleared. The form has no project group picker.
   # Project types aren't limited. A project type or an included CoC covers every matching
   # non-confidential project.
-  private def limit_selections_to_viewable(filter)
-    viewable_projects = GrdaWarehouse::Hud::Project.viewable_by(current_user)
-    viewable_organizations = GrdaWarehouse::Hud::Organization.viewable_by(current_user)
-    viewable_data_sources = GrdaWarehouse::DataSource.viewable_by(current_user)
-
+  private def limit_selections_to_offered(filter)
     saved_excluded_ids = clean_ids(@project_group.filter.excluded_project_ids)
-    hidden_saved_excluded_ids = saved_excluded_ids - viewable_ids(viewable_projects, saved_excluded_ids)
+    hidden_saved_excluded_ids = saved_excluded_ids - viewable_ids(offered_projects, saved_excluded_ids)
 
-    filter.project_ids = viewable_ids(viewable_projects, filter.project_ids)
-    filter.excluded_project_ids = viewable_ids(viewable_projects, filter.excluded_project_ids) | hidden_saved_excluded_ids
-    filter.organization_ids = viewable_ids(viewable_organizations, filter.organization_ids)
-    filter.data_source_ids = viewable_ids(viewable_data_sources, filter.data_source_ids)
+    filter.project_ids = viewable_ids(offered_projects, filter.project_ids)
+    filter.excluded_project_ids = viewable_ids(offered_projects, filter.excluded_project_ids) | hidden_saved_excluded_ids
+    filter.organization_ids = clean_ids(filter.organization_ids) & offered_organization_ids
+    filter.data_source_ids = clean_ids(filter.data_source_ids) & offered_data_source_ids
     filter.project_group_ids = []
 
     offered_codes = offered_coc_codes.map(&:coc_code)
     filter.included_coc_codes = filter.included_coc_codes & offered_codes
     filter.excluded_coc_codes = (filter.excluded_coc_codes & offered_codes) | excluded_coc_codes_kept_on_save
+  end
+
+  # Must match the projects `Api::ProjectsController` returns to the form's project pickers
+  private def offered_projects
+    scope = GrdaWarehouse::Hud::Project.viewable_by(current_user, permission: :can_view_projects)
+    scope = scope.non_confidential unless current_user.can_view_confidential_project_names?
+    scope.with_project_type(HudHelper.util.project_types.keys)
+  end
+
+  private def offered_organization_ids
+    @offered_organization_ids ||= @project_group.filter.
+      organization_options_for_select(user: current_user, permission: :can_view_projects).
+      values.flatten(1).map(&:last)
+  end
+
+  private def offered_data_source_ids
+    @offered_data_source_ids ||= @project_group.filter.
+      data_source_options_for_select(user: current_user, permission: :can_view_projects).
+      map(&:last)
   end
 
   private def viewable_ids(viewable_scope, submitted_ids)

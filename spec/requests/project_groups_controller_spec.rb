@@ -735,6 +735,83 @@ RSpec.describe ProjectGroupsController, type: :request do
     end
   end
 
+  describe 'saved selections the pickers do not offer' do
+    let(:warning) { 'There Are Projects in This Project Group That You Cannot Access' }
+    let!(:untyped_project) { create(:hud_project, project_name: 'Untyped', data_source: data_source, OrganizationID: organization1.OrganizationID, ProjectType: nil) }
+
+    def offered_project_ids
+      post api_projects_path, params: { permission: :can_view_projects }
+      expect(response).to have_http_status(:ok)
+      Nokogiri::HTML(response.body).css('option').map { |option| option['value'].to_i }
+    end
+
+    def save_group(**filters)
+      patch project_group_path(project_group), params: { filters: { name: 'Test Group', notes: '', users: [''], editor_ids: [user.id.to_s] }.merge(filters) }
+      GrdaWarehouse::ProjectGroup.find(project_group.id)
+    end
+
+    it 'warns that a save drops a picked project with no project type' do
+      project_group.update!(options: { project_ids: [project1.id, untyped_project.id] })
+      offered = offered_project_ids
+      expect(offered).to include(project1.id)
+      expect(offered).not_to include(untyped_project.id)
+
+      get edit_project_group_path(project_group)
+
+      expect(response.body).to include(warning)
+    end
+
+    it 'warns that a save drops a confidential project from an editor who can report on it but not see its name' do
+      user.legacy_roles << create(:role, can_report_on_confidential_projects: true)
+      user.clear_memery_cache!
+      project2.update!(confidential: true)
+      project_group.update!(options: { project_ids: [project1.id, project2.id] })
+      expect(GrdaWarehouse::Hud::Project.viewable_by(User.find(user.id))).to include(project2)
+      offered = offered_project_ids
+      expect(offered).to include(project1.id)
+      expect(offered).not_to include(project2.id)
+
+      get edit_project_group_path(project_group)
+
+      expect(response.body).to include(warning)
+    end
+
+    it 'does not warn about a confidential project the picker offers' do
+      user.legacy_roles << create(:role, can_report_on_confidential_projects: true, can_view_confidential_project_names: true)
+      user.clear_memery_cache!
+      project2.update!(confidential: true)
+      project_group.update!(options: { project_ids: [project1.id, project2.id] })
+      expect(offered_project_ids).to include(project1.id, project2.id)
+
+      get edit_project_group_path(project_group)
+
+      expect(response).to have_http_status(:ok)
+      expect(response.body).not_to include(warning)
+    end
+
+    it 'warns that a save drops a confidential organization' do
+      organization2.update!(confidential: true)
+      project_group.update!(options: { organization_ids: [organization1.id, organization2.id] })
+
+      get edit_project_group_path(project_group)
+
+      page = Nokogiri::HTML(response.body)
+      offered = page.css("select[name='filters[organization_ids][]'] option").map { |option| option['value'].to_i }
+      expect(offered).to include(organization1.id)
+      expect(offered).not_to include(organization2.id)
+      expect(page.text).to include(warning)
+    end
+
+    it 'keeps the saved exclusion of a project with no project type' do
+      project_group.update!(options: { organization_ids: [organization1.id], excluded_project_ids: [untyped_project.id] })
+
+      group = save_group(organization_ids: [organization1.id.to_s], excluded_project_ids: [''])
+
+      expect(group.excluded_project_ids).to contain_exactly(untyped_project.id)
+      expect(group.projects).to contain_exactly(project1, project2)
+    end
+  end
+
   describe 'GET #download' do
     it 'lists the included CoC codes and keeps the date columns readable as dates' do
       create(:project_group, name: 'CoC Group', notes: 'Group notes', options: { included_coc_codes: ['XX-500'] })
