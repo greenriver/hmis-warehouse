@@ -921,6 +921,42 @@ RSpec.describe ProjectGroupsController, type: :request do
       expect(row['Projects'].split(', ')).to contain_exactly('Open Shelter', 'Secret Shelter')
       expect(row['Organizations'].split(', ')).to contain_exactly('Open Agency', 'Secret Agency')
     end
+
+    context 'when an ACL editor can see confidential names at only one of the projects' do
+      let(:acl_editor) { create(:acl_user) }
+
+      before do
+        project4.update!(ProjectName: 'Ungranted Shelter', confidential: true)
+        project_group.update!(
+          options: {
+            project_ids: [project2.id, project4.id],
+            organization_ids: [organization2.id],
+            excluded_project_ids: [project3.id],
+          },
+        )
+        name_role = create(:role, can_view_projects: true, can_view_confidential_project_names: true)
+        grant_project_access(acl_editor, name_role, [project2], mode: :acl)
+        # A separate role, so the grant on the group can't supply the permission to see names
+        edit_role = create(:role, can_edit_assigned_project_groups: true)
+        grant_project_group_access(acl_editor, edit_role, [project_group], mode: :acl)
+        sign_in acl_editor
+      end
+
+      it 'shows only that project name in the list' do
+        selections = listed_selections
+
+        expect(selections['Projects'].split(' and ')).to contain_exactly('Secret Shelter', placeholders[:project])
+        expect(selections['Organizations']).to eq(placeholders[:organization])
+        expect(selections['Excluded Projects']).to eq(placeholders[:project])
+      end
+
+      it 'shows only that project name in the download' do
+        row = downloaded_row
+
+        expect(row['Projects'].split(', ')).to contain_exactly('Secret Shelter', placeholders[:project])
+        expect(row['Organizations']).to eq(placeholders[:organization])
+      end
+    end
   end
 
   describe 'legacy user with can_edit_project_groups' do
