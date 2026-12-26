@@ -863,6 +863,66 @@ RSpec.describe ProjectGroupsController, type: :request do
     end
   end
 
+  describe 'confidential names in the list and download' do
+    let(:placeholders) { { project: GrdaWarehouse::Hud::Project.confidential_project_name, organization: GrdaWarehouse::Hud::Organization.confidential_organization_name } }
+
+    before do
+      project1.update!(ProjectName: 'Open Shelter')
+      project2.update!(ProjectName: 'Secret Shelter', confidential: true)
+      project3.update!(ProjectName: 'Secret Exclusion', confidential: true)
+      organization1.update!(OrganizationName: 'Open Agency')
+      organization2.update!(OrganizationName: 'Secret Agency', confidential: true)
+      project_group.update!(
+        options: {
+          project_ids: [project1.id, project2.id],
+          organization_ids: [organization1.id, organization2.id],
+          excluded_project_ids: [project3.id],
+        },
+      )
+    end
+
+    def listed_selections
+      get project_groups_path
+      selections = Nokogiri::HTML(response.body).css('td.reports .report-parameters__parameter')
+      selections.to_h { |selection| selection.css('label').map { |label| label.text.strip } }
+    end
+
+    def downloaded_row
+      get download_project_groups_path(format: :xlsx)
+      sheet = Roo::Excelx.new(StringIO.new(response.body)).sheet(0)
+      (2..sheet.last_row).map { |i| sheet.row(1).zip(sheet.row(i)).to_h }.find { |row| row['Name'] == project_group.name }
+    end
+
+    it 'masks them in the list for an editor without permission to see them' do
+      selections = listed_selections
+
+      expect(selections['Projects'].split(' and ')).to contain_exactly('Open Shelter', placeholders[:project])
+      expect(selections['Organizations'].split(' and ')).to contain_exactly('Open Agency', placeholders[:organization])
+      expect(selections['Excluded Projects']).to eq(placeholders[:project])
+    end
+
+    it 'masks them in the download for an editor without permission to see them' do
+      row = downloaded_row
+
+      expect(row['Projects'].split(', ')).to contain_exactly('Open Shelter', placeholders[:project])
+      expect(row['Organizations'].split(', ')).to contain_exactly('Open Agency', placeholders[:organization])
+    end
+
+    it 'shows them to an editor with permission to see them' do
+      user.legacy_roles << create(:role, can_view_confidential_project_names: true)
+      user.clear_memery_cache!
+
+      selections = listed_selections
+      expect(selections['Projects'].split(' and ')).to contain_exactly('Open Shelter', 'Secret Shelter')
+      expect(selections['Organizations'].split(' and ')).to contain_exactly('Open Agency', 'Secret Agency')
+      expect(selections['Excluded Projects']).to eq('Secret Exclusion')
+
+      row = downloaded_row
+      expect(row['Projects'].split(', ')).to contain_exactly('Open Shelter', 'Secret Shelter')
+      expect(row['Organizations'].split(', ')).to contain_exactly('Open Agency', 'Secret Agency')
+    end
+  end
+
   describe 'legacy user with can_edit_project_groups' do
     it 'can edit any group' do
       get edit_project_group_path(project_group_2)

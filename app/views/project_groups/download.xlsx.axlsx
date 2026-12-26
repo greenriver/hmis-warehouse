@@ -23,6 +23,7 @@ wb.add_worksheet(name: 'Project Groups') do |sheet|
   sheet.add_row(columns, style: title)
   @project_groups.each do |group|
     filter = group.filter
+    filter.viewer = current_user
     row = [
       group.name.presence || 'unnamed',
       group.projects.count,

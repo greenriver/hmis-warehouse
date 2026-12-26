@@ -156,7 +156,7 @@ module GrdaWarehouse
     end
 
     # NOTE: we only care about Data Sources, Organizations, Projects, Project Types, and CoC Codes
-    def describe_filter_as_html
+    def describe_filter_as_html(viewer)
       keys = [
         :project_type_numbers,
         :project_ids,
@@ -167,7 +167,7 @@ module GrdaWarehouse
         :excluded_project_type_numbers,
         :excluded_coc_codes,
       ]
-      filter.describe_filter_as_html(keys)
+      filter.tap { |f| f.viewer = viewer }.describe_filter_as_html(keys)
     end
 
     def maintain_projects!
