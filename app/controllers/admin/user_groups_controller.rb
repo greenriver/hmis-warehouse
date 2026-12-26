@@ -58,9 +58,9 @@ module Admin
       UserGroup.transaction do
         @group.add(users_to_add)
         @group.remove(users_to_remove)
-        # Saving the name last clears the permission cache, even when the name is unchanged
         @group.update!(group_params.except(:user_ids))
       end
+      # After the commit, so a request running during the save can't cache the old access again
       User.clear_cached_permissions
 
       respond_with(@group, location: edit_admin_user_group_path(@group))

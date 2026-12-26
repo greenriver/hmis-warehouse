@@ -48,10 +48,8 @@ class HmisAdmin::UserGroupsController < ApplicationController
     Hmis::UserGroup.transaction do
       @user_group.add(users_to_add) # add with papertrail
       @user_group.remove(users_to_remove) # destroy with paranoia
-      # Saving the name last clears the permission cache, even when the name is unchanged
       @user_group.update!(user_group_params.except(:user_ids))
     end
-    User.clear_cached_permissions
 
     redirect_to({ action: :index }, notice: "User Group #{@user_group.name} updated.")
   end

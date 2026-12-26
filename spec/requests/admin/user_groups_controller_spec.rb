@@ -184,6 +184,21 @@ RSpec.describe Admin::UserGroupsController, type: :request do
         expect(apple.reload.users).to contain_exactly(member)
       end
 
+      it 'clears cached permissions after the membership change is committed' do
+        connection = ApplicationRecord.connection
+        transactions_at_clear = []
+        allow(User).to receive(:clear_cached_permissions).and_wrap_original do |clear|
+          transactions_at_clear << connection.open_transactions
+          clear.call
+        end
+        transactions_before_request = connection.open_transactions
+
+        update_members(apple, ['', active_user.id])
+
+        expect(apple.reload.users).to contain_exactly(active_user)
+        expect(transactions_at_clear.last).to eq(transactions_before_request)
+      end
+
       it 'changes only the name when no users are submitted' do
         patch admin_user_group_path(apple), params: { user_group: { name: 'Renamed' } }
 
