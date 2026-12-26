@@ -908,6 +908,21 @@ RSpec.describe ProjectGroupsController, type: :request do
       expect(row['Organizations'].split(', ')).to contain_exactly('Open Agency', placeholders[:organization])
     end
 
+    context 'when a project is confidential only through its organization' do
+      before do
+        project4.update!(ProjectName: 'Unflagged Shelter', confidential: false)
+        project_group.update!(options: { project_ids: [project1.id, project4.id] })
+      end
+
+      it 'masks its name in the list' do
+        expect(listed_selections['Projects'].split(' and ')).to contain_exactly('Open Shelter', placeholders[:project])
+      end
+
+      it 'masks its name in the download' do
+        expect(downloaded_row['Projects'].split(', ')).to contain_exactly('Open Shelter', placeholders[:project])
+      end
+    end
+
     it 'shows them to an editor with permission to see them' do
       user.legacy_roles << create(:role, can_view_confidential_project_names: true)
       user.clear_memery_cache!
