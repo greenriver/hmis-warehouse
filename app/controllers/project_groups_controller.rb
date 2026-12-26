@@ -82,12 +82,12 @@ class ProjectGroupsController < ApplicationController
         limit_selections_to_offered(filter)
         @project_group.options = filter.to_h
         @project_group.save!
+        @project_group.maintain_projects!
         editors = user_params[:editor_ids]&.reject(&:blank?)&.map(&:to_i)
         # If the user can't edit all project groups, make sure we add the user so they can access it later
         editors << current_user.id
 
         @project_group.replace_access(User.find(editors), scope: :editor)
-        @project_group.maintain_projects!
         Collection.maintain_system_groups(group: :project_groups)
 
         # TODO: START_ACL remove when ACL transition complete
@@ -119,6 +119,7 @@ class ProjectGroupsController < ApplicationController
         limit_selections_to_offered(filter)
         @project_group.options = filter.to_h
         @project_group.save!
+        @project_group.maintain_projects!
         # START_ACL remove when ACL transition complete
         users = user_params[:users]&.reject(&:empty?)
         @project_group.update_access(users.map(&:to_i)) if users.present?
@@ -127,7 +128,6 @@ class ProjectGroupsController < ApplicationController
           user_ids = user_params[:editor_ids]&.reject(&:empty?)&.map(&:to_i)
           @project_group.replace_access(User.where(id: user_ids).to_a, scope: :editor) if user_ids.present?
         end
-        @project_group.maintain_projects!
       end
     rescue ActiveRecord::RecordInvalid => e
       flash[:error] = e.message
@@ -243,7 +243,7 @@ class ProjectGroupsController < ApplicationController
   private def offered_projects
     scope = GrdaWarehouse::Hud::Project.viewable_by(current_user, permission: :can_view_projects)
     scope = scope.non_confidential unless current_user.can_view_confidential_project_names?
-    scope.with_project_type(HudHelper.util.project_types.keys)
+    scope.joins(:data_source, :organization).with_project_type(HudHelper.util.project_types.keys)
   end
 
   private def offered_organization_ids
