@@ -180,6 +180,110 @@ RSpec.describe 'Users::InvitationsController', :devise_only, type: :request do
           expect(invited_user.user_groups).to include(admin_group)
         end
 
+        describe 'submitting an administrative legacy role' do
+          def role_invite_params(**overrides)
+            invite_params.deep_merge(user: { permission_context: 'role_based', user_group_ids: [''], legacy_role_ids: ['', admin_role.id] }.merge(overrides))
+          end
+
+          it 'asks for the password' do
+            post confirm_users_invitations_path, params: role_invite_params
+
+            expect(response).to render_template(:confirm)
+            expect(invited_user).to be_nil
+          end
+
+          it 'creates no account with an incorrect password' do
+            post user_invitation_path, params: role_invite_params(confirmation_password: 'wrong')
+
+            expect(flash[:error]).to eq('User not updated. Incorrect password')
+            expect(invited_user).to be_nil
+          end
+
+          it 'grants the role with the correct password' do
+            post user_invitation_path, params: role_invite_params(confirmation_password: password)
+
+            expect(invited_user.permission_context).to eq('role_based')
+            expect(invited_user.legacy_roles).to contain_exactly(admin_role)
+          end
+
+          it 'asks for the password when a pending account does not hold the role' do
+            pending = User.invite!(invite_params[:user].merge(permission_context: 'role_based')) { |user| user.skip_invitation = true }
+
+            post confirm_users_invitations_path, params: role_invite_params
+
+            expect(response).to render_template(:confirm)
+            expect(User.find(pending.id).legacy_roles).to be_empty
+          end
+        end
+
+        it 'changes nothing on an account that has already joined' do
+          joined = create(:acl_user, email: 'john.doe@example.com')
+          basic_group.add(joined)
+          other_group = create(:user_group)
+
+          post user_invitation_path, params: acl_invite_params(permission_context: 'role_based', user_group_ids: [other_group.id])
+
+          expect(response).to render_template(:new)
+          expect(User.find(joined.id).permission_context).to eq('acls')
+          expect(User.find(joined.id).user_groups).to contain_exactly(basic_group)
+        end
+
+        describe 'while impersonating' do
+          let(:impersonated_password) { Digest::SHA256.hexdigest('target-password-0000') }
+          let(:impersonated) { create(:acl_user, password: impersonated_password, password_confirmation: impersonated_password) }
+
+          before do
+            setup_access_control(admin_user, create(:role, can_impersonate_users: true), no_data_source_collection)
+            setup_access_control(impersonated, create(:role, can_edit_users: true), no_data_source_collection)
+            post impersonate_admin_user_path(admin_user, become_id: impersonated.id)
+            expect(session[:impersonated_user_id]).to eq(impersonated.id)
+          end
+
+          def sign_in_externally(account)
+            create(:oauth_identity, user: account)
+            allow(ENV).to receive(:[]).and_call_original
+            allow(ENV).to receive(:[]).with('OKTA_DOMAIN').and_return('idp.example.test')
+          end
+
+          def password_field
+            Nokogiri::HTML(response.body).at_css('input[type="password"][name="user[confirmation_password]"]')
+          end
+
+          it 'refuses the impersonated user\'s password' do
+            post user_invitation_path, params: acl_invite_params(user_group_ids: [admin_group.id], confirmation_password: impersonated_password)
+
+            expect(response).to render_template(:confirm)
+            expect(invited_user).to be_nil
+          end
+
+          it 'accepts the signed-in admin\'s password' do
+            post user_invitation_path, params: acl_invite_params(user_group_ids: [admin_group.id], confirmation_password: password)
+
+            expect(invited_user.user_groups).to contain_exactly(admin_group)
+          end
+
+          it 'asks a local admin for the password when the impersonated user signs in externally' do
+            sign_in_externally(impersonated)
+
+            post user_invitation_path, params: acl_invite_params(user_group_ids: [admin_group.id])
+
+            expect(response).to render_template(:confirm)
+            expect(password_field).to be_present
+            expect(invited_user).to be_nil
+          end
+
+          it 'asks an externally signed-in admin for no password when the impersonated user is local' do
+            sign_in_externally(admin_user)
+
+            post confirm_users_invitations_path, params: acl_invite_params(user_group_ids: [admin_group.id])
+            expect(response).to render_template(:confirm)
+            expect(password_field).to be_nil
+
+            post user_invitation_path, params: acl_invite_params(user_group_ids: [admin_group.id])
+            expect(invited_user.user_groups).to contain_exactly(admin_group)
+          end
+        end
+
         describe 'an existing account that stores roles' do
           def pending_user(context)
             User.invite!(invite_params[:user].merge(permission_context: context)) { |u| u.skip_invitation = true }
@@ -240,6 +344,27 @@ RSpec.describe 'Users::InvitationsController', :devise_only, type: :request do
               expect(response).to render_template(:confirm)
               expect(User.only_deleted.find_by(id: deleted.id)).to be_present
             end
+          end
+
+          it 'restores the deleted account with the correct password' do
+            deleted = pending_user('role_based').tap { |user| user.legacy_roles << admin_role }
+            deleted.update_columns(deleted_at: Time.current)
+
+            reinvite(user_invitation_path, permission_context: 'role_based', confirmation_password: password)
+
+            expect(User.with_deleted.where(email: 'john.doe@example.com').pluck(:id, :deleted_at)).to eq([[deleted.id, nil]])
+            expect(User.find(deleted.id).legacy_roles).to contain_exactly(admin_role)
+          end
+
+          it 'checks the live account when a deleted one has the same email' do
+            deleted = pending_user('acls')
+            deleted.update_columns(deleted_at: Time.current)
+            live = pending_user('acls').tap { |user| user.legacy_roles << admin_role }
+
+            reinvite(permission_context: 'role_based', user_group_ids: [''])
+
+            expect_refused(live, context: 'acls')
+            expect(User.only_deleted.find_by(id: deleted.id)).to eq(deleted)
           end
 
           it 'grants the stored administrative role with the correct password' do

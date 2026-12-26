@@ -18,6 +18,7 @@ module Admin
 
       included do
         include ViewableEntities # TODO: START_ACL remove when ACL transition complete
+        include ::Admin::Concerns::AdminPasswordConfirmation
         include ::Admin::Concerns::AdminRoleGrantLock
 
         before_action :require_can_edit_users!, except: [:stop_impersonating]
@@ -96,7 +97,7 @@ module Admin
       end
 
       def update
-        if adding_admin? && current_user.confirm_password_for_admin_actions? && !current_user.valid_password?(confirmation_params[:confirmation_password])
+        if adding_admin? && !admin_password_confirmed?(confirmation_params[:confirmation_password])
           flash.now[:error] = 'User not updated. Incorrect password'
           render :confirm
           return

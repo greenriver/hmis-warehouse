@@ -7,6 +7,7 @@
 # frozen_string_literal: true
 
 class Users::InvitationsController < Devise::InvitationsController
+  include Admin::Concerns::AdminPasswordConfirmation
   include Admin::Concerns::AdminRoleGrantLock
   prepend_before_action :require_can_edit_users!, only: [:new, :create, :confirm]
   around_action :with_admin_role_grant_lock, only: [:confirm, :create]
@@ -28,8 +29,8 @@ class Users::InvitationsController < Devise::InvitationsController
 
   # POST /resource/invitation
   def create
-    # if the account will be an admin, check that the current user has confirmed this action with their password
-    if creating_admin? && current_user.confirm_password_for_admin_actions? && !current_user.valid_password?(confirmation_params[:confirmation_password])
+    # if the account will be an admin, check that the signed-in admin has confirmed this action with their password
+    if creating_admin? && !admin_password_confirmed?(confirmation_params[:confirmation_password])
       flash.now[:error] = 'User not updated. Incorrect password'
       @user = User.new
       render :confirm

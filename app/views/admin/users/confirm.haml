@@ -25,13 +25,17 @@
         - value.each do |item|
           = f.hidden_field key, multiple: true, value: item
       - elsif value.is_a? Hash
-        = f.simple_fields_for :contact do |c|
-          - value.each do | key, value |
-            = c.hidden_field key, value: value
+        - value.each do | nested_key, nested_value |
+          - name = "user[#{key}][#{nested_key}]"
+          - if nested_value.is_a? Array
+            - nested_value.each do |item|
+              = hidden_field_tag "#{name}[]", item, id: nil
+          - else
+            = hidden_field_tag name, nested_value, id: nil
       - else
         = f.hidden_field key, value: value
 
-    - if current_user.confirm_password_for_admin_actions?
+    - if true_user.confirm_password_for_admin_actions?
       = f.input "confirmation_password", as: :password, label: 'Confirm your password to grant administrative privileges', input_html: { autocomplete: 'current-password' }
 
     .form-actions.mt-4

@@ -290,14 +290,6 @@ RSpec.describe Admin::UsersController, type: :request do
         expect(stored_state(target)).to eq(state_before)
       end
 
-      it 'shows the refusal on the confirm page only', :devise_only do
-        patch admin_user_path(target), params: { user: submitted.merge(confirmation_password: 'wrong') }
-        expect(response.body).to include('User not updated. Incorrect password')
-
-        get admin_users_path
-        expect(response.body).not_to include('User not updated. Incorrect password')
-      end
-
       [{}, { confirmation_password: 'wrong' }].each do |extra|
         it "saves nothing on update given #{extra.presence || 'no password'}", :devise_only do
           patch admin_user_path(target), params: { user: submitted.merge(extra) }
@@ -373,6 +365,14 @@ RSpec.describe Admin::UsersController, type: :request do
 
       include_examples 'a save that asks for the password'
 
+      it 'shows the refusal on the confirm page only', :devise_only do
+        patch admin_user_path(target), params: { user: submitted.merge(confirmation_password: 'wrong') }
+        expect(response.body).to include('User not updated. Incorrect password')
+
+        get admin_users_path
+        expect(response.body).not_to include('User not updated. Incorrect password')
+      end
+
       it 'adds the group with the correct password', :devise_only do
         patch admin_user_path(target), params: { user: submitted.merge(confirmation_password: password) }
 
@@ -383,6 +383,14 @@ RSpec.describe Admin::UsersController, type: :request do
         patch admin_user_path(target), params: { user: { user_group_ids: [plain_group.id] } }
 
         expect(target.reload.user_groups).to contain_exactly(plain_group)
+      end
+
+      it 'saves and returns to the edit page when the form is submitted with nothing administrative' do
+        post confirm_admin_user_path(target), params: { user: { first_name: 'Renamed', user_group_ids: [plain_group.id] } }
+
+        expect(response).to redirect_to(edit_admin_user_path(target))
+        expect(target.reload.first_name).to eq('Renamed')
+        expect(target.user_groups).to contain_exactly(plain_group)
       end
     end
 
@@ -405,6 +413,15 @@ RSpec.describe Admin::UsersController, type: :request do
         patch admin_user_path(other), params: { user: submitted }
 
         expect(other.reload.permission_context).to eq('acls')
+      end
+
+      it 'does not store groups submitted along with the switch' do
+        other = create(:user).tap { |account| plain_group.add(account) }
+
+        patch admin_user_path(other), params: { user: submitted.merge(user_group_ids: [admin_group.id]) }
+
+        expect(other.reload.permission_context).to eq('acls')
+        expect(other.user_groups).to contain_exactly(plain_group)
       end
     end
 
@@ -530,6 +547,81 @@ RSpec.describe Admin::UsersController, type: :request do
         expect(response.body).not_to include(typed)
         expect(page.at_css('input[type="hidden"][name="user[first_name]"]')['value']).to eq('Carried')
         expect(page.at_css('input[type="hidden"][name="user[user_group_ids][]"]')['value']).to eq(admin_group.id.to_s)
+      end
+    end
+
+    context 'when system notifications are chosen along with an administrative group', :devise_only do
+      let(:target) { create(:acl_user) }
+      let(:alerts) { create_list(:alert_definition, 2) }
+
+      it 'saves the choices when the confirm page is submitted' do
+        submitted = { user_group_ids: [admin_group.id], system_contact_attributes: { alert_definition_ids: ['', *alerts.map(&:id)] } }
+        post confirm_admin_user_path(target), params: { user: submitted }
+        fields = Nokogiri::HTML(response.body).css('input[type="hidden"][name^="user["]').map { |input| [input['name'], input['value']] }
+
+        patch admin_user_path(target), params: URI.encode_www_form(fields + [['user[confirmation_password]', password]])
+
+        saved = User.find(target.id)
+        expect(saved.user_groups).to contain_exactly(admin_group)
+        expect(saved.system_contact.alert_definition_ids).to match_array(alerts.map(&:id))
+      end
+    end
+
+    context 'while impersonating', :devise_only do
+      let(:target) { create(:acl_user) }
+      let(:impersonated_password) { Digest::SHA256.hexdigest('target-password-0000') }
+      let(:impersonated) { create(:acl_user, password: impersonated_password, password_confirmation: impersonated_password) }
+      let(:submitted) { { user_group_ids: [admin_group.id] } }
+
+      before do
+        setup_access_control(admin_user, create(:role, can_impersonate_users: true), collection)
+        setup_access_control(impersonated, create(:role, can_edit_users: true), collection)
+        post impersonate_admin_user_path(admin_user, become_id: impersonated.id)
+        expect(session[:impersonated_user_id]).to eq(impersonated.id)
+      end
+
+      def sign_in_externally(account)
+        create(:oauth_identity, user: account)
+        allow(ENV).to receive(:[]).and_call_original
+        allow(ENV).to receive(:[]).with('OKTA_DOMAIN').and_return('idp.example.test')
+      end
+
+      def password_field
+        Nokogiri::HTML(response.body).at_css('input[type="password"][name="user[confirmation_password]"]')
+      end
+
+      it 'refuses the impersonated user\'s password' do
+        patch admin_user_path(target), params: { user: submitted.merge(confirmation_password: impersonated_password) }
+
+        expect(response).to render_template(:confirm)
+        expect(target.reload.user_groups).to be_empty
+      end
+
+      it 'accepts the signed-in admin\'s password' do
+        patch admin_user_path(target), params: { user: submitted.merge(confirmation_password: password) }
+
+        expect(target.reload.user_groups).to contain_exactly(admin_group)
+      end
+
+      it 'asks a local admin for the password when the impersonated user signs in externally' do
+        sign_in_externally(impersonated)
+
+        patch admin_user_path(target), params: { user: submitted }
+
+        expect(response).to render_template(:confirm)
+        expect(password_field).to be_present
+        expect(target.reload.user_groups).to be_empty
+      end
+
+      it 'asks an externally signed-in admin for no password when the impersonated user is local' do
+        sign_in_externally(admin_user)
+
+        post confirm_admin_user_path(target), params: { user: submitted }
+        expect(response).to render_template(:confirm)
+        expect(password_field).to be_nil
+
+        patch admin_user_path(target), params: { user: submitted }
+        expect(target.reload.user_groups).to contain_exactly(admin_group)
       end
     end
 

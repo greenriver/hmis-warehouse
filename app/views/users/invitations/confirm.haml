@@ -22,7 +22,7 @@
       - else
         = f.hidden_field key, value: value
 
-    - if current_user.confirm_password_for_admin_actions?
+    - if true_user.confirm_password_for_admin_actions?
       .form-inputs
         = f.input "confirmation_password", as: :password, label: 'Confirm your password to grant administrative privileges'
 
