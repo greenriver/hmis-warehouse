@@ -12,6 +12,8 @@ module PublicReports::WarehouseReports
     include ArelHelper
     include PublicReports::WarehouseReports::PublicReportsControllerConcern
 
+    before_action -> { add_kb_page_topics('public-report-counts', 'publishing-public-reports') }
+
     def overall
       render(layout: 'raw_public_report')
     end

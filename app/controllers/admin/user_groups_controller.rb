@@ -8,6 +8,8 @@
 
 module Admin
   class UserGroupsController < ApplicationController
+    before_action -> { add_kb_page_topics('warehouse-access-controls') }
+
     before_action :require_can_edit_users!
     before_action :set_group, only: [:edit, :update, :destroy]
 

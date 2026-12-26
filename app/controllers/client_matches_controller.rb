@@ -7,6 +7,8 @@
 # frozen_string_literal: true
 
 class ClientMatchesController < ApplicationController
+  before_action -> { add_kb_page_topics('duplicate-clients') }
+
   before_action :require_can_edit_clients!
   include ClientPathGenerator
   include ArelHelper

@@ -179,3 +179,285 @@ RSpec.describe 'Knowledge base pages', type: :request do
     end
   end
 end
+
+# The real entries, and the links to them from the pages that declare their topics
+RSpec.describe 'Knowledge base links in the Support menu', type: :request do
+  let(:user) { create(:acl_user) }
+  let(:data_source) { create(:source_data_source) }
+  let(:collection) { create(:collection) }
+
+  before do
+    collection.set_viewables({ data_sources: [data_source.id] })
+    setup_access_control(user, create(:role, can_edit_clients: true, can_upload_hud_zips: true, can_view_projects: true), collection)
+    sign_in(user)
+  end
+
+  # The Support menu's links, as [text, href, target]
+  def support_links
+    links = Nokogiri::HTML(response.body).css('#support-submenu a')
+    links.map { |link| [link.text.strip, link['href'], link['target']] }
+  end
+
+  def suggested_headers
+    headers = Nokogiri::HTML(response.body).css('#support-submenu .group-header')
+    headers.map { |header| header.text.strip }
+  end
+
+  it 'suggests the entries that cover the page, in a new tab' do
+    create(:app_config_property, key: 'kb/help_link_enabled', value: true)
+    entries_by_page = {
+      client_matches_path => 'clients/duplicate-clients',
+      data_source_uploads_path(data_source) => 'imports-and-exports/imports/upload-hmis-csv',
+    }
+
+    entries_by_page.each do |page_path, slug|
+      title = Kb::Library.new(portal: 'warehouse').find_by_slug(slug).title
+
+      get page_path
+      expect(suggested_headers).to eq(['Suggested'])
+      expect(support_links).to eq([['Knowledge Base', '/kb', '_blank'], [title, "/kb/#{slug}", '_blank']])
+    end
+  end
+
+  it 'does not suggest an HMIS-only entry' do
+    create(:app_config_property, key: 'kb/help_link_enabled', value: true)
+    entries = ['warehouse', 'hmis'].map do |portal|
+      Kb::Entry.new(
+        slug: "clients/#{portal}",
+        title: "For #{portal}",
+        summary: 'A summary',
+        body: 'The body.',
+        portals: [portal],
+        topics: ['duplicate-clients'],
+      )
+    end
+    allow_any_instance_of(Kb::Library).to receive(:all).and_return(entries)
+
+    get client_matches_path
+    expect(support_links.map(&:first)).to eq(['Knowledge Base', 'For warehouse'])
+  end
+
+  it 'has only the Knowledge Base link on a page with no topics' do
+    create(:app_config_property, key: 'kb/help_link_enabled', value: true)
+
+    get '/kb'
+
+    expect(suggested_headers).to be_empty
+    expect(support_links).to eq([['Knowledge Base', '/kb', '_blank']])
+  end
+
+  it 'keeps the menu open on every knowledge base page, but not elsewhere' do
+    create(:app_config_property, key: 'kb/help_link_enabled', value: true)
+
+    ['/kb', '/kb/clients', '/kb/clients/duplicate-clients'].each do |path|
+      get path
+      page = Nokogiri::HTML(response.body)
+      expect(page.css('#support-submenu.show')).to be_one, path
+    end
+
+    get client_matches_path
+    page = Nokogiri::HTML(response.body)
+    expect(page.css('#support-submenu.show')).to be_empty
+  end
+
+  it 'has no knowledge base links with the flag off, while /kb still works' do
+    get client_matches_path
+    expect(support_links).to be_empty
+
+    get '/kb'
+    expect(response).to have_http_status(:ok)
+    expect(support_links).to be_empty
+  end
+
+  it 'renders every real category' do
+    Kb::Library.new(portal: 'warehouse').categories.each do |category|
+      get "/kb/#{category.slug}"
+      expect(response).to have_http_status(:ok), category.slug
+    end
+  end
+
+  it 'renders every real entry' do
+    Kb::Library.new(portal: 'warehouse').all.each do |entry|
+      get "/kb/#{entry.slug}"
+      expect(response).to have_http_status(:ok), entry.slug
+    end
+  end
+end
+
+# The help that replaced the admin Getting Started page
+RSpec.describe 'Access controls help', type: :request do
+  let(:user) { create(:acl_user) }
+  let(:role) { create(:role, can_edit_users: true, can_edit_roles: true, can_edit_collections: true) }
+  let(:entry_path) { '/kb/administration/access/warehouse-access-controls' }
+
+  before do
+    # Cached for a minute, so another spec's answer could be used
+    allow(User).to receive(:anyone_using_acls?).and_return(true)
+    setup_access_control(user, role, create(:collection))
+    sign_in(user)
+  end
+
+  def page
+    Nokogiri::HTML(response.body)
+  end
+
+  # Links to the entry from the page itself, not from Getting Started in the menu
+  def browsing_links
+    page.css("a[href='#{entry_path}']:not(.nav-link)")
+  end
+
+  it 'opens from links to the old page' do
+    get '/admin/access_overviews'
+    expect(response).to redirect_to(entry_path)
+
+    follow_redirect!
+    expect(response).to have_http_status(:ok)
+  end
+
+  it 'is linked from the Access menu and suggested on the access admin pages' do
+    create(:app_config_property, key: 'kb/help_link_enabled', value: true)
+
+    [admin_access_controls_path, admin_roles_path, admin_user_groups_path, admin_collections_path].each do |path|
+      get path
+
+      expect(response).to have_http_status(:ok), path
+      getting_started = page.css("#warehouse-administration-submenu a[href='#{entry_path}']")
+      expect(getting_started.map { |link| link.text.strip }).to include('Getting Started'), path
+      expect(page.css("#support-submenu a[href='#{entry_path}']")).to be_one, path
+    end
+  end
+
+  it 'leaves the import page reachable from the access controls page' do
+    get admin_access_controls_path
+
+    expect(page.css("a[href='#{admin_acl_imports_path}']")).to be_one
+  end
+
+  it 'is left out of browsing when no one uses access controls' do
+    # Keeps the category open for its HMIS entry
+    allow(HmisEnforcement).to receive(:hmis_enabled?).and_return(true)
+
+    get '/kb/administration'
+    expect(browsing_links).to be_one
+
+    allow(User).to receive(:anyone_using_acls?).and_return(false)
+    get '/kb/administration'
+    expect(response).to have_http_status(:ok)
+    expect(browsing_links).to be_empty
+  end
+
+  it 'keeps the Warehouse Admin menu open, but not on other help' do
+    get '/admin/access_overviews'
+    follow_redirect!
+    expect(page.css('#warehouse-administration-submenu.show')).to be_one
+
+    get '/kb/clients/duplicate-clients'
+    expect(page.css('#warehouse-administration-submenu')).to be_one
+    expect(page.css('#warehouse-administration-submenu.show')).to be_empty
+  end
+
+  it 'links to the access admin pages' do
+    get entry_path
+
+    # Leaves out glossary links, which change as terms are added
+    page_links = page.css('.kb-entry__body a:not([href^="/kb/glossary/"])')
+    hrefs = page_links.map { |link| link['href'] }
+    expect(hrefs).to contain_exactly(
+      admin_roles_path,
+      admin_user_groups_path,
+      admin_users_path,
+      admin_collections_path,
+      admin_access_controls_path,
+      admin_acl_imports_path,
+    )
+  end
+end
+
+# The help that replaced the HMIS admin Getting Started page
+RSpec.describe 'HMIS access controls help', type: :request do
+  let!(:data_source) { create(:hmis_data_source) }
+  let(:user) { create(:acl_user) }
+  let(:entry_path) { '/kb/administration/access/hmis-access-controls' }
+
+  before do
+    # Grants HMIS admin access to the user signed in to the warehouse
+    create_access_control(Hmis::User.find(user.id), [])
+    sign_in(user)
+  end
+
+  def page
+    Nokogiri::HTML(response.body)
+  end
+
+  # Links to the entry from the page itself, not from Getting Started in the menu
+  def browsing_links
+    page.css("a[href='#{entry_path}']:not(.nav-link)")
+  end
+
+  it 'opens from links to the old page' do
+    get '/hmis_admin/access_overviews'
+    expect(response).to redirect_to(entry_path)
+
+    follow_redirect!
+    expect(response).to have_http_status(:ok)
+  end
+
+  it 'is linked from the Access menu and suggested on the HMIS access admin pages' do
+    create(:app_config_property, key: 'kb/help_link_enabled', value: true)
+    admin_paths = [
+      hmis_admin_access_controls_path,
+      hmis_admin_roles_path,
+      hmis_admin_user_groups_path,
+      hmis_admin_groups_path,
+      hmis_admin_users_path,
+    ]
+
+    admin_paths.each do |path|
+      get path
+
+      expect(response).to have_http_status(:ok), path
+      getting_started = page.css("#hmis-admin-submenu a[href='#{entry_path}']")
+      expect(getting_started.map { |link| link.text.strip }).to eq(['Getting Started']), path
+      expect(page.css("#support-submenu a[href='#{entry_path}']")).to be_one, path
+    end
+  end
+
+  it 'keeps the HMIS Admin menu open, but not on other help' do
+    get entry_path
+    expect(page.css('#hmis-admin-submenu.show')).to be_one
+
+    ['/kb/clients/duplicate-clients', '/kb/administration/access/warehouse-access-controls'].each do |path|
+      get path
+      expect(page.css('#hmis-admin-submenu')).to be_one, path
+      expect(page.css('#hmis-admin-submenu.show')).to be_empty, path
+    end
+  end
+
+  it 'is left out of browsing when HMIS is off' do
+    # Keeps the category open for its warehouse entry
+    allow(User).to receive(:anyone_using_acls?).and_return(true)
+
+    get '/kb/administration'
+    expect(browsing_links).to be_one
+
+    allow(HmisEnforcement).to receive(:hmis_enabled?).and_return(false)
+    get '/kb/administration'
+    expect(response).to have_http_status(:ok)
+    expect(browsing_links).to be_empty
+  end
+
+  it 'links to the HMIS access admin pages' do
+    get entry_path
+
+    # Leaves out glossary links, which change as terms are added
+    page_links = page.css('.kb-entry__body a:not([href^="/kb/glossary/"])')
+    hrefs = page_links.map { |link| link['href'] }
+    expect(hrefs).to contain_exactly(
+      hmis_admin_roles_path,
+      hmis_admin_user_groups_path,
+      hmis_admin_users_path,
+      hmis_admin_groups_path,
+      hmis_admin_access_controls_path,
+    )
+  end
+end

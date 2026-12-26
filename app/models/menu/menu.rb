@@ -11,6 +11,12 @@
 class Menu::Menu
   include Rails.application.routes.url_helpers
   attr_accessor :user, :context
+
+  # AppConfigProperty key; JSON true makes the Support menu link to the knowledge base instead of `helps`
+  # records.
+  # @see docs/features/warehouse/kb.md
+  KB_HELP_LINK_FLAG = 'kb/help_link_enabled'
+
   def initialize(user:, context:)
     @user = user
     @context = context
@@ -228,7 +234,7 @@ class Menu::Menu
       Menu::Item.new(
         user: user,
         visible: ->(user) { user.can_edit_roles? && User.anyone_using_acls? },
-        path: admin_access_overviews_path,
+        path: kb_entry_path('administration/access/warehouse-access-controls'),
         title: 'Getting Started',
       ),
     )
@@ -529,7 +535,7 @@ class Menu::Menu
         Menu::Item.new(
           user: user,
           visible: ->(_user) { context.hmis_admin_visible? },
-          path: hmis_admin_access_overviews_path,
+          path: kb_entry_path('administration/access/hmis-access-controls'),
           title: Translation.translate('Getting Started'),
         ),
       )
@@ -610,6 +616,52 @@ class Menu::Menu
     end
   end
 
+  # Compared with true because the value is JSON, where the string "false" is truthy
+  private def kb_help_link_enabled?
+    AppConfigProperty.find_by(key: KB_HELP_LINK_FLAG)&.value == true
+  end
+
+  # Whether the current page is one of the knowledge base's own: the list, a category or an entry
+  private def kb_page?
+    context.controller_path.start_with?('kb/')
+  end
+
+  private def kb_home_item
+    kb_link_item(title: Translation.translate('Knowledge Base'), path: kb_path)
+  end
+
+  # A group with a link to each entry that covers the page's topics. It has no `visible`, so it shows
+  # only when it has children.
+  private def kb_suggested_item
+    menu = Menu::Item.new(
+      user: user,
+      title: Translation.translate('Suggested'),
+      id: 'kb-suggested',
+    )
+    kb_suggested_entries.each do |entry|
+      menu.add_child(kb_link_item(title: entry.title, path: kb_entry_path(entry.slug)))
+    end
+    menu
+  end
+
+  # Returns early because looking up entries parses all of kb/, and most pages have no topics.
+  private def kb_suggested_entries
+    topics = context.kb_page_topics
+    return [] if topics.empty?
+
+    Kb::Library.new(portal: 'warehouse').for_topics(topics)
+  end
+
+  private def kb_link_item(title:, path:)
+    Menu::Item.new(
+      user: user,
+      visible: ->(_user) { true },
+      path: path,
+      title: title,
+      target: :_blank,
+    )
+  end
+
   private def help_for_path
     context.help_for_path
   end
@@ -621,6 +673,13 @@ class Menu::Menu
       icon: 'icon-question',
       id: 'support',
     )
+    if kb_help_link_enabled?
+      menu.always_open = kb_page?
+      menu.add_child(kb_home_item)
+      menu.add_child(kb_suggested_item)
+      return menu
+    end
+
     menu.add_child(
       Menu::Item.new(
         user: user,

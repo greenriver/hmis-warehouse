@@ -15,6 +15,7 @@ module InactiveClientReport::WarehouseReports
     extend BackgroundRenderAction
 
     before_action :set_report
+    before_action -> { add_kb_page_topics('client-activity-report', 'report-filters') }
 
     background_render_action(:render_section, ::BackgroundRender::InactiveClientReportJob) do
       {

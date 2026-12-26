@@ -26,6 +26,7 @@ module ProjectPassFail::WarehouseReports
 
     before_action :set_report, except: [:create]
     before_action :set_pdf_export
+    before_action -> { add_kb_page_topics('project-pass-fail-report') }
 
     def index
       # Handle arriving from the Document Export list
