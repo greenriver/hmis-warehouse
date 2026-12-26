@@ -6,7 +6,6 @@ sources:
   - app/models/kb/content_validator.rb
   - app/models/kb/entry_link.rb
   - app/models/kb/entry_search.rb
-  - app/models/kb/glossary_report.rb
   - app/models/kb/installation_features.rb
   - app/models/kb/library.rb
   - app/models/kb/visibility.rb
@@ -134,8 +133,6 @@ Not every reader can open every warehouse page, so say what permission is needed
 Link a glossary term at its first helpful use in the body text, once per entry, and only when the definition helps with that page. Don't link it in a heading, a UI label or a routine use of "HMIS", which usually means Open Path HMIS.
 
 A glossary entry defines its term and can link to a task where the reader uses it, such as changing the head of household. How one report calculates the term belongs in that report's entry. A glossary entry listed in HMIS doesn't link to a warehouse-only entry, because most HMIS users don't use the warehouse. CI doesn't check this.
-
-`rails kb:glossary_report` suggests where links or definitions may be missing. It matches the wording of glossary titles, not variants such as "chronically homeless". The report is advisory: many of its suggestions need no change, and CI doesn't check them.
 
 ## Which entries each app lists
 
