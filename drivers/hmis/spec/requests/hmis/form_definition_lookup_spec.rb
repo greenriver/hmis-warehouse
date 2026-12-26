@@ -197,6 +197,33 @@ RSpec.describe Hmis::GraphqlController, type: :request do
 
     let!(:form) { create :hmis_form_definition, identifier: 'form-def', data_source: ds1 }
 
+    context 'when the user lacks can_configure_data_collection' do
+      let!(:access_control) { create_access_control(hmis_user, p1, with_permission: [:can_view_project, :can_view_enrollment_details]) }
+      let!(:case_note) { create :hmis_form_definition, identifier: 'test-case-note', role: :CASE_NOTE, data_source: ds1 }
+      let!(:case_note_rule) { create :hmis_form_instance, definition: case_note, data_source: ds1, entity: o1, active: true }
+
+      def record_query(selection)
+        <<~GRAPHQL
+          query recordFormDefinition($projectId: ID, $role: RecordFormRole!) {
+            recordFormDefinition(projectId: $projectId, role: $role) {
+              id
+              #{selection}
+            }
+          }
+        GRAPHQL
+      end
+
+      it 'resolves the record form but denies its project matches' do
+        variables = { project_id: p1.id.to_s, role: 'CASE_NOTE' }
+
+        response, result = post_graphql(variables) { record_query('') }
+        expect(response.status).to eq(200), result.inspect
+        expect(result.dig('data', 'recordFormDefinition', 'id')).to eq(case_note.id.to_s)
+
+        expect_access_denied post_graphql(variables) { record_query('projectMatches { nodes { projectName } }') }
+      end
+    end
+
     context 'when a project matches more than one rule' do
       # tests Project and Organization cases
       let!(:all_clients) { create :hmis_form_instance, definition: form, entity: o1, active: true, data_collected_about: 'ALL_CLIENTS' }

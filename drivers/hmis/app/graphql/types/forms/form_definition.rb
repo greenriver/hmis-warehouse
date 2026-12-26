@@ -63,6 +63,8 @@ module Types
     end
 
     def project_matches
+      access_denied! unless policy_for(Hmis::Form::Definition, policy_type: :form_definition).can_manage_form_rules?
+
       # Returns one match per project that this form applies to. (See InstanceProjectMatch for match ranking logic.)
       # This DOES still return a match for a project if the match is overridden by a more specific rule on another form.
       # For example, if:
