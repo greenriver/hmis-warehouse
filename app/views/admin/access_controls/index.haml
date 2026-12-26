@@ -13,5 +13,6 @@
   = link_to new_admin_access_control_path, class: 'btn btn-primary ml-auto' do
     %span.icon-plus
     Create a new Access Control
+  = link_to 'Import Access Control Setup', admin_acl_imports_path, class: 'btn btn-secondary ml-2'
 
 = render 'table'

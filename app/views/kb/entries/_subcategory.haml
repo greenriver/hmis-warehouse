@@ -1,0 +1,8 @@
+%section.kb-page__section
+  = content_tag("h#{heading_level}", subcategory.name)
+  - if subcategory.summary.present?
+    %p= subcategory.summary
+  - if subcategory.entries.any?
+    = render 'kb/entries/list', entries: subcategory.entries
+  - subheading_level = [heading_level + 1, 6].min
+  = render partial: 'kb/entries/subcategory', collection: subcategory.subcategories, locals: { heading_level: subheading_level }

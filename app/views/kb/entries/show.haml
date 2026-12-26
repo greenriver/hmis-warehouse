@@ -1,0 +1,11 @@
+- content_for :title, @entry.title
+- content_for :crumbs do
+  = link_to kb_path do
+    &laquo; #{Translation.translate('Knowledge Base')}
+
+.kb-page
+  %h1= content_for :title
+  %p.kb-page__summary= @entry.summary
+  - unless @entry.available?
+    .alert.alert-warning= Translation.translate('This help is for a feature that is not available on this installation.')
+  .kb-entry__body= @body_html
