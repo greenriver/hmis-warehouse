@@ -15,6 +15,7 @@ if (config.dsn) {
         service: 'frontend',
       },
     },
+    autoSessionTracking: false,
     // Add integrations here if needed
     allowUrls: [hostname],
     ignoreErrors: [],
@@ -34,6 +35,3 @@ if (config.dsn) {
     },
   );
 }
-
-// Export Sentry for use in other files
-export default Sentry;
