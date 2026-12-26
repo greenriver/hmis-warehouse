@@ -13,7 +13,7 @@
 - delete_blocked_reasons << "HMIS Workspaces: #{associated_workspaces.join(', ')}" if associated_workspaces.any?
 - delete_blocked_reasons << 'CE eligibility (hmis_ce/eligibility_project_group_id)' if used_for_ce_eligibility
 - delete_blocked_reasons << "Active form rules (#{active_form_rule_count})" if active_form_rule_count.positive?
-- delete_blocked_reasons << "Form rules: #{referencing_form_identifiers.join(', ')}" if referencing_form_identifiers.any?
+- delete_blocked_reasons << "Form item rules: #{referencing_form_identifiers.join(', ')}" if referencing_form_identifiers.any?
 - delete_blocked_msg = "This project group cannot be deleted because it is used by: #{delete_blocked_reasons.join('; ')}. Clear those associations before deleting this project group."
 .row
   .col-sm-10

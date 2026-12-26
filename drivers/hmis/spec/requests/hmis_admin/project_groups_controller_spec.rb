@@ -172,7 +172,34 @@ RSpec.describe HmisAdmin::ProjectGroupsController, type: :request do
 
         expect(response).to have_http_status(:ok)
         expect(group_delete_links).to be_empty
-        expect(response.body).to include("Form rules: #{form.identifier}")
+        expect(response.body).to include("Form item rules: #{form.identifier}")
+      end
+
+      it 'disables delete and counts the active form rules that target the group' do
+        form = create(:hmis_form_definition, data_source: data_source)
+        create(:hmis_form_instance, definition: form, entity: group, data_source: data_source, active: true)
+        create(:hmis_form_instance, definition: form, entity: group, data_source: data_source, active: false)
+
+        get edit_hmis_admin_project_group_path(group)
+
+        expect(response).to have_http_status(:ok)
+        expect(group_delete_links).to be_empty
+        expect(response.body).to include('Active form rules (1)')
+      end
+    end
+
+    describe 'GET show' do
+      it 'lists the forms whose active rules target the group' do
+        active_form = create(:hmis_form_definition, data_source: data_source, title: 'Active Rule Form')
+        inactive_form = create(:hmis_form_definition, data_source: data_source, title: 'Inactive Rule Form')
+        create(:hmis_form_instance, definition: active_form, entity: group, data_source: data_source, active: true)
+        create(:hmis_form_instance, definition: inactive_form, entity: group, data_source: data_source, active: false)
+
+        get hmis_admin_project_group_path(group)
+
+        expect(response).to have_http_status(:ok)
+        expect(response.body).to include('Related Form Rules (1)', 'Active Rule Form')
+        expect(response.body).not_to include('Inactive Rule Form')
       end
     end
 
