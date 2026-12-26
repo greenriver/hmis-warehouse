@@ -41,6 +41,27 @@ RSpec.describe HmisAdmin::ProjectGroupsController, type: :request do
     expect(saved_group.projects).to contain_exactly(kept_project, removed_project)
   end
 
+  it 'does not save a name already used in the data source or the other changes submitted with it' do
+    create(:hmis_project_group, data_source: data_source, name: 'Taken Name')
+
+    patch hmis_admin_project_group_path(project_group),
+          params: { filters: { name: 'Taken Name', inclusion_criteria: { project_ids: [added_project.id.to_s] }, exclusion_criteria: { project_ids: [''] } } }
+
+    expect(Nokogiri::HTML(response.body).text).to include('Name has already been taken')
+    saved_group = Hmis::ProjectGroup.find(project_group.id)
+    expect(saved_group.name).to eq(project_group.name)
+    expect(saved_group.parsed_inclusion_criteria.project_ids.map(&:to_i)).to contain_exactly(kept_project.id, removed_project.id)
+  end
+
+  it 'creates a group with the name of a deleted group' do
+    create(:hmis_project_group, data_source: data_source, name: 'Deleted Name').destroy!
+
+    post hmis_admin_project_groups_path, params: { filters: { name: 'Deleted Name', data_source_id: data_source.id } }
+
+    group = Hmis::ProjectGroup.find_by!(name: 'Deleted Name')
+    expect(response).to redirect_to(hmis_admin_project_group_path(group))
+  end
+
   it 'does not save new criteria when rebuilding the project list fails' do
     allow(Hmis::Hud::Project).to receive(:hmis).and_raise(ArgumentError, 'rebuild failed')
 

@@ -35,7 +35,7 @@ module Hmis
     include ::Hmis::Concerns::HmisArelHelper
     include ::ProjectMembershipHistory
 
-    validates :name, presence: true
+    validates :name, presence: true, uniqueness: { scope: :data_source_id }
     validate :data_source_must_be_hmis
     before_destroy :prevent_destroy_if_used_for_ce_eligibility
 
