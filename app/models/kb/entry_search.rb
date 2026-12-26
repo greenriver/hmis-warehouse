@@ -20,30 +20,38 @@ class Kb::EntrySearch
   # From 0 to 1. Lower values forgive more typos but match more unrelated entries.
   MIN_SIMILARITY = 0.4
 
+  # The target of a markdown link, after its text
+  LINK_TARGET = /(?<=\])\([^)]*\)/
+
   # Raw SQL because the entries aren't in a table, so there is no model or Arel table to query.
   ENTRIES_SQL = <<~SQL
     jsonb_to_recordset(:entries::jsonb)
       AS entries(slug text, title text, summary text, body text)
   SQL
 
-  # Weights rank a match in the title highest, then summary and body.
+  # Entries with every word in the title come first, then those with every word in the title and summary
+  # together. The rank only orders entries within those groups, because ts_rank adds up repeated matches,
+  # so a body that repeats the words can outrank a title.
   #
-  # plainto_tsquery requires every word and has no operators. websearch_to_tsquery would read the hyphen in
-  # "Coordinated entry - referrals" as leaving out entries about referrals.
+  # plainto_tsquery requires every word and has no operators, so nothing a user types leaves entries out.
   FULL_TEXT_SQL = <<~SQL.freeze
     WITH documents AS (
       SELECT
         entries.slug,
-        setweight(to_tsvector('english', entries.title), 'A') ||
-          setweight(to_tsvector('english', entries.summary), 'B') ||
-          setweight(to_tsvector('english', entries.body), 'C') AS content
+        setweight(to_tsvector('english', entries.title), 'A') AS title,
+        setweight(to_tsvector('english', entries.summary), 'B') AS summary,
+        setweight(to_tsvector('english', entries.body), 'C') AS body
       FROM #{ENTRIES_SQL}
     )
     SELECT documents.slug
     FROM documents
     CROSS JOIN plainto_tsquery('english', :query) AS search_query
-    WHERE documents.content @@ search_query
-    ORDER BY ts_rank(documents.content, search_query) DESC, documents.slug
+    WHERE (documents.title || documents.summary || documents.body) @@ search_query
+    ORDER BY
+      documents.title @@ search_query DESC,
+      (documents.title || documents.summary) @@ search_query DESC,
+      ts_rank(documents.title || documents.summary || documents.body, search_query) DESC,
+      documents.slug
   SQL
 
   # Compares only titles. Body text has so many words that most typos resemble one.
@@ -67,7 +75,7 @@ class Kb::EntrySearch
   # Best match first. Falls back to similar spellings only when no entry contains the words.
   def results(query)
     # Postgres text can't contain null bytes
-    query = query.to_s.delete("\0").strip
+    query = separate_words(query.to_s.delete("\0")).strip
     return [] if query.blank? || @entries.empty?
 
     slugs = matching_slugs(FULL_TEXT_SQL, query: query).presence ||
@@ -88,10 +96,22 @@ class Kb::EntrySearch
     @entries_json ||= @entries.map do |entry|
       {
         slug: entry.slug,
-        title: entry.title,
-        summary: entry.summary,
-        body: Kb::Callout.strip_markers(entry.body),
+        title: separate_words(entry.title),
+        summary: separate_words(entry.summary),
+        body: searchable_body(entry.body),
       }
     end.to_json
+  end
+
+  # Link targets are left out because readers don't see them, and their folder names would match searches.
+  def searchable_body(body)
+    text = Kb::Callout.strip_markers(body)
+    separate_words(text.gsub(LINK_TARGET, ''))
+  end
+
+  # Postgres reads "APR/CAPER" as one file path, and requires "sign-in" to be hyphenated in the entry too.
+  # Applied to both the entries and the query, so that each word matches by itself.
+  def separate_words(text)
+    text.to_s.tr('/-', ' ')
   end
 end

@@ -213,6 +213,44 @@ RSpec.describe Kb::Library, type: :model do
       expect(search('merge')).to eq(['a/title', 'a/summary', 'a/body'])
     end
 
+    it 'ranks several words in a title or summary above a body that repeats them' do
+      write_entry('a/body', body: 'You can merge clients. ' * 10)
+      write_entry('a/summary', summary: 'How to merge two or more duplicate records for clients')
+      write_entry('a/title', title: 'How to merge two or more duplicate records for clients')
+      write_entry('a/title-and-summary', title: 'Merging', summary: 'For duplicate clients')
+
+      results = search('merge clients')
+      expect(results.first).to eq('a/title')
+      expect(results[1..2]).to contain_exactly('a/summary', 'a/title-and-summary')
+      expect(results.last).to eq('a/body')
+    end
+
+    it 'finds each word of a pair joined by a slash' do
+      write_entry('a/body', body: 'Exit data appears on the CAPER.')
+      write_entry('a/title', title: 'APR/CAPER')
+
+      expect(search('caper')).to eq(['a/title', 'a/body'])
+      expect(search('apr')).to eq(['a/title'])
+      expect(search('CAPER/APR')).to eq(['a/title'])
+    end
+
+    it 'matches hyphenated words with the same words written separately' do
+      write_entry('a/hyphen', body: 'Open the sign-in page.')
+      write_entry('a/space', body: 'How to sign in.')
+
+      expect(search('sign-in')).to contain_exactly('a/hyphen', 'a/space')
+      expect(search('sign in')).to contain_exactly('a/hyphen', 'a/space')
+    end
+
+    it 'searches the text of a link but not its target' do
+      write_entry('a/link', body: 'See [merging records](../clients/duplicates.md) (for admins).')
+
+      expect(search('merging')).to eq(['a/link'])
+      expect(search('admins')).to eq(['a/link'])
+      expect(search('clients')).to eq([])
+      expect(search('duplicates')).to eq([])
+    end
+
     it 'finds only entries with every word, ignoring common ones' do
       write_entry('a/both', title: 'Upload', body: 'Choose a file.')
       write_entry('a/one', title: 'Upload')
@@ -240,7 +278,7 @@ RSpec.describe Kb::Library, type: :model do
 
       write_entry('a/b')
       expect(described_class.new(portal: 'warehouse', root: @root).search('merge')).to eq([])
-      [nil, '', '  ', "\0"].each { |query| expect(library.search(query)).to eq([]) }
+      [nil, '', '  ', "\0", '-', '/'].each { |query| expect(library.search(query)).to eq([]) }
     end
 
     it 'treats quotes, operators and placeholders in the query and entries as text' do
