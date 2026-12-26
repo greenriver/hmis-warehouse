@@ -79,7 +79,7 @@ RSpec.describe 'Saving administrative roles one request at a time', :devise_only
     join_all(*rest) if rest.any?
   end
 
-  # Holds the role grant lock on its own connection, sends the request, and yields while the request is waiting.
+  # Holds the role grant lock on its own connection, sends the request, and yields its thread while the request is waiting.
   # The lock is released after the block, and the request's response is returned once it completes.
   def request_while_lock_held(verb, path, params)
     held = Queue.new
@@ -94,7 +94,7 @@ RSpec.describe 'Saving administrative roles one request at a time', :devise_only
     expect(held.pop(timeout: 10)).to be(true)
     requester = request_in_thread(verb, path, params)
     expect(requester.join(0.5)).to be_nil
-    yield
+    yield requester
     release << true
     expect(requester.join(15)).to eq(requester)
     requester.value
@@ -193,6 +193,19 @@ RSpec.describe 'Saving administrative roles one request at a time', :devise_only
 
       expect(response).to have_http_status(:found)
       expect(inactive.reload.active).to be(true)
+    end
+
+    it 'changes nothing and asks the admin to try again when the lock is not released in time' do
+      stub_const('Admin::Concerns::AdminRoleGrantLock::ADMIN_ROLE_GRANT_LOCK_TIMEOUT_SECONDS', 1)
+      original_name = target.first_name
+
+      response = request_while_lock_held(:post, confirm_admin_user_path(target), { user: { first_name: 'Renamed' } }) do |requester|
+        expect(requester.join(10)).to eq(requester)
+      end
+
+      expect(response).to have_http_status(:conflict)
+      expect(response.body).to include('Your changes were not saved')
+      expect(target.reload.first_name).to eq(original_name)
     end
   end
 end
