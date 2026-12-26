@@ -83,6 +83,15 @@ RSpec.describe HmisAdmin::UsersController, :jwt_only, type: :request do
 
         expect(Hmis::User.find(target.id).user_groups).to contain_exactly(existing_group, source_group)
       end
+
+      it 'changes no groups when the user record is invalid' do
+        target.update_columns(agency_id: nil)
+
+        patch hmis_admin_user_path(target), params: { user: { copy_form_id: source_user.id.to_s, user_group_ids: [create(:hmis_user_group).id] } }
+
+        expect(response).to render_template(:edit)
+        expect(Hmis::User.find(target.id).user_groups).to contain_exactly(existing_group)
+      end
     end
 
     context 'when copy_form_id is blank' do
