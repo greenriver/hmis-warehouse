@@ -44,6 +44,6 @@ Things to know when changing it:
 - To re-run a task, insert a new `task_queues` row for the key with `queued_at` nil. Keys are not unique across rows for this reason.
 - A worker on older code can pick up a key it does not know. It clears `queued_at` so a newer worker re-queues it. A row older than three days that never completed is marked inactive and reported to Sentry.
 - Don't delete old entries from `register_tasks` casually. A deployment that has never run one still needs it.
-- For an index on a large or heavily written table, don't use `algorithm: :concurrently` in a migration; it can fail to get its lock during a deploy. Add an idempotent `ensure_*_index!` class method (valid: no-op; invalid: drop and rebuild; missing: create) and call it from a task lambda. `ActivityLog.ensure_client_id_index!` is the model.
+- For an index on a large or heavily written table, don't use `algorithm: :concurrently` in a migration; it can fail to get its lock during a deploy. Build it from a task lambda that calls an idempotent class (valid: no-op; invalid: drop and rebuild; missing: create) in the feature's `Tasks` namespace, not a method on the indexed model. The class is only needed until every database has the index, so its comment says to delete it, its spec, and the `TaskQueue` entry after that. `GrdaWarehouse::Tasks::BuildFilesAndEnrollmentIndexes` is the example to follow.
 
 See also [App Config Property](app-config-property.md), [Metric Tracking](metric-tracking.md).

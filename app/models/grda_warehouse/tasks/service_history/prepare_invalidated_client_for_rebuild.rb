@@ -72,7 +72,9 @@ module GrdaWarehouse::Tasks::ServiceHistory
     # Same shape as the service_history_enrollments keys: enrollment_group_id holds EnrollmentID and
     # project_id holds ProjectID
     private def rebuildable_keys
-      source_enrollment_ids = client.source_enrollments.select(:id)
+      # Plucked, not nested: the combined query exceeds join_collapse_limit, so Postgres joins every
+      # client's enrollments before filtering to this client.
+      source_enrollment_ids = client.source_enrollments.pluck(:id)
 
       GrdaWarehouse::Tasks::ServiceHistory::Enrollment.
         rebuildable.

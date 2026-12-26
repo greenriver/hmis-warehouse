@@ -67,6 +67,20 @@ RSpec.describe 'SubmitForm for Project', type: :request do
     end.to change(p1, :project_name).to('Test Project')
   end
 
+  it 'stores empty project group slugs for a new project' do
+    record, = submit_form(input)
+
+    expect(Hmis::Hud::Project.find(record['id']).form_processor.project_group_slugs).to eq([])
+  end
+
+  it 'stores the project group slugs of an existing project' do
+    create(:hmis_project_group, data_source: ds1, slug: 'alpha', with_projects: [p1])
+
+    submit_form(input.merge(record_id: p1.id))
+
+    expect(p1.reload.form_processor.project_group_slugs).to eq(['alpha'])
+  end
+
   context 'when user lacks can_edit_project_details permission' do
     before { remove_permissions(access_control, :can_edit_project_details) }
 

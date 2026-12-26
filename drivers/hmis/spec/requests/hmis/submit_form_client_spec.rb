@@ -84,6 +84,14 @@ RSpec.describe 'SubmitForm for Client', type: :request do
     end.to change(c1, :first_name).to('First').and change(c1, :last_name).to('Last')
   end
 
+  it 'clears project group slugs, because a client has no project' do
+    processor = create(:hmis_form_processor, owner: c1, definition: definition, project_group_slugs: ['stale'])
+
+    submit_form(input.merge(record_id: c1.id))
+
+    expect(processor.reload.project_group_slugs).to be_nil
+  end
+
   context 'when user lacks can_edit_clients permission' do
     before { remove_permissions(access_control, :can_edit_clients) }
 

@@ -66,6 +66,9 @@ module Mutations
       return { errors: errors } if errors.any?
 
       if is_valid
+        # Saving the record autosaves a new FormProcessor, so this has to come first
+        form_processor.assign_project_group_slugs
+
         # Perform any side effects
         perform_side_effects(record)
         case record

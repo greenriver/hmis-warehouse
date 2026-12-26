@@ -70,6 +70,14 @@ RSpec.describe 'SubmitForm for Enrollment', type: :request do
       expect(enrollment.in_progress?).to eq(true)
     end
 
+    it 'stores the project group slugs' do
+      create(:hmis_project_group, data_source: ds1, slug: 'alpha', with_projects: [p1])
+
+      record, = submit_form(input)
+
+      expect(Hmis::Hud::Enrollment.find(record['id']).form_processor.project_group_slugs).to eq(['alpha'])
+    end
+
     context 'if adding second HoH to existing household' do
       let(:hud_values) { super().merge(householdId: e1.household_id).stringify_keys }
       it_behaves_like 'returns validation error', fullMessage: Hmis::Hud::Validators::EnrollmentValidator.one_hoh_full_message

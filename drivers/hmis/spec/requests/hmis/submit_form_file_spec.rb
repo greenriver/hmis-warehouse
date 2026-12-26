@@ -68,6 +68,18 @@ RSpec.describe 'SubmitForm for File', type: :request do
     end.to change(file1, :enrollment).from(nil).to(e1)
   end
 
+  it 'stores the project group slugs of the selected enrollment, and clears them with the enrollment' do
+    create(:hmis_project_group, data_source: ds1, slug: 'alpha', with_projects: [p1])
+
+    submit_form(input.merge(record_id: file1.id, hud_values: hud_values.merge('enrollmentId' => e1.id)))
+    processor = file1.reload.form_processor
+    expect(processor.project_group_slugs).to eq(['alpha'])
+
+    submit_form(input.merge(record_id: file1.id))
+    expect(file1.reload.enrollment).to be_nil
+    expect(processor.reload.project_group_slugs).to be_nil
+  end
+
   # file.user is a special case, so use a special test instead of shared example used by the other submit_form tests
   it 'updates user correctly' do
     record, = submit_form(input.merge(record_id: file1.id))

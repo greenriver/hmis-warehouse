@@ -161,7 +161,7 @@ class Hmis::Form::DefinitionItemFilter
 
   def project_group_slugs
     @project_group_slugs = @project_group_slugs.call if @project_group_slugs.respond_to?(:call)
-    @project_group_slugs ||= project.project_groups.where(data_source_id: data_source_id).where.not(slug: nil).pluck(:slug)
+    @project_group_slugs ||= Hmis::ProjectGroup.slugs_for(project, data_source_id: data_source_id)
   end
 
   # A rule that names a slug with no group is evaluated as non-member; report it once per slug.

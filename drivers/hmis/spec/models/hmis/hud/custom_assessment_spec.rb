@@ -357,5 +357,47 @@ RSpec.describe Hmis::Hud::CustomAssessment, type: :model do
         expect(assessment).not_to be_wip
       end
     end
+
+    context 'when the project is in a project group' do
+      let!(:enrollment) { create(:hmis_hud_enrollment, project: p1, data_source: ds1) }
+      let!(:assessment) { create(:hmis_wip_custom_assessment, enrollment: enrollment, data_source: ds1) }
+      let!(:alpha) { create(:hmis_project_group, data_source: ds1, slug: 'alpha', with_projects: [p1]) }
+
+      def saved_slugs
+        Hmis::Form::FormProcessor.find_by!(owner: assessment).project_group_slugs
+      end
+
+      def move_project_to_beta
+        alpha.projects.delete(p1)
+        create(:hmis_project_group, data_source: ds1, slug: 'beta', with_projects: [p1])
+      end
+
+      it 'stores the current slugs when saved as WIP and again when submitted' do
+        assessment.save_submitted_assessment!(current_user: hmis_user, as_wip: true)
+        expect(saved_slugs).to eq(['alpha'])
+
+        move_project_to_beta
+        assessment.save_submitted_assessment!(current_user: hmis_user)
+        expect(saved_slugs).to eq(['beta'])
+      end
+
+      it 'keeps the stored slugs when only the membership changes' do
+        assessment.save_submitted_assessment!(current_user: hmis_user)
+        move_project_to_beta
+
+        expect(p1.project_groups.reload.map(&:slug)).to eq(['beta'])
+        expect(saved_slugs).to eq(['alpha'])
+      end
+
+      it 'replaces the slugs on resubmission and keeps the earlier value in the version history' do
+        assessment.save_submitted_assessment!(current_user: hmis_user)
+        move_project_to_beta
+        assessment.save_submitted_assessment!(current_user: hmis_user)
+
+        expect(saved_slugs).to eq(['beta'])
+        processor = Hmis::Form::FormProcessor.find_by!(owner: assessment)
+        expect(processor.versions.last.reify.project_group_slugs).to eq(['alpha'])
+      end
+    end
   end
 end
