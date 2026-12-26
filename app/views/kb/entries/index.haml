@@ -1,0 +1,21 @@
+- content_for :title, Translation.translate('Knowledge Base')
+.kb-page
+  %h1= content_for :title
+
+  .row.mb-4
+    .col-lg-8
+      = render_generic_search_form(kb_path, prompt: Translation.translate('Search help'), aria_label: Translation.translate('Search help'), initial_value: @query)
+
+  - if @query.present?
+    %p= link_to Translation.translate('All help'), kb_path
+    - if @results.any?
+      = render 'kb/entries/list', entries: @results
+    - else
+      .none-found= Translation.translate('No help matches your search.')
+  - elsif @categories.any?
+    - @categories.each do |category|
+      %section.kb-page__section
+        %h2= link_to category.name, kb_entry_path(category.slug)
+        %p= category.summary
+  - else
+    .none-found= Translation.translate('No help is available yet.')
