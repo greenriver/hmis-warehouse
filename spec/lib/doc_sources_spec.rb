@@ -110,6 +110,35 @@ RSpec.describe DocSources, type: :lib do
     end
   end
 
+  describe 'KB entries in kb/' do
+    let(:entry_path) { 'kb/enrollments/exits/enrollment-exit.md' }
+
+    it 'does not require sources' do
+      write(entry_path, "---\ntitle: Exit\nsummary: Leaving\n---\n\nBody.\n")
+
+      expect(DocSources.check(@root)).to eq([])
+    end
+
+    it 'does not check for line number citations' do
+      write(entry_path, "---\ntitle: Exit\nsummary: Leaving\n---\n\nEnter `:30`.\n")
+
+      expect(DocSources.check(@root)).to eq([])
+    end
+
+    it 'reports sources that are not a list of paths' do
+      write(entry_path, "---\ntitle: Exit\nsources: app/a.rb\n---\n\nBody.\n")
+
+      expect(DocSources.check(@root)).to eq(["#{entry_path}: `sources` must be a non-empty list of file paths"])
+    end
+
+    it 'lists entries whose sources changed or are missing' do
+      write_doc(entry_path, sources: ['app/a.rb'])
+
+      expect(DocSources.affected(@root, ['app/a.rb'])).to eq({ entry_path => ['app/a.rb'] })
+      expect(DocSources.missing_sources(@root, ['app/a.rb'])).to eq({ entry_path => ['app/a.rb'] })
+    end
+  end
+
   describe '.affected' do
     let(:other_path) { 'docs/features/warehouse/other.md' }
 
