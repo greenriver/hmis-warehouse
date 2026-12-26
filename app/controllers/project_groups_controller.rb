@@ -97,11 +97,9 @@ class ProjectGroupsController < ApplicationController
         AccessGroup.maintain_system_groups(group: :project_groups)
         # END_ACL
       end
-    rescue StandardError => e
+    rescue ActiveRecord::RecordInvalid => e
       flash[:error] = e.message
       render action: :new
-      raise e if Rails.env.test?
-
       return
     end
 
@@ -131,7 +129,7 @@ class ProjectGroupsController < ApplicationController
         end
         @project_group.maintain_projects!
       end
-    rescue StandardError => e
+    rescue ActiveRecord::RecordInvalid => e
       flash[:error] = e.message
       render action: :edit
       return

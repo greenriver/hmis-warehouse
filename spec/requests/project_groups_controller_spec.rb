@@ -691,6 +691,41 @@ RSpec.describe ProjectGroupsController, type: :request do
       expect(GrdaWarehouse::ProjectGroup.find(project_group.id).filter.excluded_project_type_numbers).to eq([1])
     end
 
+    it 'shows the create form with the error and saves nothing when the name is blank' do
+      expect do
+        post project_groups_path, params: filters(name: '', included_coc_codes: ['XX-500'])
+      end.not_to change(GrdaWarehouse::ProjectGroup, :count)
+
+      page = Nokogiri::HTML(response.body)
+      expect(page.text).to include("Name can't be blank")
+      selected = page.css("select[name='filters[included_coc_codes][]'] option[selected]").map { |option| option['value'] }
+      expect(selected).to eq(['XX-500'])
+    end
+
+    context 'when finding the projects in a CoC fails' do
+      before do
+        allow(GrdaWarehouse::Hud::ProjectCoc).to receive(:in_coc).and_raise(ArgumentError, 'lookup failed')
+      end
+
+      it 'raises the error and does not create the group' do
+        expect do
+          expect do
+            post project_groups_path, params: filters(included_coc_codes: ['XX-500'])
+          end.to raise_error(ArgumentError, 'lookup failed')
+        end.not_to change(GrdaWarehouse::ProjectGroup, :count)
+      end
+
+      it 'raises the error and does not save changes to the group' do
+        expect do
+          patch project_group_path(project_group), params: filters(name: 'New Name', included_coc_codes: ['XX-500'])
+        end.to raise_error(ArgumentError, 'lookup failed')
+
+        saved_group = GrdaWarehouse::ProjectGroup.find(project_group.id)
+        expect(saved_group.name).to eq('Test Group')
+        expect(saved_group.included_coc_codes).to be_empty
+      end
+    end
+
     it 'records which projects a save added or removed, and the user' do
       before = project_group.projects.pluck(:id).sort
 
