@@ -86,6 +86,9 @@ module HmisUtil
         rules.select { |rule| rule.entity_type && !rule.entity }.each do |rule|
           @warnings << "rule #{rule.id} for #{rule.definition_identifier} points at a missing #{rule.entity_type} (#{rule.entity_id})"
         end
+        rules.select { |rule| rule.entity.is_a?(Hmis::ProjectGroup) }.each do |rule|
+          @warnings << "rule #{rule.id} for #{rule.definition_identifier} targets a project group, which the import skips"
+        end
         # A rule left without its service type or category would fail validation on import.
         rules.reject do |rule|
           missing = [[:custom_service_type, rule.custom_service_type_id], [:custom_service_category, rule.custom_service_category_id]].
