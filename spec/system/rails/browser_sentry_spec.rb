@@ -38,11 +38,15 @@ RSpec.feature 'Browser error reports', type: :rails_system do
     end
   end
 
-  def wait_for_event
+  def wait_for_events
     Timeout.timeout(Capybara.default_max_wait_time) do
       sleep 0.1 until reported_events.any?
     end
-    reported_events.sole
+    reported_events
+  end
+
+  def wait_for_event
+    wait_for_events.sole
   end
 
   describe 'with a DSN', js: true do
@@ -60,6 +64,26 @@ RSpec.feature 'Browser error reports', type: :rails_system do
       expect(event['extra']).to include('true_user_id' => user.id)
       expect(event['tags']).to include('service' => 'frontend', 'hostname' => page.server.host)
       expect(event).to include('environment' => 'test', 'release' => Git.revision)
+    end
+
+    it 'reports an error thrown while the other scripts load' do
+      # cable_ready is the first script after sentry, and assigns window.CableReady as it loads. The
+      # Stimulus controllers assign it again after every script has loaded, so only the first throws.
+      page.driver.browser.page.command('Page.addScriptToEvaluateOnNewDocument', source: <<~JS)
+        Object.defineProperty(window, 'CableReady', {
+          configurable: true,
+          set() {
+            delete window.CableReady;
+            throw new Error('Failed during load');
+          },
+        });
+      JS
+      visit new_user_session_path
+
+      # Later scripts that use CableReady fail too
+      event = wait_for_events.first
+
+      expect(event.dig('exception', 'values').sole).to include('type' => 'Error', 'value' => 'Failed during load')
     end
 
     it 'reports both the impersonated user and the admin' do
