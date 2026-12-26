@@ -14,11 +14,13 @@ RSpec.describe DocumentExportsController, 'HMIS access controls audit export', t
   let(:hmis_admin) { create(:acl_user) }
   let(:other_hmis_admin) { create(:acl_user) }
   let(:audit_only_user) { create(:acl_user) }
+  let(:non_admin_hmis_user) { create(:acl_user) }
 
   before do
     allow(HmisEnforcement).to receive(:hmis_enabled?).and_return(true)
-    create_access_control(Hmis::User.find(hmis_admin.id), [])
-    create_access_control(Hmis::User.find(other_hmis_admin.id), [])
+    create_access_control(Hmis::User.find(hmis_admin.id), [], with_permission: :can_administer_hmis)
+    create_access_control(Hmis::User.find(other_hmis_admin.id), [], with_permission: :can_administer_hmis)
+    create_access_control(Hmis::User.find(non_admin_hmis_user.id), data_source, without_permission: :can_administer_hmis)
     setup_access_control(audit_only_user, create(:role, can_audit_users: true), create(:collection))
   end
 
@@ -39,11 +41,22 @@ RSpec.describe DocumentExportsController, 'HMIS access controls audit export', t
   context 'when the user can administer HMIS' do
     before { sign_in hmis_admin }
 
-    it 'creates the export' do
+    it 'creates and queues the export' do
       expect { create_export }.to change { hmis_admin.document_exports.where(type: export_type).count }.from(0).to(1)
 
+      expect(DocumentExportJob).to have_been_enqueued.with(export_id: hmis_admin.document_exports.sole.id)
       expect(response).to have_http_status(:ok)
       expect(response.parsed_body['status']).to eq(GrdaWarehouse::DocumentExport::PENDING_STATUS)
+    end
+
+    it 'rebuilds a recent completed export instead of reusing it' do
+      export = completed_export_for(hmis_admin)
+      export.update!(query_string: '')
+
+      expect { create_export }.to have_enqueued_job(DocumentExportJob).with(export_id: export.id)
+
+      expect(response.parsed_body['status']).to eq(DocumentExportBehavior::PENDING_STATUS)
+      expect(hmis_admin.document_exports.count).to eq(1)
     end
 
     it 'downloads a completed export' do
@@ -100,6 +113,26 @@ RSpec.describe DocumentExportsController, 'HMIS access controls audit export', t
       get download_document_export_path(export)
 
       expect(response).to redirect_to(audit_only_user.my_root_path)
+      expect(response.body).not_to include('xlsx-bytes')
+    end
+  end
+
+  context 'when the user has every HMIS permission except administering HMIS' do
+    before { sign_in non_admin_hmis_user }
+
+    it 'refuses to create the export' do
+      create_export
+
+      expect(response).to redirect_to(non_admin_hmis_user.my_root_path)
+      expect(non_admin_hmis_user.document_exports.count).to eq(0)
+    end
+
+    it 'refuses to download their own completed export' do
+      export = completed_export_for(non_admin_hmis_user)
+
+      get download_document_export_path(export)
+
+      expect(response).to redirect_to(non_admin_hmis_user.my_root_path)
       expect(response.body).not_to include('xlsx-bytes')
     end
   end

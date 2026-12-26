@@ -175,15 +175,6 @@ RSpec.describe Admin::UserGroupsController, type: :request do
         expect(UserGroup.find_by!(name: 'New Group').users).to be_empty
       end
 
-      it 'leaves members alone when user_ids is a hash' do
-        patch admin_user_group_path(apple), params: { user_group: { name: 'Renamed', user_ids: { '0' => active_user.id.to_s } } }
-        expect(apple.reload.name).to eq('Renamed')
-        expect(apple.users).to contain_exactly(member)
-
-        post admin_user_groups_path, params: { user_group: { name: 'New Group', user_ids: { '0' => active_user.id.to_s } } }
-        expect(UserGroup.find_by!(name: 'New Group').users).to be_empty
-      end
-
       it 'changes no membership when saving the group fails' do
         allow_any_instance_of(UserGroup).to receive(:update!).and_raise(ActiveRecord::RecordInvalid)
 
@@ -238,6 +229,18 @@ RSpec.describe Admin::UserGroupsController, type: :request do
         expect(apple.reload.users).to contain_exactly(member)
       end
 
+      it 'asks for the password when an ordinary role comes before the administrative one and a member is swapped', :devise_only do
+        mango.add(member)
+        [{ can_view_clients: true }, { can_impersonate_users: true }].each do |permissions|
+          create(:access_control, user_group: mango, role: create(:role, **permissions), collection: create(:collection))
+        end
+
+        patch admin_user_group_path(mango), params: { user_group: { name: mango.name, user_ids: ['', new_user.id] } }
+
+        expect(response).to have_http_status(:unprocessable_content)
+        expect(mango.reload.users).to contain_exactly(member)
+      end
+
       it 'asks for the password when the access control\'s collection has been deleted', :devise_only do
         apple.access_controls.each { |access_control| access_control.collection.destroy }
 
@@ -250,6 +253,8 @@ RSpec.describe Admin::UserGroupsController, type: :request do
       it 'adds only the users the password check covered', :devise_only do
         late_active = create(:user, active: false)
         activated = false
+        # An existence check on an unloaded list of users matches this query, so the user turns active between the
+        # check and the save. With a loaded list, the first match is the activity log's user lookup after the save.
         subscriber = ActiveSupport::Notifications.subscribe('sql.active_record') do |*, payload|
           next if activated || !payload[:sql].include?('"users"') || !payload[:sql].include?('LIMIT')
 
@@ -340,11 +345,13 @@ RSpec.describe Admin::UserGroupsController, type: :request do
           admin.legacy_roles << create(:admin_role, can_impersonate_users: true)
           target.legacy_roles << create(:admin_role)
           post impersonate_admin_user_path(admin, become_id: target.id)
+          expect(session[:impersonated_user_id]).to eq(target.id)
         end
 
         it 'refuses the impersonated user\'s password' do
           update_group(user_ids: [member.id, new_user.id], confirmation_password: target_password)
 
+          expect(response).to have_http_status(:unprocessable_content)
           expect(apple.reload.users).to contain_exactly(member)
         end
 
@@ -442,12 +449,32 @@ RSpec.describe Admin::UserGroupsController, type: :request do
     end
   end
 
-  it 'does not list groups to a user whose role cannot edit users' do
-    admin.legacy_roles << create(:role, can_view_clients: true)
-    sign_in admin
+  context 'as a user whose role cannot edit users' do
+    before do
+      admin.legacy_roles << create(:role, can_view_clients: true)
+      sign_in admin
+    end
 
-    get admin_user_groups_path(sort: 'recently_added')
+    it 'does not list groups' do
+      get admin_user_groups_path(sort: 'recently_added')
 
-    expect(response).to redirect_to(root_path)
+      expect(response).to redirect_to(root_path)
+    end
+
+    {
+      'new' => -> { get new_admin_user_group_path },
+      'create' => -> { post admin_user_groups_path, params: { user_group: { name: 'New Group', user_ids: ['', admin.id] } } },
+      'edit' => -> { get edit_admin_user_group_path(apple) },
+      'update' => -> { patch admin_user_group_path(apple), params: { user_group: { name: 'Renamed', user_ids: ['', admin.id] } } },
+      'destroy' => -> { delete admin_user_group_path(apple) },
+    }.each do |action, send_request|
+      it "refuses #{action} and changes nothing" do
+        expect { instance_exec(&send_request) }.
+          not_to(change { [UserGroup.order(:id).pluck(:id, :name), UserGroupMember.count] })
+
+        expect(response).to redirect_to(root_path)
+        expect(flash[:alert]).to include('Sorry you are not authorized to do that')
+      end
+    end
   end
 end

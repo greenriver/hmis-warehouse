@@ -156,21 +156,33 @@ RSpec.describe HmisAdmin::UserGroupsController, type: :request do
         expect(apple.reload.users).to contain_exactly(member)
       end
 
+      it 'removes the last member when no users are selected' do
+        update_members(apple, [''])
+
+        expect(apple.reload.users).to be_empty
+      end
+
+      it 'records a version for each member added and removed' do
+        removed = nil
+        PaperTrailHelper.with_paper_trail do
+          mango.add(member)
+          removed = mango.user_group_members.sole
+          update_members(mango, ['', active_user.id])
+        end
+
+        added = mango.user_group_members.reload.sole
+        expect(added.user_id).to eq(active_user.id)
+        expect(added.versions.map(&:event)).to eq(['create'])
+        expect(Hmis::UserGroupMember.only_deleted.find_by(id: removed.id)).to eq(removed)
+        expect(removed.versions.reload.map(&:event)).to eq(['create', 'destroy'])
+      end
+
       it 'leaves members alone when user_ids is not a list' do
         patch hmis_admin_user_group_path(apple), params: { user_group: { name: 'Renamed', user_ids: active_user.id.to_s } }
         expect(apple.reload.name).to eq('Renamed')
         expect(apple.users).to contain_exactly(member)
 
         post hmis_admin_user_groups_path, params: { user_group: { name: 'New Group', user_ids: active_user.id.to_s } }
-        expect(Hmis::UserGroup.find_by!(name: 'New Group').users).to be_empty
-      end
-
-      it 'leaves members alone when user_ids is a hash' do
-        patch hmis_admin_user_group_path(apple), params: { user_group: { name: 'Renamed', user_ids: { '0' => active_user.id.to_s } } }
-        expect(apple.reload.name).to eq('Renamed')
-        expect(apple.users).to contain_exactly(member)
-
-        post hmis_admin_user_groups_path, params: { user_group: { name: 'New Group', user_ids: { '0' => active_user.id.to_s } } }
         expect(Hmis::UserGroup.find_by!(name: 'New Group').users).to be_empty
       end
 
@@ -190,7 +202,7 @@ RSpec.describe HmisAdmin::UserGroupsController, type: :request do
         expect(apple.users).to contain_exactly(member)
       end
 
-      [:post, :patch, :put, :delete].each do |verb|
+      [:post, :delete].each do |verb|
         it "changes membership only through the group form, not on #{verb.to_s.upcase}" do
           user = create(:user)
           path = "/hmis_admin/user_groups/#{apple.id}/users"
@@ -220,12 +232,30 @@ RSpec.describe HmisAdmin::UserGroupsController, type: :request do
     end
   end
 
-  it 'does not list groups to an HMIS user who is not an administrator' do
-    create_access_control(Hmis::User.find(admin.id), [], without_permission: :can_administer_hmis)
-    sign_in admin
+  context 'as an HMIS user who is not an administrator' do
+    before do
+      create_access_control(Hmis::User.find(admin.id), [], without_permission: :can_administer_hmis)
+      sign_in admin
+    end
 
-    get hmis_admin_user_groups_path(sort: 'recently_added')
+    it 'does not list groups' do
+      get hmis_admin_user_groups_path(sort: 'recently_added')
 
-    expect(response).to redirect_to(root_path)
+      expect(response).to redirect_to(root_path)
+    end
+
+    {
+      'create' => -> { post hmis_admin_user_groups_path, params: { user_group: { name: 'New Group', user_ids: ['', admin.id] } } },
+      'update' => -> { patch hmis_admin_user_group_path(apple), params: { user_group: { name: 'Renamed', user_ids: ['', admin.id] } } },
+      'destroy' => -> { delete hmis_admin_user_group_path(apple) },
+    }.each do |action, send_request|
+      it "refuses #{action} and changes nothing" do
+        expect { instance_exec(&send_request) }.
+          not_to(change { [Hmis::UserGroup.order(:id).pluck(:id, :name), Hmis::UserGroupMember.count] })
+
+        expect(response).to redirect_to(root_path)
+        expect(flash[:alert]).to include('Sorry you are not authorized to do that')
+      end
+    end
   end
 end

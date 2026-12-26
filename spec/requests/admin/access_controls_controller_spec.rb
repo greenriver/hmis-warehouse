@@ -72,6 +72,32 @@ RSpec.describe Admin::AccessControlsController, type: :request do
     expect(cell.call('Linked Group').at_css('a')['href']).to eq(edit_admin_user_group_path(UserGroup.find_by!(name: 'Linked Group')))
   end
 
+  it 'does not list, open, change, or delete an access control whose role, collection, and group are all system' do
+    system_role = create(:role, name: 'Hidden System Role', system: true)
+    system_control = create(
+      :access_control,
+      role: system_role,
+      collection: create(:collection, system: ['Entities']),
+      user_group: create(:user_group, system: true),
+    )
+
+    get admin_access_controls_path
+    expect(row_texts).to include(a_string_including('Matching Project Collection'))
+    expect(row_texts).not_to include(a_string_including('Hidden System Role'))
+
+    [
+      -> { get edit_admin_access_control_path(system_control) },
+      -> { patch admin_access_control_path(system_control), params: { access_control: { collection_id: other_collection.id } } },
+      -> { delete admin_access_control_path(system_control) },
+    ].each do |send_request|
+      sign_in admin
+      send_request.call
+      expect(response).to have_http_status(:not_found)
+    end
+
+    expect(AccessControl.find_by(id: system_control.id)&.collection_id).to eq(system_control.collection_id)
+  end
+
   describe 'project options' do
     def options
       Nokogiri::HTML(response.body).css('option')
