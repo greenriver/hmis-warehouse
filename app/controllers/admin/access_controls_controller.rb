@@ -97,14 +97,14 @@ class Admin::AccessControlsController < ApplicationController
     return false unless @access_control.role&.administrative?
 
     user_group = @access_control.user_group
-    user_group.present? && (!user_group.admin_editable? || user_group.users.exists?)
+    user_group.present? && (!user_group.manually_managed? || user_group.users.exists?)
   end
 
   private def offered_values
     {
       role_id: Role.editable,
       collection_id: Collection.general,
-      user_group_id: UserGroup.not_system.without_source_entity,
+      user_group_id: UserGroup.manually_managed,
     }
   end
 

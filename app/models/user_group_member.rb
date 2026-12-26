@@ -14,7 +14,7 @@ class UserGroupMember < ApplicationRecord
   belongs_to :user, inverse_of: :user_group_members
 
   def self.describe_changes(version, changes, _excluded_fields = [])
-    return ["Added user \"#{readded_user_name(version)}\" back to group"] if readded?(version, changes)
+    return ["Added user \"#{restored_member_name(version)}\" back to group"] if membership_restored?(version, changes)
 
     # Get the user name from the version's item
     user_name = if version.item
@@ -57,12 +57,12 @@ class UserGroupMember < ApplicationRecord
     end
   end
 
-  def self.readded?(version, changes)
+  def self.membership_restored?(version, changes)
     version.event == 'update' && changes.is_a?(Hash) && changes.key?('deleted_at') && changes['deleted_at'].last.nil?
   end
 
   # version.item leaves out deleted rows, and the row may have been removed again since
-  def self.readded_user_name(version)
+  def self.restored_member_name(version)
     user_id = with_deleted.find_by(id: version.item_id)&.user_id
     User.with_deleted.find_by(id: user_id)&.name || (user_id ? "User ID #{user_id}" : 'Unknown User')
   end

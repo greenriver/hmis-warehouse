@@ -53,7 +53,7 @@ class Hmis::UserGroup < ApplicationRecord
   def remove(users)
     # Force individual queries for paper_trail
     Array.wrap(users).uniq.each do |user|
-      user_group_members.where(user_id: user.id).to_a.each(&:destroy)
+      user_group_members.where(user_id: user.id).to_a.each(&:destroy!)
     end
   end
 

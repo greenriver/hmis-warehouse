@@ -48,7 +48,11 @@ class UserGroup < ApplicationRecord
   end
 
   # System and source-backed groups are not managed through the admin group pages
-  def admin_editable?
+  scope :manually_managed, -> do
+    not_system.without_source_entity
+  end
+
+  def manually_managed?
     !system? && source_id.nil?
   end
 
@@ -84,7 +88,7 @@ class UserGroup < ApplicationRecord
   def remove(users)
     # Force individual queries for paper_trail
     Array.wrap(users).uniq.each do |user|
-      user_group_members.where(user_id: user.id).to_a.each(&:destroy)
+      user_group_members.where(user_id: user.id).to_a.each(&:destroy!)
       # Queue recomputation of external report access
       user.delay(queue: ENV.fetch('DJ_SHORT_QUEUE_NAME', :short_running)).populate_external_reporting_permissions!
     end

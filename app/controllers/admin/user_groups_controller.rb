@@ -78,7 +78,7 @@ module Admin
     end
 
     private def user_group_scope
-      UserGroup.not_system.without_source_entity
+      UserGroup.manually_managed
     end
 
     private def user_options
