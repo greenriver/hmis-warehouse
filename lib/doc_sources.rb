@@ -19,7 +19,7 @@ module DocSources
   REQUIRED_KEYS = ['sources'].freeze
   # KB entries are written for users, so `sources` is optional and line citations are not checked.
   KB_PREFIX = 'kb/'
-  FRONTMATTER = /\A---\n(.*?)\n---\n/m
+  FRONTMATTER = /\A---\n(.*?)\n---(?:\n|\z)/m
   # `path.rb:12`, `path.rb:12-20`, or a bare `:40` continuing a citation. Line numbers drift
   # as code moves, so docs name methods and constants instead.
   # ponytail: backtick spans only; a bare path:NNN in prose is not caught.

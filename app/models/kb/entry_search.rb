@@ -27,6 +27,9 @@ class Kb::EntrySearch
   SQL
 
   # Weights rank a match in the title highest, then summary and body.
+  #
+  # plainto_tsquery requires every word and has no operators. websearch_to_tsquery would read the hyphen in
+  # "Coordinated entry - referrals" as leaving out entries about referrals.
   FULL_TEXT_SQL = <<~SQL.freeze
     WITH documents AS (
       SELECT
@@ -38,7 +41,7 @@ class Kb::EntrySearch
     )
     SELECT documents.slug
     FROM documents
-    CROSS JOIN websearch_to_tsquery('english', :query) AS search_query
+    CROSS JOIN plainto_tsquery('english', :query) AS search_query
     WHERE documents.content @@ search_query
     ORDER BY ts_rank(documents.content, search_query) DESC, documents.slug
   SQL
@@ -87,7 +90,7 @@ class Kb::EntrySearch
         slug: entry.slug,
         title: entry.title,
         summary: entry.summary,
-        body: entry.body,
+        body: Kb::Callout.strip_markers(entry.body),
       }
     end.to_json
   end

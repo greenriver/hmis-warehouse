@@ -17,7 +17,15 @@ class Kb::Callout
   # The marker, then anything else on its line, at the start of the quote's rendered first paragraph
   MARKER_LINE = /\A\s*<p>\[!([^\]\n]*)\](.*?)(<\/p>|\n)/
 
+  # The marker in an entry's markdown, with the `>` before it
+  MARKDOWN_MARKER = /^([ \t]*>[ \t]*)\[![^\]\n]*\]/
+
   attr_reader :type, :content_html
+
+  # The markdown without its callout markers, so that searching for "note" doesn't find every callout
+  def self.strip_markers(markdown)
+    markdown.gsub(MARKDOWN_MARKER, '\1')
+  end
 
   # `quote_html` is the rendered inside of a quote. Returns nil for an ordinary quote.
   def self.parse(quote_html)

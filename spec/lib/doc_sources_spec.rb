@@ -125,6 +125,12 @@ RSpec.describe DocSources, type: :lib do
       expect(DocSources.check(@root)).to eq([])
     end
 
+    it 'reads frontmatter with no newline after it' do
+      write(entry_path, "---\ntitle: Exit\nsources:\n  - app/a.rb\n---")
+
+      expect(DocSources.affected(@root, ['app/a.rb'])).to eq({ entry_path => ['app/a.rb'] })
+    end
+
     it 'reports sources that are not a list of paths' do
       write(entry_path, "---\ntitle: Exit\nsources: app/a.rb\n---\n\nBody.\n")
 

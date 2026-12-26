@@ -121,6 +121,13 @@ RSpec.describe Kb::Library, type: :model do
     end
   end
 
+  it 'reads an index.md with no newline after its frontmatter' do
+    write_entry('a/b')
+    File.write(File.join(@root, 'a/index.md'), "---\ntitle: Reports\n---")
+
+    expect(library.categories.map(&:name)).to eq(['Reports'])
+  end
+
   describe '#find_category' do
     it 'finds a top-level category that leads to a listed entry' do
       write_index('a', title: 'Reports', summary: 'About a', position: 1)
@@ -243,6 +250,32 @@ RSpec.describe Kb::Library, type: :model do
       ["' OR 1=1 --", '& | ! ( :*', '"', ':query', "\\'"].each do |query|
         expect { library.search(query) }.not_to raise_error
       end
+    end
+
+    it 'does not leave out entries with a word that follows a hyphen' do
+      write_entry('a/referrals', title: 'Coordinated entry - referrals')
+      write_entry('a/setup', title: 'Coordinated entry setup')
+
+      expect(search('Coordinated entry - referrals')).to eq(['a/referrals'])
+      expect(search('entry -referrals')).to eq(['a/referrals'])
+      expect(search('-referrals')).to eq(['a/referrals'])
+    end
+
+    it 'requires every word, even with "or" or quotes' do
+      write_entry('a/both', title: 'Merge and upload')
+      write_entry('a/one', title: 'Merge')
+
+      expect(search('merge or upload')).to eq(['a/both'])
+      expect(search('"upload merge"')).to eq(['a/both'])
+    end
+
+    it 'searches the text of a callout but not its marker' do
+      write_entry('a/callouts', body: "> [!NOTE]\n> Be careful.\n\n> [!WARNING]\n> Check twice.")
+      write_entry('a/words', body: 'Add a case note. Heed the warning.')
+
+      expect(search('note')).to eq(['a/words'])
+      expect(search('warning')).to eq(['a/words'])
+      expect(search('careful')).to eq(['a/callouts'])
     end
   end
 
