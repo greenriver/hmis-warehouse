@@ -10,12 +10,12 @@ module Filters
   # Resolves a project group's saved options into its project list, against every project
   # rather than the ones a user can see.
   #
-  # `ProjectGroupsController` saves only the projects, organizations, and data sources the editor
-  # can see, and only CoC codes with a project the editor can see, plus saved exclusions the
-  # editor can't see. Included project types and CoC codes cover every matching non-confidential
-  # project. Selections made outside that form, such as by `ProjectGroup.import_csv`, aren't
-  # limited. Build it only through `for_project_group`, so it is never given request params or any
-  # options other than a saved group's.
+  # `ProjectGroupsController` saves only the projects, organizations, data sources, and CoC codes
+  # its form offers the editor, plus saved exclusions the form doesn't offer. Included project
+  # types and CoC codes cover every matching non-confidential project. Selections made outside
+  # that form, such as by `ProjectGroup.import_csv`, aren't limited. Build it only through
+  # `for_project_group`, so it is never given request params or any options other than a saved
+  # group's.
   #
   # Confidential projects are kept when picked by name, and left out of organization, data
   # source, project type, and CoC selections, as the project group form tells editors.
