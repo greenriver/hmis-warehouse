@@ -14,6 +14,8 @@
 # - label (String) display name, unique within the data source ignoring case and extra spaces
 # - url_template (String, optional) https URL with {value} in the path or query
 #
+# Load external ID values in all upper or all lower case. Search finds a mixed-case value only when it is typed exactly.
+#
 # Error messages name the entry and field, never the configured value.
 module HmisExternalApis
   class ClientExternalIdConfiguration

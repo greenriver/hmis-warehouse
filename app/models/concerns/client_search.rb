@@ -35,7 +35,11 @@ module ClientSearch
       # If alphanumeric search term matches a Scan Card code, return immediately
       if alpha_numeric && !numeric_id_search && HmisEnforcement.hmis_enabled?
         matching_scan_card = Hmis::ScanCardCode.active.find_by(value: text)
-        return where(sa[:id].eq(matching_scan_card.client_id)) if matching_scan_card
+        if matching_scan_card
+          results = where(sa[:id].eq(matching_scan_card.client_id))
+          results = results.select(c_t[:id].as('client_id'), Arel.sql('NULL AS score')) if resolve_for_join_query
+          return results
+        end
       end
 
       if alpha_numeric && [32, 36].include?(text.size)

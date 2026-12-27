@@ -128,6 +128,20 @@ RSpec.describe ClientSearch do
     end
   end
 
+  describe 'warehouse text search with a generated Scan Card code' do
+    before { allow(HmisEnforcement).to receive(:hmis_enabled?).and_return(true) }
+
+    it 'returns only the destination client of the card holder' do
+      card_link, = create_list(:hmis_warehouse_client, 2)
+      code = Hmis::ScanCardCode.generate_code
+      create(:hmis_scan_card_code, client: card_link.source, value: code)
+
+      results = GrdaWarehouse::Hud::Client.text_search(code)
+
+      expect(results.pluck(:id)).to eq([card_link.destination_id])
+    end
+  end
+
   describe '.text_searcher with numeric record IDs' do
     before { allow(HmisEnforcement).to receive(:hmis_enabled?).and_return(true) }
 

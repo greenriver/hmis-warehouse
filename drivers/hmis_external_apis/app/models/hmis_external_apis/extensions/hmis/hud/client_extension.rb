@@ -67,6 +67,10 @@ module HmisExternalApis
           # A configured namespace matches only clients in its type's data source.
           # An invalid configuration raises: leaving out ID matches would make an existing client look
           # absent, and staff could create a duplicate.
+          #
+          # The case variants keep the lookup on the plain indexes on external_ids.value; comparing LOWER(value) would
+          # need its own index. uidx_external_id_ns_value is case-sensitive, so two clients can hold values that differ
+          # only by case.
           private_class_method def self.client_ids_for_configured_external_id(text)
             configuration = HmisExternalApis::ClientExternalIdConfiguration.new
             types = configuration.types
