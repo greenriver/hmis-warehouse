@@ -137,7 +137,7 @@ class ProjectGroupsController < ApplicationController
     respond_with(@project_group, location: location_after_update)
   end
 
-  # A list whose key is absent is left alone and an empty list removes everyone
+  # A list whose key is absent is left alone. An empty list removes everything except All Project Groups.
   private def apply_submitted_access
     # START_ACL remove when ACL transition complete
     if user_params.key?(:users)

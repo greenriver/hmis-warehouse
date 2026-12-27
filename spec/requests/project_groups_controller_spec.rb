@@ -858,11 +858,14 @@ RSpec.describe ProjectGroupsController, type: :request do
       expect(removed).to contain_exactly(editor.access_group.id)
     end
 
-    it 'adds only active users as editors' do
+    it 'does not add inactive or system users as editors' do
       new_editor = create(:user)
       inactive_user = create(:user, active: false)
+      system_user = User.setup_system_user
+      # guards the setup: only being a system user rules this one out
+      expect(User.active).to include(system_user)
 
-      save_group(editor_ids: [new_editor.id.to_s, inactive_user.id.to_s])
+      save_group(editor_ids: [new_editor, inactive_user, system_user].map { |user| user.id.to_s })
 
       expect(saved_editor_ids).to contain_exactly(new_editor.id)
     end
@@ -893,6 +896,22 @@ RSpec.describe ProjectGroupsController, type: :request do
       expect(at_clear.last).to eq(open: open_before, editors: 0)
     end
 
+    it 'clears cached permissions before checking whether the user can still edit the group' do
+      calls = []
+      allow(User).to receive(:clear_cached_permissions).and_wrap_original do |original|
+        calls << :clear
+        original.call
+      end
+      allow(GrdaWarehouse::ProjectGroup).to receive(:editable_by).and_wrap_original do |original, *args|
+        calls << :access_check
+        original.call(*args)
+      end
+
+      save_group(editor_ids: [''])
+
+      expect(calls.last(2)).to eq([:clear, :access_check])
+    end
+
     context 'when an assigned editor removes their own access' do
       it 'sends a legacy user to the list' do
         assigned_editor = create(:user)
@@ -913,7 +932,7 @@ RSpec.describe ProjectGroupsController, type: :request do
 
         save_group(editor_ids: [''])
 
-        expect(response).to redirect_to(User.find(assigned_editor.id).my_root_path)
+        expect(response).to redirect_to(root_path)
         expect(saved_editor_ids).to be_empty
       end
     end
