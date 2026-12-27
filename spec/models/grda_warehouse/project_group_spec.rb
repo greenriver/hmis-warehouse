@@ -129,6 +129,19 @@ RSpec.describe GrdaWarehouse::ProjectGroup, type: :model do
       expect(described_class.find(later_group.id).projects).to contain_exactly(confidential_project)
     end
 
+    it 'applies options saved while hourly maintenance is running' do
+      first_group = create :project_group, options: { project_ids: [open_project.id] }
+      later_group = create :project_group, options: { project_ids: [open_project.id] }
+      allow(Filters::SystemProjectHudFilter).to receive(:for_project_group).and_wrap_original do |original, group|
+        described_class.find(later_group.id).update!(options: { project_ids: [confidential_project.id] }) if group.id == first_group.id
+        original.call(group)
+      end
+
+      described_class.maintain_project_lists!
+
+      expect(described_class.find(later_group.id).projects).to contain_exactly(confidential_project)
+    end
+
     it 'adds newly matching non-confidential projects during hourly maintenance' do
       open_project.update!(ProjectType: 1)
       group = create :project_group, options: { project_type_numbers: [1] }

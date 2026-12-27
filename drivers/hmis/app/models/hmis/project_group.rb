@@ -109,7 +109,8 @@ module Hmis
     end
 
     def self.maintain_project_lists!
-      find_each(&:maintain_projects!)
+      # Reloads each group, so criteria saved since `find_each` loaded it are the ones applied
+      find_each { |group| group.with_lock { group.maintain_projects! } }
     end
 
     def maintain_projects!
