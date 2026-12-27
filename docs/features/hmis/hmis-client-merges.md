@@ -95,6 +95,7 @@ The following table lists all record types that are updated during a merge, alon
 | **Client Locations** | `client_id` | |
 | **MCI IDs** (External IDs) | `source_id` | Deduplicated by value |
 | **MCI Unique IDs** (External IDs) | `source_id` | Max 1 per client, extras destroyed |
+| **Other External IDs** | `source_id` | Max 1 per remote credential; an extra is deleted with the merged client, and undo does not restore it |
 | **Referral Household Members** | `client_id` | Legacy - deduplicated |
 | **Disabilities** | `PersonalID` |  |
 | **Employment Education** | `PersonalID` | |
