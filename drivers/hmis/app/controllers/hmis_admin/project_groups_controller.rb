@@ -41,8 +41,8 @@ module HmisAdmin
       end
       redirect_to hmis_admin_project_group_path(@project_group), notice: 'Project Group was successfully created.'
     rescue ActiveRecord::RecordInvalid => e
-      flash[:error] = @project_group.errors.full_messages.join(', ') if @project_group.errors.any?
-      flash[:error] ||= e.message
+      flash.now[:error] = @project_group.errors.full_messages.join(', ') if @project_group.errors.any?
+      flash.now[:error] ||= e.message
       render action: :new
     end
 
@@ -66,8 +66,8 @@ module HmisAdmin
       end
       redirect_to hmis_admin_project_group_path(@project_group), notice: 'Project Group was successfully updated.'
     rescue ActiveRecord::RecordInvalid => e
-      flash[:error] = @project_group.errors.full_messages.join(', ') if @project_group.errors.any?
-      flash[:error] ||= e.message
+      flash.now[:error] = @project_group.errors.full_messages.join(', ') if @project_group.errors.any?
+      flash.now[:error] ||= e.message
       render action: :edit
     end
 

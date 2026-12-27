@@ -790,6 +790,65 @@ RSpec.describe ProjectGroupsController, type: :request do
     end
   end
 
+  describe 'after a failed save' do
+    let!(:saved_editor) { create(:user) }
+    let!(:chosen_editor) { create(:user) }
+
+    def page
+      Nokogiri::HTML(response.body)
+    end
+
+    def selected_values(field)
+      page.css("select[name='filters[#{field}][]'] option[selected]").map { |option| option['value'] }
+    end
+
+    def blank_name_filters
+      { filters: { name: '', notes: '', users: ['', chosen_editor.access_group.id.to_s], editor_ids: ['', chosen_editor.id.to_s] } }
+    end
+
+    it 'keeps the access chosen for a new group selected' do
+      post project_groups_path, params: blank_name_filters
+
+      expect(page.text).to include("Name can't be blank")
+      expect(selected_values(:users)).to contain_exactly(chosen_editor.access_group.id.to_s)
+      expect(selected_values(:editor_ids)).to contain_exactly(chosen_editor.id.to_s)
+    end
+
+    it 'keeps newly chosen access to an existing group selected without saving it' do
+      project_group.replace_access([saved_editor], scope: :editor)
+      project_group.update_access([saved_editor.access_group.id])
+
+      patch project_group_path(project_group), params: blank_name_filters
+
+      expect(page.text).to include("Name can't be blank")
+      expect(selected_values(:users)).to contain_exactly(chosen_editor.access_group.id.to_s)
+      expect(selected_values(:editor_ids)).to contain_exactly(chosen_editor.id.to_s)
+      saved_group = GrdaWarehouse::ProjectGroup.find(project_group.id)
+      expect(saved_group.access_group_ids).to contain_exactly(saved_editor.access_group.id)
+      expect(saved_group.editable_access_control.user_ids).to contain_exactly(saved_editor.id)
+    end
+
+    it 'shows a create error only on the form it belongs to' do
+      post project_groups_path, params: blank_name_filters
+      expect(page.text).to include("Name can't be blank")
+
+      get project_groups_path
+
+      expect(page.text).to include('Test Group')
+      expect(page.text).not_to include("Name can't be blank")
+    end
+
+    it 'shows an update error only on the form it belongs to' do
+      patch project_group_path(project_group), params: blank_name_filters
+      expect(page.text).to include("Name can't be blank")
+
+      get project_groups_path
+
+      expect(page.text).to include('Test Group')
+      expect(page.text).not_to include("Name can't be blank")
+    end
+  end
+
   describe 'saved selections the pickers do not offer' do
     let(:warning) { 'There Are Projects in This Project Group That You Cannot Access' }
     let!(:untyped_project) { create(:hud_project, project_name: 'Untyped', data_source: data_source, OrganizationID: organization1.OrganizationID, ProjectType: nil) }

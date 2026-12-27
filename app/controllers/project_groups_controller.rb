@@ -98,7 +98,9 @@ class ProjectGroupsController < ApplicationController
         # END_ACL
       end
     rescue ActiveRecord::RecordInvalid => e
-      flash[:error] = e.message
+      flash.now[:error] = e.message
+      set_group_access
+      select_submitted_access
       render action: :new
       return
     end
@@ -130,7 +132,8 @@ class ProjectGroupsController < ApplicationController
         end
       end
     rescue ActiveRecord::RecordInvalid => e
-      flash[:error] = e.message
+      flash.now[:error] = e.message
+      select_submitted_access
       render action: :edit
       return
     end
@@ -303,6 +306,11 @@ class ProjectGroupsController < ApplicationController
     @groups = @project_group.access_groups
     @group_ids = @project_group.access_group_ids
     # END_ACL
+  end
+
+  private def select_submitted_access
+    @group_ids = clean_ids(user_params[:users]) if user_params.key?(:users)
+    @editor_ids = clean_ids(user_params[:editor_ids]) if user_params.key?(:editor_ids)
   end
 
   def project_group_source
