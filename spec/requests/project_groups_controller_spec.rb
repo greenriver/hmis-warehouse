@@ -939,6 +939,39 @@ RSpec.describe ProjectGroupsController, type: :request do
       expect(group.excluded_project_ids).to contain_exactly(untyped_project.id)
       expect(group.projects).to contain_exactly(project1, project2)
     end
+
+    describe 'the notice about kept project exclusions' do
+      def kept_exclusions_notice
+        select = Nokogiri::HTML(response.body).at_css("select[name='filters[excluded_project_ids][]']")
+        select.ancestors('.form-group').first.css('.form-text').text
+      end
+
+      it 'counts the saved exclusions the picker does not offer, without deleted projects' do
+        project_group.update!(options: { excluded_project_ids: [project1.id, project2.id, untyped_project.id] })
+        project2.destroy!
+
+        get edit_project_group_path(project_group)
+
+        expect(kept_exclusions_notice).to eq("Also excluded, and kept when you save: 1 project that this form can't offer you.")
+      end
+
+      it 'is still shown after a failed save' do
+        project_group.update!(options: { excluded_project_ids: [untyped_project.id] })
+
+        save_group(name: '', excluded_project_ids: [project1.id.to_s])
+
+        expect(Nokogiri::HTML(response.body).text).to include("Name can't be blank")
+        expect(kept_exclusions_notice).to include('1 project that')
+      end
+
+      it 'is not shown when the picker offers every saved exclusion' do
+        project_group.update!(options: { excluded_project_ids: [project1.id] })
+
+        get edit_project_group_path(project_group)
+
+        expect(kept_exclusions_notice).to be_empty
+      end
+    end
   end
 
   describe 'GET #download' do

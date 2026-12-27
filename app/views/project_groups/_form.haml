@@ -25,7 +25,9 @@
   %p Choices below will remove from the selection of included projects.
   %p CoC exclusions follow each project's current CoC records. To always leave a project out, exclude it by name.
 
-  = f.input :excluded_project_ids, collection: [], as: :select_two, input_html: { multiple: true, data: { 'collection-path' => api_projects_path(selected_project_ids: @project_group.filter.excluded_project_ids, permission: :can_view_projects) }, placeholder: 'Choose Projects'}, label: 'Projects to Exclude'
+  - kept_count = excluded_projects_kept_on_save_count
+  - kept_projects_hint = "Also excluded, and kept when you save: #{pluralize(kept_count, 'project')} that this form can't offer you." if kept_count.positive?
+  = f.input :excluded_project_ids, collection: [], as: :select_two, input_html: { multiple: true, data: { 'collection-path' => api_projects_path(selected_project_ids: @project_group.filter.excluded_project_ids, permission: :can_view_projects) }, placeholder: 'Choose Projects'}, label: 'Projects to Exclude', hint: kept_projects_hint
 
   = f.input :excluded_project_type_numbers, collection: @project_group.filter.available_project_type_numbers, input_html: { multiple: true, placeholder: 'Choose Project Types' }, label: 'Project Types to Exclude', as: :select_two
 

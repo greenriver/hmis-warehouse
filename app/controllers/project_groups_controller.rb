@@ -67,6 +67,17 @@ class ProjectGroupsController < ApplicationController
   end
   helper_method :excluded_coc_codes_kept_on_save
 
+  private def excluded_project_ids_kept_on_save
+    saved_ids = clean_ids(@project_group.filter.excluded_project_ids)
+    saved_ids - viewable_ids(offered_projects, saved_ids)
+  end
+
+  # Saved options can still list deleted projects, which have no effect on the group
+  private def excluded_projects_kept_on_save_count
+    GrdaWarehouse::Hud::Project.where(id: excluded_project_ids_kept_on_save).count
+  end
+  helper_method :excluded_projects_kept_on_save_count
+
   def new
     @project_group = project_group_source.new
     set_group_access
@@ -220,7 +231,7 @@ class ProjectGroupsController < ApplicationController
   # - Projects, organizations, and data sources: only ones offered to the editor. The edit page
   #   warns that saving drops the rest.
   # - Excluded projects: the editor's offered picks, plus the group's saved exclusions the editor
-  #   isn't offered, since dropping an exclusion would add its project back.
+  #   isn't offered, since dropping an exclusion would add its project back. The form counts those.
   # - Included CoC codes: only ones offered to the editor. The edit page names the ones a save drops.
   # - Excluded CoC codes: kept like excluded projects, including saved ones the editor isn't offered,
   #   which the edit page lists.
@@ -228,11 +239,8 @@ class ProjectGroupsController < ApplicationController
   # Project types aren't limited. A project type or an included CoC covers every matching
   # non-confidential project.
   private def limit_selections_to_offered(filter)
-    saved_excluded_ids = clean_ids(@project_group.filter.excluded_project_ids)
-    hidden_saved_excluded_ids = saved_excluded_ids - viewable_ids(offered_projects, saved_excluded_ids)
-
     filter.project_ids = viewable_ids(offered_projects, filter.project_ids)
-    filter.excluded_project_ids = viewable_ids(offered_projects, filter.excluded_project_ids) | hidden_saved_excluded_ids
+    filter.excluded_project_ids = viewable_ids(offered_projects, filter.excluded_project_ids) | excluded_project_ids_kept_on_save
     filter.organization_ids = clean_ids(filter.organization_ids) & offered_organization_ids
     filter.data_source_ids = clean_ids(filter.data_source_ids) & offered_data_source_ids
     filter.project_group_ids = []
