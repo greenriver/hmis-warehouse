@@ -83,11 +83,8 @@ class ProjectGroupsController < ApplicationController
         @project_group.options = filter.to_h
         @project_group.save!
         @project_group.maintain_projects!
-        editors = user_params[:editor_ids]&.reject(&:blank?)&.map(&:to_i)
         # If the user can't edit all project groups, make sure we add the user so they can access it later
-        editors << current_user.id
-
-        @project_group.replace_access(User.find(editors), scope: :editor)
+        @project_group.replace_access(submitted_editors | [current_user], scope: :editor)
         Collection.maintain_system_groups(group: :project_groups)
 
         # TODO: START_ACL remove when ACL transition complete
@@ -148,7 +145,11 @@ class ProjectGroupsController < ApplicationController
     # END_ACL
     return unless user_params.key?(:editor_ids)
 
-    @project_group.replace_access(User.active.not_system.where(id: clean_ids(user_params[:editor_ids])).to_a, scope: :editor)
+    @project_group.replace_access(submitted_editors, scope: :editor)
+  end
+
+  private def submitted_editors
+    User.active.not_system.where(id: clean_ids(user_params[:editor_ids])).to_a
   end
 
   # Permissions memoized on current_user predate any access change made by this request

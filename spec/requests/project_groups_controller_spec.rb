@@ -870,6 +870,20 @@ RSpec.describe ProjectGroupsController, type: :request do
       expect(saved_editor_ids).to contain_exactly(new_editor.id)
     end
 
+    it 'makes the creator and the chosen active users editors of a new group, not inactive or system users' do
+      creator = create(:acl_user)
+      setup_access_control(creator, create(:role, can_edit_project_groups: true), Collection.system_collection(:project_groups))
+      sign_in creator
+      new_editor = create(:user)
+      inactive_user = create(:user, active: false)
+      system_user = User.setup_system_user
+
+      post project_groups_path, params: { filters: { name: 'New Group', notes: '', users: [''], editor_ids: ['', *[new_editor, inactive_user, system_user].map { |user| user.id.to_s }] } }
+
+      group = GrdaWarehouse::ProjectGroup.find_by!(name: 'New Group')
+      expect(group.editable_access_control.user_ids).to contain_exactly(creator.id, new_editor.id)
+    end
+
     it 'keeps both kinds of access when granting new access fails' do
       new_editor = create(:user)
       allow_any_instance_of(UserGroup).to receive(:add).and_raise(ArgumentError, 'grant failed')
