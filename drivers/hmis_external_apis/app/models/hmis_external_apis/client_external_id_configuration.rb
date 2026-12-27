@@ -54,7 +54,8 @@ module HmisExternalApis
 
       invalid!('must be a list') unless entries.is_a?(Array)
 
-      hmis_data_source_ids = ::GrdaWarehouse::DataSource.hmis.pluck(:id)
+      # Includes deleted data sources, so deleting one does not invalidate the types of the others
+      hmis_data_source_ids = ::GrdaWarehouse::DataSource.with_deleted.hmis.pluck(:id)
       seen_namespaces = Set.new
       seen_labels = Set.new
       entries.map.with_index do |entry, index|

@@ -9,6 +9,8 @@
 # generic key value store for db-managed config
 # @see docs/features/warehouse/app-config-property.md
 class AppConfigProperty < ApplicationRecord
+  include HmisExternalApis::AppConfigPropertyExtension
+
   has_paper_trail
 
   before_validation :strip_whitespace
@@ -16,7 +18,6 @@ class AppConfigProperty < ApplicationRecord
   validates :key, presence: true, uniqueness: true
   validates :value, presence: true
   validate :value_input_is_valid_json
-  validate :client_external_id_types_are_valid, if: -> { key == HmisExternalApis::ClientExternalIdConfiguration::KEY }
 
   def value_input
     @value_input || (value.is_a?(Enumerable) ? JSON.pretty_generate(value) : value&.to_json)
@@ -48,14 +49,6 @@ class AppConfigProperty < ApplicationRecord
     elsif @json_error
       errors.add(:value_input, "is not valid JSON: #{@json_error}")
     end
-  end
-
-  def client_external_id_types_are_valid
-    return if value.blank?
-
-    HmisExternalApis::ClientExternalIdConfiguration.new(value: value).types
-  rescue HmisExternalApis::ClientExternalIdConfiguration::Misconfiguration => e
-    errors.add(:value_input, e.message)
   end
 
   def strip_whitespace

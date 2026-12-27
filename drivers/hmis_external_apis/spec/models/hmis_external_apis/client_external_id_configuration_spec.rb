@@ -61,6 +61,13 @@ RSpec.describe HmisExternalApis::ClientExternalIdConfiguration, type: :model do
     end
   end
 
+  it 'keeps the types of the other data sources when a configured data source is deleted' do
+    configure([entry, entry(data_source_id: ds2.id, namespace: 'legacy_b', label: 'Legacy ID (B)')])
+    ds2.destroy!
+
+    expect(described_class.new.types_for(ds1.id).map(&:namespace)).to eq(['legacy_a'])
+  end
+
   describe 'IdType#url_for' do
     it 'escapes the value into the template' do
       configure([entry(url_template: 'https://example.com/c/{value}')])
