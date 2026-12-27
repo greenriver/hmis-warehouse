@@ -10,6 +10,8 @@ module HudApr::Apr::AprConcern
   extend ActiveSupport::Concern
 
   included do
+    before_action -> { add_kb_page_topics('hud-apr-report', 'report-filters') }
+
     private def path_for_question(question, report: nil, args: {})
       hud_reports_apr_question_path({ apr_id: report&.id || 0, id: question }.merge(args))
     end

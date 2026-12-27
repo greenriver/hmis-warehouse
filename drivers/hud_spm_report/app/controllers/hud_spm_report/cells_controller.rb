@@ -12,6 +12,8 @@ module HudSpmReport
   class CellsController < HudSpmReport::BaseController
     include ::HudReports::CellDrilldownConcern
 
+    before_action -> { add_kb_page_topics('hud-spm-report', 'report-filters') }
+
     private def report_param_name
       :spm_id
     end

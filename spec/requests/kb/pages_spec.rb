@@ -284,6 +284,79 @@ RSpec.describe 'Knowledge base links in the Support menu', type: :request do
   end
 end
 
+# The APR and SPM entries, on the pages of the reports they describe
+RSpec.describe 'HUD report help in the Support menu', type: :request do
+  let(:user) { create(:acl_user) }
+
+  before do
+    create(:app_config_property, key: 'kb/help_link_enabled', value: true)
+    sign_in(user)
+  end
+
+  def suggested_paths
+    links = Nokogiri::HTML(response.body).css('#support-submenu .group a')
+    links.map { |link| link['href'] }
+  end
+
+  def create_report(generator)
+    create(
+      :hud_reports_report_instance,
+      user: user,
+      report_name: generator.title,
+      build_for_questions: generator.questions.keys,
+      remaining_questions: [],
+      options: { 'report_version' => 'fy2026' },
+    )
+  end
+
+  it 'suggests the APR entry on APR pages, but not CE APR pages' do
+    grant_hud_report(user, 'hud_reports/aprs')
+    grant_hud_report(user, 'hud_reports/ce_aprs')
+    report = create_report(HudApr::Generators::Apr::Fy2026::Generator)
+    pages = [
+      hud_reports_aprs_path,
+      new_hud_reports_apr_path,
+      history_hud_reports_aprs_path,
+      hud_reports_apr_path(report),
+      hud_reports_apr_question_path(apr_id: report.id, id: 'Question 6'),
+      hud_reports_apr_question_cell_path(apr_id: report.id, question_id: 'Question 6', id: 'B2', table: 'Q6a'),
+    ]
+
+    pages.each do |path|
+      get path
+      expect(response).to have_http_status(:ok), path
+      expect(suggested_paths).to eq(['/kb/reports/hud/annual-performance-report', '/kb/reports/using-reports/report-filters']), path
+    end
+
+    get hud_reports_ce_aprs_path
+    expect(response).to have_http_status(:ok)
+    expect(suggested_paths).to be_empty
+  end
+
+  it 'suggests the SPM entry on SPM pages, but not legacy SPM pages' do
+    grant_hud_report(user, 'hud_reports/spms')
+    report = create_report(HudSpmReport::Generators::Fy2026::Generator)
+    pages = [
+      hud_reports_spms_path,
+      new_hud_reports_spm_path,
+      history_hud_reports_spms_path,
+      hud_reports_spm_path(report),
+      hud_reports_spm_measure_path(spm_id: report.id, id: 'Measure 1'),
+      hud_reports_spm_measure_cell_path(spm_id: report.id, measure_id: 'Measure 1', id: 'B2', table: '1a'),
+    ]
+
+    pages.each do |path|
+      get path
+      expect(response).to have_http_status(:ok), path
+      expect(suggested_paths).to eq(['/kb/reports/hud/system-performance-measures', '/kb/reports/using-reports/report-filters']), path
+    end
+
+    get hud_reports_legacy_spms_path
+    expect(response).to have_http_status(:ok)
+    expect(suggested_paths).to be_empty
+  end
+end
+
 # The help that replaced the admin Getting Started page
 RSpec.describe 'Access controls help', type: :request do
   let(:user) { create(:acl_user) }
