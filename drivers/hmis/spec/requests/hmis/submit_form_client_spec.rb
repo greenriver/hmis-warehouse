@@ -86,7 +86,7 @@ RSpec.describe 'SubmitForm for Client', type: :request do
 
   context 'when the external ID configuration is invalid' do
     before do
-      AppConfigProperty.create!(key: HmisExternalApis::ClientExternalIdConfiguration::KEY, value: [{ 'data_source_id' => ds1.id, 'namespace' => 'legacy_a' }])
+      AppConfigProperty.new(key: HmisExternalApis::ClientExternalIdConfiguration::KEY, value: [{ 'data_source_id' => ds1.id, 'namespace' => 'legacy_a' }]).save!(validate: false)
     end
 
     let(:mutation) do

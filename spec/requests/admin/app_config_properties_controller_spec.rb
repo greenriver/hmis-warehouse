@@ -118,6 +118,21 @@ RSpec.describe Admin::AppConfigPropertiesController, type: :request do
         expect(property.key).to eq(original_key)
       end
     end
+
+    context 'with an external ID type that has no label' do
+      let(:data_source) { create(:hmis_data_source) }
+      let(:stored_types) { [{ 'data_source_id' => data_source.id, 'namespace' => 'legacy_a', 'label' => 'Legacy ID (A)' }] }
+      let!(:property) { create(:app_config_property, key: HmisExternalApis::ClientExternalIdConfiguration::KEY, value: stored_types) }
+
+      it 'shows the problem on the form and keeps the stored value' do
+        invalid_types = [stored_types.first.except('label')]
+
+        patch admin_app_config_property_path(property), params: { app_config_property: { value_input: invalid_types.to_json } }
+
+        expect(response.body).to include('entry 0 label must be a non-blank string')
+        expect(property.reload.value).to eq(stored_types)
+      end
+    end
   end
 
   describe 'DELETE #destroy' do

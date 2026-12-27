@@ -149,7 +149,10 @@ RSpec.describe Hmis::GraphqlController, type: :request do
   end
 
   describe 'Client.externalIds with an invalid configuration' do
-    before { configure_types([configured_types.first, { 'data_source_id' => ds1.id, 'namespace' => 'legacy_b' }]) }
+    before do
+      types = [configured_types.first, { 'data_source_id' => ds1.id, 'namespace' => 'legacy_b' }]
+      AppConfigProperty.new(key: HmisExternalApis::ClientExternalIdConfiguration::KEY, value: types).save!(validate: false)
+    end
 
     it 'returns the built-in IDs for two clients and reports the configuration once' do
       other = create(:hmis_hud_client, data_source: ds1, with_enrollment_at: p1)

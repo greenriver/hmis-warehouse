@@ -64,7 +64,9 @@ module HmisExternalApis
             ids
           end
 
-          # A configured namespace matches only clients in its type's data source
+          # A configured namespace matches only clients in its type's data source.
+          # An invalid configuration raises: leaving out ID matches would make an existing client look
+          # absent, and staff could create a duplicate.
           private_class_method def self.client_ids_for_configured_external_id(text)
             configuration = HmisExternalApis::ClientExternalIdConfiguration.new
             types = configuration.types

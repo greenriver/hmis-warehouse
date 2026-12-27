@@ -28,6 +28,11 @@ module HmisExternalApis
       end
     end
 
+    # @param value [Object, nil] value to check in place of the stored one
+    def initialize(value: nil)
+      @value = value
+    end
+
     def types
       @types ||= load_types
     end
@@ -43,7 +48,7 @@ module HmisExternalApis
     private
 
     def load_types
-      entries = AppConfigProperty.find_by(key: KEY)&.value
+      entries = @value.nil? ? AppConfigProperty.find_by(key: KEY)&.value : @value
       return [] if entries.nil?
 
       invalid!('must be a list') unless entries.is_a?(Array)

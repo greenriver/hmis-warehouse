@@ -82,7 +82,7 @@ RSpec.describe Hmis::GraphqlController, type: :request do
     end
 
     it 'is empty and reports to Sentry when the configuration is invalid, leaving the other flags resolved' do
-      configure_types([{ 'data_source_id' => ds1.id, 'namespace' => 'legacy_a' }])
+      AppConfigProperty.new(key: HmisExternalApis::ClientExternalIdConfiguration::KEY, value: [{ 'data_source_id' => ds1.id, 'namespace' => 'legacy_a' }]).save!(validate: false)
       AppConfigProperty.create!(key: 'ac_hmis/esg_funding_report_enabled', value_input: 'true')
       expect(Sentry).to receive(:capture_exception).with(an_instance_of(HmisExternalApis::ClientExternalIdConfiguration::Misconfiguration))
 

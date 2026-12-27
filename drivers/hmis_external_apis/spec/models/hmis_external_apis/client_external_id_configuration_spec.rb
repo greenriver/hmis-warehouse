@@ -16,6 +16,10 @@ RSpec.describe HmisExternalApis::ClientExternalIdConfiguration, type: :model do
     AppConfigProperty.create!(key: described_class::KEY, value: value)
   end
 
+  def configure_invalid(value)
+    AppConfigProperty.new(key: described_class::KEY, value: value).save!(validate: false)
+  end
+
   def entry(**attrs)
     { 'data_source_id' => ds1.id, 'namespace' => 'legacy_a', 'label' => 'Legacy ID (A)' }.merge(attrs.stringify_keys)
   end
@@ -79,7 +83,7 @@ RSpec.describe HmisExternalApis::ClientExternalIdConfiguration, type: :model do
 
   describe 'misconfiguration' do
     def expect_misconfiguration(value, problem, without: nil)
-      configure(value)
+      configure_invalid(value)
 
       expect { described_class.new.types }.to raise_error(described_class::Misconfiguration) do |error|
         expect(error.message).to include(described_class::KEY)
@@ -168,7 +172,7 @@ RSpec.describe HmisExternalApis::ClientExternalIdConfiguration, type: :model do
     end
 
     it 'leaves the configured value out of the message' do
-      configure([entry(url_template: 'https://good.org@other.org/{value}')])
+      configure_invalid([entry(url_template: 'https://good.org@other.org/{value}')])
 
       expect { described_class.new.types }.to raise_error(described_class::Misconfiguration) do |error|
         expect(error.message).not_to include('other.org')

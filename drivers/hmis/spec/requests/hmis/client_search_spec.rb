@@ -453,7 +453,7 @@ RSpec.describe Hmis::GraphqlController, type: :request do
 
     context 'when the configuration is invalid' do
       let!(:configuration) do
-        AppConfigProperty.create!(key: HmisExternalApis::ClientExternalIdConfiguration::KEY, value: [{ 'data_source_id' => ds1.id, 'namespace' => 'legacy_a' }])
+        AppConfigProperty.new(key: HmisExternalApis::ClientExternalIdConfiguration::KEY, value: [{ 'data_source_id' => ds1.id, 'namespace' => 'legacy_a' }]).save!(validate: false)
       end
 
       it 'returns the configuration error for a text search' do
