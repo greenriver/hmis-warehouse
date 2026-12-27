@@ -116,6 +116,25 @@ RSpec.feature 'Browser error reports', type: :rails_system do
       expect(envelopes.join).not_to match(/Zzsearched|900-11-2222|1980-01-02/)
     end
 
+    it 'keeps a clicked element in the report without its label' do
+      visit new_user_session_path
+      page.execute_script(<<~JS)
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.title = 'Zzlabel Client';
+        button.textContent = 'Open';
+        document.body.prepend(button);
+      JS
+      click_button 'Open'
+      throw_in_page('Error after a click')
+
+      event = wait_for_event
+
+      click = event['breadcrumbs'].select { |breadcrumb| breadcrumb['category'] == 'ui.click' }.sole
+      expect(click['message']).to end_with('button[type][title]')
+      expect(envelopes.join).not_to include('Zzlabel')
+    end
+
     it 'reports an error on the sign-in page without a user' do
       visit new_user_session_path
       throw_in_page('Signed out error')
