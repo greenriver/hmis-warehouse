@@ -32,6 +32,18 @@ RSpec.describe ProjectGroupsController, type: :request do
     sign_in user
   end
 
+  def listed_selections
+    get project_groups_path
+    selections = Nokogiri::HTML(response.body).css('td.reports .report-parameters__parameter')
+    selections.to_h { |selection| selection.css('label').map { |label| label.text.strip } }
+  end
+
+  def downloaded_row
+    get download_project_groups_path(format: :xlsx)
+    sheet = Roo::Excelx.new(StringIO.new(response.body)).sheet(0)
+    (2..sheet.last_row).map { |i| sheet.row(1).zip(sheet.row(i)).to_h }.find { |row| row['Name'] == project_group.name }
+  end
+
   describe 'GET #index' do
     it 'lists project groups' do
       get project_groups_path
@@ -357,7 +369,7 @@ RSpec.describe ProjectGroupsController, type: :request do
             data_source_ids: [other_data_source.id].map(&:to_s),
             excluded_project_ids: [excluded_hidden_project.id].map(&:to_s),
             project_group_ids: [project_group_2.id].map(&:to_s),
-            users: [''],
+            users: ['', *assigned_group.access_group_ids.map(&:to_s)],
             editor_ids: [restricted_user.id.to_s],
           }
         end
@@ -779,6 +791,16 @@ RSpec.describe ProjectGroupsController, type: :request do
       expect(response.body).not_to include('CoC Codes Will Be Removed')
     end
 
+    it 'lists only the picked projects under Projects, without excluded ones or ones a CoC code adds' do
+      project_group.update!(options: { project_ids: [project1.id, project4.id], included_coc_codes: ['XX-500'], excluded_project_ids: [project1.id] })
+      project_group.maintain_projects!
+      # guards the setup: the CoC code adds a project that wasn't picked
+      expect(project_group.projects).to contain_exactly(project2, project4)
+
+      expect(listed_selections).to include('Projects' => project4.ProjectName, 'CoC Codes' => 'XX-500', 'Excluded Projects' => project1.ProjectName)
+      expect(downloaded_row).to include('Projects' => project4.ProjectName, 'CoC Codes' => 'XX-500', 'Project Count' => 2)
+    end
+
     it 'shows the CoC selections in the list' do
       project_group.update!(options: { included_coc_codes: ['XX-500'], excluded_coc_codes: ['XX-501'] })
 
@@ -787,6 +809,146 @@ RSpec.describe ProjectGroupsController, type: :request do
       text = Nokogiri::HTML(response.body).css('td.reports').text
       expect(text).to match(/CoC Codes\s*XX-500/)
       expect(text).to match(/Excluded CoC Codes\s*XX-501/)
+    end
+  end
+
+  describe 'changing who has access' do
+    let!(:editor) { create(:user) }
+    let(:all_project_groups) { AccessGroup.system_group(:project_groups) }
+
+    before do
+      AccessGroup.maintain_system_groups(group: :project_groups)
+      project_group.replace_access([editor], scope: :editor)
+      project_group.update_access([editor.access_group.id, all_project_groups.id])
+    end
+
+    def save_group(**access)
+      patch project_group_path(project_group), params: { filters: { name: 'Test Group', notes: '' }.merge(access) }
+    end
+
+    def saved_editor_ids
+      GrdaWarehouse::ProjectGroup.find(project_group.id).editable_access_control.user_ids
+    end
+
+    def saved_access_group_ids
+      GrdaWarehouse::ProjectGroup.find(project_group.id).access_group_ids
+    end
+
+    it 'removes the access both fields grant when they are cleared, except All Project Groups' do
+      save_group(users: [''], editor_ids: [''])
+
+      expect(response).to redirect_to(edit_project_group_path(project_group))
+      expect(saved_editor_ids).to be_empty
+      expect(saved_access_group_ids).to contain_exactly(all_project_groups.id)
+    end
+
+    it 'leaves access alone when the fields are not submitted' do
+      save_group
+
+      expect(saved_editor_ids).to contain_exactly(editor.id)
+      expect(saved_access_group_ids).to contain_exactly(editor.access_group.id, all_project_groups.id)
+    end
+
+    it 'records the removal of the cleared access group only' do
+      removed = PaperTrailHelper.with_paper_trail do
+        save_group(users: [''])
+        GrdaWarehouse::Version.where(item_type: 'GrdaWarehouse::GroupViewableEntity', event: 'destroy').map { |version| version.object['access_group_id'] }
+      end
+
+      expect(removed).to contain_exactly(editor.access_group.id)
+    end
+
+    it 'does not add inactive or system users as editors' do
+      new_editor = create(:user)
+      inactive_user = create(:user, active: false)
+      system_user = User.setup_system_user
+      # guards the setup: only being a system user rules this one out
+      expect(User.active).to include(system_user)
+
+      save_group(editor_ids: [new_editor, inactive_user, system_user].map { |user| user.id.to_s })
+
+      expect(saved_editor_ids).to contain_exactly(new_editor.id)
+    end
+
+    it 'makes the creator and the chosen active users editors of a new group, not inactive or system users' do
+      creator = create(:acl_user)
+      setup_access_control(creator, create(:role, can_edit_project_groups: true), Collection.system_collection(:project_groups))
+      sign_in creator
+      new_editor = create(:user)
+      inactive_user = create(:user, active: false)
+      system_user = User.setup_system_user
+
+      post project_groups_path, params: { filters: { name: 'New Group', notes: '', users: [''], editor_ids: ['', *[new_editor, inactive_user, system_user].map { |user| user.id.to_s }] } }
+
+      group = GrdaWarehouse::ProjectGroup.find_by!(name: 'New Group')
+      expect(group.editable_access_control.user_ids).to contain_exactly(creator.id, new_editor.id)
+    end
+
+    it 'keeps both kinds of access when granting new access fails' do
+      new_editor = create(:user)
+      allow_any_instance_of(UserGroup).to receive(:add).and_raise(ArgumentError, 'grant failed')
+
+      expect do
+        save_group(users: [''], editor_ids: [new_editor.id.to_s])
+      end.to raise_error(ArgumentError, 'grant failed')
+
+      expect(saved_editor_ids).to contain_exactly(editor.id)
+      expect(saved_access_group_ids).to contain_exactly(editor.access_group.id, all_project_groups.id)
+    end
+
+    it 'clears cached permissions after the removal is committed' do
+      databases = [ApplicationRecord, GrdaWarehouseBase]
+      open_before = databases.map { |database| database.connection.open_transactions }
+      at_clear = []
+      allow(User).to receive(:clear_cached_permissions).and_wrap_original do |original|
+        at_clear << { open: databases.map { |database| database.connection.open_transactions }, editors: UserGroupMember.where(user_id: editor.id).count }
+        original.call
+      end
+
+      save_group(editor_ids: [''])
+
+      expect(at_clear.last).to eq(open: open_before, editors: 0)
+    end
+
+    it 'clears cached permissions before checking whether the user can still edit the group' do
+      calls = []
+      allow(User).to receive(:clear_cached_permissions).and_wrap_original do |original|
+        calls << :clear
+        original.call
+      end
+      allow(GrdaWarehouse::ProjectGroup).to receive(:editable_by).and_wrap_original do |original, *args|
+        calls << :access_check
+        original.call(*args)
+      end
+
+      save_group(editor_ids: [''])
+
+      expect(calls.last(2)).to eq([:clear, :access_check])
+    end
+
+    context 'when an assigned editor removes their own access' do
+      it 'sends a legacy user to the list' do
+        assigned_editor = create(:user)
+        assigned_editor.legacy_roles << create(:role, can_edit_assigned_project_groups: true)
+        project_group.update_access([assigned_editor.access_group.id])
+        sign_in assigned_editor
+
+        save_group(users: [''])
+
+        expect(response).to redirect_to(project_groups_path)
+        expect(saved_access_group_ids).to contain_exactly(all_project_groups.id)
+      end
+
+      it 'sends an ACL user who can no longer edit any group to their home page' do
+        assigned_editor = create(:acl_user)
+        project_group.replace_access([assigned_editor], scope: :editor)
+        sign_in assigned_editor
+
+        save_group(editor_ids: [''])
+
+        expect(response).to redirect_to(root_path)
+        expect(saved_editor_ids).to be_empty
+      end
     end
   end
 
@@ -987,6 +1149,105 @@ RSpec.describe ProjectGroupsController, type: :request do
       expect(row['CoC Codes']).to eq('XX-500')
       expect(row['Notes']).to eq('Group notes')
       expect(row.values_at('Created', 'Last Updated')).to all(be_a(Date))
+    end
+  end
+
+  describe 'confidential names in the list and download' do
+    let(:placeholders) { { project: GrdaWarehouse::Hud::Project.confidential_project_name, organization: GrdaWarehouse::Hud::Organization.confidential_organization_name } }
+
+    before do
+      project1.update!(ProjectName: 'Open Shelter')
+      project2.update!(ProjectName: 'Secret Shelter', confidential: true)
+      project3.update!(ProjectName: 'Secret Exclusion', confidential: true)
+      organization1.update!(OrganizationName: 'Open Agency')
+      organization2.update!(OrganizationName: 'Secret Agency', confidential: true)
+      project_group.update!(
+        options: {
+          project_ids: [project1.id, project2.id],
+          organization_ids: [organization1.id, organization2.id],
+          excluded_project_ids: [project3.id],
+        },
+      )
+    end
+
+    it 'masks them in the list for an editor without permission to see them' do
+      selections = listed_selections
+
+      expect(selections['Projects'].split(' and ')).to contain_exactly('Open Shelter', placeholders[:project])
+      expect(selections['Organizations'].split(' and ')).to contain_exactly('Open Agency', placeholders[:organization])
+      expect(selections['Excluded Projects']).to eq(placeholders[:project])
+    end
+
+    it 'masks them in the download for an editor without permission to see them' do
+      row = downloaded_row
+
+      expect(row['Projects'].split(', ')).to contain_exactly('Open Shelter', placeholders[:project])
+      expect(row['Organizations'].split(', ')).to contain_exactly('Open Agency', placeholders[:organization])
+    end
+
+    context 'when a project is confidential only through its organization' do
+      before do
+        project4.update!(ProjectName: 'Unflagged Shelter', confidential: false)
+        project_group.update!(options: { project_ids: [project1.id, project4.id] })
+      end
+
+      it 'masks its name in the list' do
+        expect(listed_selections['Projects'].split(' and ')).to contain_exactly('Open Shelter', placeholders[:project])
+      end
+
+      it 'masks its name in the download' do
+        expect(downloaded_row['Projects'].split(', ')).to contain_exactly('Open Shelter', placeholders[:project])
+      end
+    end
+
+    it 'shows them to an editor with permission to see them' do
+      user.legacy_roles << create(:role, can_view_confidential_project_names: true)
+      user.clear_memery_cache!
+
+      selections = listed_selections
+      expect(selections['Projects'].split(' and ')).to contain_exactly('Open Shelter', 'Secret Shelter')
+      expect(selections['Organizations'].split(' and ')).to contain_exactly('Open Agency', 'Secret Agency')
+      expect(selections['Excluded Projects']).to eq('Secret Exclusion')
+
+      row = downloaded_row
+      expect(row['Projects'].split(', ')).to contain_exactly('Open Shelter', 'Secret Shelter')
+      expect(row['Organizations'].split(', ')).to contain_exactly('Open Agency', 'Secret Agency')
+    end
+
+    context 'when an ACL editor can see confidential names at only one of the projects' do
+      let(:acl_editor) { create(:acl_user) }
+
+      before do
+        project4.update!(ProjectName: 'Ungranted Shelter', confidential: true)
+        project_group.update!(
+          options: {
+            project_ids: [project2.id, project4.id],
+            organization_ids: [organization2.id],
+            excluded_project_ids: [project3.id],
+          },
+        )
+        name_role = create(:role, can_view_projects: true, can_view_confidential_project_names: true)
+        grant_project_access(acl_editor, name_role, [project2], mode: :acl)
+        # A separate role, so the grant on the group can't supply the permission to see names
+        edit_role = create(:role, can_edit_assigned_project_groups: true)
+        grant_project_group_access(acl_editor, edit_role, [project_group], mode: :acl)
+        sign_in acl_editor
+      end
+
+      it 'shows only that project name in the list' do
+        selections = listed_selections
+
+        expect(selections['Projects'].split(' and ')).to contain_exactly('Secret Shelter', placeholders[:project])
+        expect(selections['Organizations']).to eq(placeholders[:organization])
+        expect(selections['Excluded Projects']).to eq(placeholders[:project])
+      end
+
+      it 'shows only that project name in the download' do
+        row = downloaded_row
+
+        expect(row['Projects'].split(', ')).to contain_exactly('Secret Shelter', placeholders[:project])
+        expect(row['Organizations']).to eq(placeholders[:organization])
+      end
     end
   end
 

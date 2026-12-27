@@ -180,6 +180,25 @@ RSpec.describe Hmis::ProjectGroup, type: :model do
     end
   end
 
+  describe '.maintain_project_lists!' do
+    it 'applies criteria saved while maintenance is running' do
+      create(:hmis_project_group, data_source: hmis_ds, inclusion_criteria: { project_ids: [p1_o1.id.to_s] }.to_json)
+      later_group = create(:hmis_project_group, data_source: hmis_ds, inclusion_criteria: { project_ids: [p1_o1.id.to_s] }.to_json)
+      saved = false
+      allow(Hmis::ProjectGroupCriteria).to receive(:new).and_wrap_original do |original, *args, **options|
+        unless saved
+          saved = true
+          described_class.find(later_group.id).update!(inclusion_criteria: { project_ids: [p2_o2.id.to_s] }.to_json)
+        end
+        original.call(*args, **options)
+      end
+
+      described_class.maintain_project_lists!
+
+      expect(described_class.find(later_group.id).projects).to contain_exactly(p2_o2)
+    end
+  end
+
   describe 'membership history' do
     around { |example| PaperTrailHelper.with_paper_trail { example.run } }
 

@@ -1395,7 +1395,7 @@ module Filters
     def chosen_organizations
       return nil unless organization_ids.reject(&:blank?).present?
 
-      GrdaWarehouse::Hud::Organization.where(id: organization_ids).pluck(:OrganizationName)
+      GrdaWarehouse::Hud::Organization.where(id: organization_ids).map { |organization| organization.name(viewer) }
     end
 
     def chosen_projects
@@ -1404,15 +1404,13 @@ module Filters
       # Use effective_project_ids (not the raw picks) so this agrees with both
       # the live "N Projects Included" count on the new-report page and the
       # report run itself, both of which narrow by CoC/funder/etc.
-      # OK to use non-confidentialized ProjectName because confidential projects
-      # are only select-able if user has permission to view their names
-      GrdaWarehouse::Hud::Project.where(id: effective_project_ids).pluck(:ProjectName)
+      project_names_for_viewer(effective_project_ids)
     end
 
     def chosen_excluded_projects
       return nil unless excluded_project_ids.reject(&:blank?).present?
 
-      GrdaWarehouse::Hud::Project.where(id: excluded_project_ids).pluck(:ProjectName)
+      project_names_for_viewer(excluded_project_ids)
     end
 
     def chosen_excluded_project_type_numbers
@@ -1424,9 +1422,25 @@ module Filters
     def chosen_secondary_projects
       return nil unless secondary_project_ids.reject(&:blank?).present?
 
-      # OK to use non-confidentialized ProjectName because confidential projects
-      # are only select-able if user has permission to view their names
-      GrdaWarehouse::Hud::Project.where(id: secondary_project_ids).pluck(:ProjectName)
+      project_names_for_viewer(secondary_project_ids)
+    end
+
+    # The user the selections are described to. Without one, confidential names are masked.
+    # Unlike `user`, this doesn't raise when the user is missing, so a saved report can still be
+    # described after its creator is deleted.
+    def viewer
+      @viewer ||= @user || User.find_by(id: user_id)
+    end
+
+    # A selection can cover thousands of projects, so only the ones that may need masking are
+    # checked against the viewer's permissions
+    private def project_names_for_viewer(ids)
+      projects = GrdaWarehouse::Hud::Project.where(id: ids)
+      non_confidential = projects.non_confidential
+      other_projects = projects.where.not(id: non_confidential.select(:id)).preload(:organization).to_a
+      viewer&.policy_context&.preload_project_dependencies(other_projects.map(&:id)) if other_projects.any?
+
+      non_confidential.pluck(:ProjectName) + other_projects.map { |project| project.name(viewer) }
     end
 
     def chosen_data_sources

@@ -134,8 +134,11 @@ module GrdaWarehouse
     # any recent changes (new projects being added that fall within the filter scope)
     def self.maintain_project_lists!
       find_each do |group|
-        group.convert_to_filter!
-        group.maintain_projects!
+        # Reloads the group, so options saved since `find_each` loaded it are the ones applied
+        group.with_lock do
+          group.convert_to_filter!
+          group.maintain_projects!
+        end
       end
     end
 
@@ -156,7 +159,7 @@ module GrdaWarehouse
     end
 
     # NOTE: we only care about Data Sources, Organizations, Projects, Project Types, and CoC Codes
-    def describe_filter_as_html
+    def describe_filter_as_html(viewer)
       keys = [
         :project_type_numbers,
         :project_ids,
@@ -167,7 +170,7 @@ module GrdaWarehouse
         :excluded_project_type_numbers,
         :excluded_coc_codes,
       ]
-      filter.describe_filter_as_html(keys)
+      filter.tap { |f| f.viewer = viewer }.describe_filter_as_html(keys)
     end
 
     def maintain_projects!

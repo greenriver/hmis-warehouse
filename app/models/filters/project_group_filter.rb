@@ -13,6 +13,10 @@ module Filters
     attribute :included_coc_codes, Array, default: [].freeze
     attribute :excluded_coc_codes, Array, default: [].freeze
 
+    # The user the selections are described to. Without one, confidential names are masked.
+    # `user` can't stand in: a saved group's filter runs as the system user.
+    attr_accessor :viewer
+
     def update(filters)
       super
       return self unless filters.present?
@@ -48,6 +52,12 @@ module Filters
       end
 
       [title, value] if value.present?
+    end
+
+    # Only the projects picked by name that are in the group. Reports list every effective project
+    # instead, because their other selections narrow the picks; a group's add to them.
+    def chosen_projects
+      project_names_for_viewer(effective_project_ids & project_ids) if project_ids.present?
     end
   end
 end
