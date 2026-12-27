@@ -225,6 +225,19 @@ RSpec.describe 'HmisUtil::FormTransfer Coordinated Entry configuration' do
     expect(output.string).to include('SKIP match rule Longest homeless: priority_rank 1 is held by Local scheme')
   end
 
+  it 'skips a project group with a blank name instead of aborting the import' do
+    payload = export
+    payload['ce']['project_groups'].first['name'] = ''
+    payload['ce']['settings'].find { |s| s['key'] == 'hmis_ce/eligibility_project_group_id' }['project_group_name'] = ''
+    payload['ce']['referral_statuses'].first['name'] = 'Renamed'
+
+    import(payload)
+
+    expect(Hmis::ProjectGroup.where(data_source_id: data_source.id).pluck(:name)).to eq(['CE Eligible'])
+    expect(Hmis::Ce::CustomReferralStatus.where(data_source_id: data_source.id).pluck(:name)).to eq(['Renamed'])
+    expect(output.string).to include("SKIP project group : Name can't be blank")
+  end
+
   it 'skips a unit group that fails validation instead of aborting the import' do
     create(:hmis_workflow_definition_template, data_source: create(:hmis_data_source), identifier: 'elsewhere')
     payload = export

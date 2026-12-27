@@ -63,6 +63,8 @@ module HmisUtil
             inclusion_criteria: local_criteria(attrs['inclusion_criteria'], attrs['name']).to_json,
             exclusion_criteria: local_criteria(attrs['exclusion_criteria'], attrs['name']).to_json,
           )
+          next log("SKIP project group #{attrs['name']}: #{group.errors.full_messages.join(', ')}") unless group.valid?
+
           log_save(group, "project group #{attrs['name']}")
           group.maintain_projects!
         end
