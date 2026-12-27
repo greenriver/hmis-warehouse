@@ -12,9 +12,9 @@ require_relative '../support/sentry_capture'
 
 # The class is defined in the rake file, which Zeitwerk doesn't autoload. Load it once here;
 # re-loading per example would redefine its constants.
-load Rails.root.join('drivers/hmis/lib/tasks/one_time_client_external_id_migration_20261223.rake')
+load Rails.root.join('drivers/hmis/lib/tasks/create_client_external_ids_from_cde.rake')
 
-RSpec.describe OneTimeClientExternalIdMigration20261223 do
+RSpec.describe CreateClientExternalIdsFromCde do
   let!(:data_source) { create(:hmis_primary_data_source) }
   let!(:cded) do
     create(:hmis_custom_data_element_definition, data_source: data_source, owner_type: 'Hmis::Hud::Client', key: 'legacy_client_id', repeats: true)
@@ -361,17 +361,17 @@ RSpec.describe OneTimeClientExternalIdMigration20261223 do
   end
 end
 
-RSpec.describe 'one_time_client_external_id_migration_20261223 rake task', type: :task do
-  let(:task_name) { 'one_time_client_external_id_migration_20261223' }
-  let(:migration) { instance_double(OneTimeClientExternalIdMigration20261223, run!: nil) }
+RSpec.describe 'create_client_external_ids_from_cde rake task', type: :task do
+  let(:task_name) { 'create_client_external_ids_from_cde' }
+  let(:migration) { instance_double(CreateClientExternalIdsFromCde, run!: nil) }
 
   before do
     Rake::Task.clear
     Rake.application = Rake::Application.new
     # Other rake specs clear the task list, so redefine the task; silence the constant redefinition warnings.
-    silence_warnings { load Rails.root.join('drivers/hmis/lib/tasks/one_time_client_external_id_migration_20261223.rake') }
+    silence_warnings { load Rails.root.join('drivers/hmis/lib/tasks/create_client_external_ids_from_cde.rake') }
     Rake::Task.define_task(:environment)
-    allow(OneTimeClientExternalIdMigration20261223).to receive(:new).and_return(migration)
+    allow(CreateClientExternalIdsFromCde).to receive(:new).and_return(migration)
   end
 
   def run_task(*args)
@@ -382,14 +382,14 @@ RSpec.describe 'one_time_client_external_id_migration_20261223 rake task', type:
   it 'passes the parsed namespaces and defaults to a dry run' do
     run_task('legacy_client_id', 'aaa=legacy_a')
 
-    expect(OneTimeClientExternalIdMigration20261223).to have_received(:new).with(cded_key: 'legacy_client_id', namespaces: { 'aaa' => 'legacy_a' }, dry_run: true)
+    expect(CreateClientExternalIdsFromCde).to have_received(:new).with(cded_key: 'legacy_client_id', namespaces: { 'aaa' => 'legacy_a' }, dry_run: true)
     expect(migration).to have_received(:run!)
   end
 
   it 'applies when dry_run is false' do
     run_task('legacy_client_id', 'aaa=legacy_a', 'false')
 
-    expect(OneTimeClientExternalIdMigration20261223).to have_received(:new).with(cded_key: 'legacy_client_id', namespaces: { 'aaa' => 'legacy_a' }, dry_run: false)
+    expect(CreateClientExternalIdsFromCde).to have_received(:new).with(cded_key: 'legacy_client_id', namespaces: { 'aaa' => 'legacy_a' }, dry_run: false)
     expect(migration).to have_received(:run!)
   end
 
@@ -397,6 +397,6 @@ RSpec.describe 'one_time_client_external_id_migration_20261223 rake task', type:
     expect { run_task(' ', 'aaa=legacy_a') }.to raise_error(/cded_key is required/)
     expect { run_task('legacy_client_id', 'aaa') }.to raise_error(ArgumentError, /namespaces/)
     expect { run_task('legacy_client_id', 'aaa=legacy_a', 'yes') }.to raise_error(/dry_run must be true or false/)
-    expect(OneTimeClientExternalIdMigration20261223).not_to have_received(:new)
+    expect(CreateClientExternalIdsFromCde).not_to have_received(:new)
   end
 end

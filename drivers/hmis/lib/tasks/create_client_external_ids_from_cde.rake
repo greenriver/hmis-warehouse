@@ -6,20 +6,20 @@
 
 # frozen_string_literal: true
 
-# One time migration of legacy client IDs into external IDs. See OneTimeClientExternalIdMigration20261223.
+# Creates client external IDs from a Client custom data element. See CreateClientExternalIdsFromCde.
 #
 # Usage, where namespaces is prefix=namespace pairs separated by semicolons:
-#   rails 'driver:hmis:one_time_client_external_id_migration_20261223[cded_key,aaa=legacy_a;bbb=legacy_b]'        # dry run (default)
-#   rails 'driver:hmis:one_time_client_external_id_migration_20261223[cded_key,aaa=legacy_a;bbb=legacy_b,false]'  # apply
-desc 'One time migration creating client external IDs from a Client custom data element (dry_run defaults to true)'
-task :one_time_client_external_id_migration_20261223, [:cded_key, :namespaces, :dry_run] => [:environment] do |_task, args|
+#   rails 'driver:hmis:create_client_external_ids_from_cde[cded_key,aaa=legacy_a;bbb=legacy_b]'        # dry run (default)
+#   rails 'driver:hmis:create_client_external_ids_from_cde[cded_key,aaa=legacy_a;bbb=legacy_b,false]'  # apply
+desc 'Create client external IDs from a Client custom data element (dry_run defaults to true)'
+task :create_client_external_ids_from_cde, [:cded_key, :namespaces, :dry_run] => [:environment] do |_task, args|
   raise 'cded_key is required' if args[:cded_key].blank?
 
   dry_run = args[:dry_run].nil? || args[:dry_run].to_s == 'true'
   raise 'dry_run must be true or false' unless args[:dry_run].nil? || args[:dry_run].to_s.in?(['true', 'false'])
 
-  namespaces = OneTimeClientExternalIdMigration20261223.parse_namespaces(args[:namespaces])
-  OneTimeClientExternalIdMigration20261223.new(cded_key: args[:cded_key], namespaces: namespaces, dry_run: dry_run).run!
+  namespaces = CreateClientExternalIdsFromCde.parse_namespaces(args[:namespaces])
+  CreateClientExternalIdsFromCde.new(cded_key: args[:cded_key], namespaces: namespaces, dry_run: dry_run).run!
 end
 
 # Creates one external ID per value of a Client-owned custom data element. The prefix of each
@@ -32,7 +32,7 @@ end
 # - values equal to the client's own SSN
 # - values that already belong to another client in the namespace, or that appear on more than
 #   one client in the source data
-# - clients deleted while the migration runs
+# - clients deleted while the task runs
 # A client deleted after its row is inserted but before the commit has the row removed and reported;
 # a re-run loads the value for the merged client. Run while no client merges are in progress.
 # Values the client already has in the namespace are left alone, so re-running is a no-op.
@@ -44,8 +44,8 @@ end
 # Expects a single HMIS data source.
 #
 # Usage from a console (after `Rails.application.load_tasks`):
-#   OneTimeClientExternalIdMigration20261223.new(cded_key: 'some_cded_key', namespaces: { 'aaa' => 'legacy_a' }).run!
-class OneTimeClientExternalIdMigration20261223
+#   CreateClientExternalIdsFromCde.new(cded_key: 'some_cded_key', namespaces: { 'aaa' => 'legacy_a' }).run!
+class CreateClientExternalIdsFromCde
   INSERT_BATCH_SIZE = 5_000
   PREFIX_SEPARATOR = '--'
   # Max skipped rows printed per reason; full lists are on the returned Summary.
