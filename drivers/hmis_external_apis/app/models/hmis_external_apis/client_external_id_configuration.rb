@@ -21,6 +21,7 @@ module HmisExternalApis
 
     KEY = 'hmis/client_external_id_types'
     PLACEHOLDER = '{value}'
+    FIELDS = ['data_source_id', 'namespace', 'label', 'url_template'].freeze
 
     IdType = Data.define(:data_source_id, :namespace, :label, :url_template) do
       def url_for(value)
@@ -67,8 +68,9 @@ module HmisExternalApis
 
     def build_type(entry, index, hmis_data_source_ids)
       invalid!("entry #{index} must be an object") unless entry.is_a?(Hash)
+      invalid!("entry #{index} has an unknown field; allowed fields are #{FIELDS.join(', ')}") if (entry.keys - FIELDS).any?
 
-      data_source_id, namespace, label, url_template = entry.values_at('data_source_id', 'namespace', 'label', 'url_template')
+      data_source_id, namespace, label, url_template = entry.values_at(*FIELDS)
       invalid!("entry #{index} data_source_id must be the integer ID of an HMIS data source") unless data_source_id.is_a?(Integer) && hmis_data_source_ids.include?(data_source_id)
       invalid!("entry #{index} namespace must be a non-blank string") unless namespace.is_a?(String) && namespace.present?
       invalid!("entry #{index} uses a reserved namespace") if HmisExternalApis::ExternalId::CREDENTIAL_REQUIRED_NAMESPACES.include?(namespace)

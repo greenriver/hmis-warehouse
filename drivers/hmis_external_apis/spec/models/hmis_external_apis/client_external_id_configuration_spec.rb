@@ -100,6 +100,10 @@ RSpec.describe HmisExternalApis::ClientExternalIdConfiguration, type: :model do
       expect_misconfiguration(['legacy_a'], /must be an object/)
     end
 
+    it 'rejects a misspelled optional field without naming it' do
+      expect_misconfiguration([entry, entry(namespace: 'legacy_b', label: 'Legacy ID (B)', url_templte: 'https://example.com/c/{value}')], /entry 1 has an unknown field/, without: 'url_templte')
+    end
+
     it 'rejects a data_source_id given as a string' do
       expect_misconfiguration([entry(data_source_id: ds1.id.to_s)], /data_source_id/)
     end
