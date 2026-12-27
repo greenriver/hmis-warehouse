@@ -59,26 +59,5 @@ module Filters
     def chosen_projects
       project_names_for_viewer(effective_project_ids & project_ids) if project_ids.present?
     end
-
-    def chosen_excluded_projects
-      project_names_for_viewer(excluded_project_ids) if excluded_project_ids.compact_blank.present?
-    end
-
-    def chosen_organizations
-      return unless organization_ids.present?
-
-      GrdaWarehouse::Hud::Organization.where(id: organization_ids).map { |organization| organization.name(viewer) }
-    end
-
-    # A group can cover thousands of projects, so only the ones that may need masking are checked
-    # against the viewer's permissions
-    private def project_names_for_viewer(ids)
-      projects = GrdaWarehouse::Hud::Project.where(id: ids)
-      non_confidential = projects.non_confidential
-      other_projects = projects.where.not(id: non_confidential.select(:id)).to_a
-      viewer&.policy_context&.preload_project_dependencies(other_projects.map(&:id)) if other_projects.any?
-
-      non_confidential.pluck(:ProjectName) + other_projects.map { |project| project.name(viewer) }
-    end
   end
 end

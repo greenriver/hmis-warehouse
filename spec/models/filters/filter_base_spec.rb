@@ -502,6 +502,21 @@ RSpec.describe Filters::FilterBase, type: :model do
     end
   end
 
+  describe 'chosen_organizations when the filter has no user it can load' do
+    let!(:confidential_organization) { create :grda_warehouse_hud_organization, OrganizationName: 'Secret Agency', confidential: true }
+
+    it 'masks confidential names instead of raising' do
+      organization.update!(OrganizationName: 'Open Agency')
+
+      [nil, User.maximum(:id) + 1].each do |user_id|
+        filter = Filters::FilterBase.new(user_id: user_id)
+        filter.organization_ids = [organization.id, confidential_organization.id]
+
+        expect(filter.chosen_organizations).to contain_exactly('Open Agency', GrdaWarehouse::Hud::Organization.confidential_organization_name)
+      end
+    end
+  end
+
   describe 'defaults regression' do
     it 'evaluates date defaults at instantiation time (dynamic), not class load time (static)' do
       travel_to Date.new(2025, 1, 1)
