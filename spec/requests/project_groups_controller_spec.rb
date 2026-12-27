@@ -724,6 +724,26 @@ RSpec.describe ProjectGroupsController, type: :request do
         expect(saved_group.name).to eq('Test Group')
         expect(saved_group.included_coc_codes).to be_empty
       end
+
+      it 'does not create an editor user group for the group it did not create' do
+        expect do
+          expect do
+            post project_groups_path, params: filters(included_coc_codes: ['XX-500'])
+          end.to raise_error(ArgumentError, 'lookup failed')
+        end.not_to change(UserGroup, :count)
+      end
+
+      it 'keeps the editors of the group' do
+        new_editor = create(:user)
+        project_group.replace_access([user], scope: :editor)
+
+        expect do
+          patch project_group_path(project_group), params: filters(included_coc_codes: ['XX-500'], editor_ids: [new_editor.id.to_s])
+        end.to raise_error(ArgumentError, 'lookup failed')
+
+        saved_group = GrdaWarehouse::ProjectGroup.find(project_group.id)
+        expect(saved_group.editable_access_control.user_ids).to contain_exactly(user.id)
+      end
     end
 
     it 'records which projects a save added or removed, and the user' do
@@ -767,6 +787,65 @@ RSpec.describe ProjectGroupsController, type: :request do
       text = Nokogiri::HTML(response.body).css('td.reports').text
       expect(text).to match(/CoC Codes\s*XX-500/)
       expect(text).to match(/Excluded CoC Codes\s*XX-501/)
+    end
+  end
+
+  describe 'after a failed save' do
+    let!(:saved_editor) { create(:user) }
+    let!(:chosen_editor) { create(:user) }
+
+    def page
+      Nokogiri::HTML(response.body)
+    end
+
+    def selected_values(field)
+      page.css("select[name='filters[#{field}][]'] option[selected]").map { |option| option['value'] }
+    end
+
+    def blank_name_filters
+      { filters: { name: '', notes: '', users: ['', chosen_editor.access_group.id.to_s], editor_ids: ['', chosen_editor.id.to_s] } }
+    end
+
+    it 'keeps the access chosen for a new group selected' do
+      post project_groups_path, params: blank_name_filters
+
+      expect(page.text).to include("Name can't be blank")
+      expect(selected_values(:users)).to contain_exactly(chosen_editor.access_group.id.to_s)
+      expect(selected_values(:editor_ids)).to contain_exactly(chosen_editor.id.to_s)
+    end
+
+    it 'keeps newly chosen access to an existing group selected without saving it' do
+      project_group.replace_access([saved_editor], scope: :editor)
+      project_group.update_access([saved_editor.access_group.id])
+
+      patch project_group_path(project_group), params: blank_name_filters
+
+      expect(page.text).to include("Name can't be blank")
+      expect(selected_values(:users)).to contain_exactly(chosen_editor.access_group.id.to_s)
+      expect(selected_values(:editor_ids)).to contain_exactly(chosen_editor.id.to_s)
+      saved_group = GrdaWarehouse::ProjectGroup.find(project_group.id)
+      expect(saved_group.access_group_ids).to contain_exactly(saved_editor.access_group.id)
+      expect(saved_group.editable_access_control.user_ids).to contain_exactly(saved_editor.id)
+    end
+
+    it 'shows a create error only on the form it belongs to' do
+      post project_groups_path, params: blank_name_filters
+      expect(page.text).to include("Name can't be blank")
+
+      get project_groups_path
+
+      expect(page.text).to include('Test Group')
+      expect(page.text).not_to include("Name can't be blank")
+    end
+
+    it 'shows an update error only on the form it belongs to' do
+      patch project_group_path(project_group), params: blank_name_filters
+      expect(page.text).to include("Name can't be blank")
+
+      get project_groups_path
+
+      expect(page.text).to include('Test Group')
+      expect(page.text).not_to include("Name can't be blank")
     end
   end
 
@@ -822,6 +901,21 @@ RSpec.describe ProjectGroupsController, type: :request do
 
       expect(response).to have_http_status(:ok)
       expect(response.body).not_to include(warning)
+    end
+
+    it 'warns that a save drops a picked project whose organization was deleted' do
+      user.legacy_roles << create(:role, can_report_on_confidential_projects: true, can_view_confidential_project_names: true)
+      user.clear_memery_cache!
+      project_group.update!(options: { project_ids: [project1.id, project3.id] })
+      organization2.destroy!
+      expect(GrdaWarehouse::Hud::Project.viewable_by(User.find(user.id))).to include(project3)
+      offered = offered_project_ids
+      expect(offered).to include(project1.id)
+      expect(offered).not_to include(project3.id)
+
+      get edit_project_group_path(project_group)
+
+      expect(response.body).to include(warning)
     end
 
     it 'warns that a save drops a confidential organization' do

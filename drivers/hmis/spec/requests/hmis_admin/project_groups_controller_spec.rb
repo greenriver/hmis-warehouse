@@ -53,6 +53,27 @@ RSpec.describe HmisAdmin::ProjectGroupsController, type: :request do
     expect(saved_group.parsed_inclusion_criteria.project_ids.map(&:to_i)).to contain_exactly(kept_project.id, removed_project.id)
   end
 
+  it 'shows a create error only on the form it belongs to' do
+    post hmis_admin_project_groups_path, params: { filters: { name: ' ', data_source_id: data_source.id } }
+    expect(Nokogiri::HTML(response.body).text).to include("Name can't be blank")
+
+    get hmis_admin_project_groups_path
+
+    expect(Nokogiri::HTML(response.body).text).to include(project_group.name)
+    expect(Nokogiri::HTML(response.body).text).not_to include("Name can't be blank")
+  end
+
+  it 'shows an update error only on the form it belongs to' do
+    patch hmis_admin_project_group_path(project_group),
+          params: { filters: { name: '', inclusion_criteria: { project_ids: [''] }, exclusion_criteria: { project_ids: [''] } } }
+    expect(Nokogiri::HTML(response.body).text).to include("Name can't be blank")
+
+    get hmis_admin_project_groups_path
+
+    expect(Nokogiri::HTML(response.body).text).to include(project_group.name)
+    expect(Nokogiri::HTML(response.body).text).not_to include("Name can't be blank")
+  end
+
   it 'creates a group with the name of a deleted group' do
     create(:hmis_project_group, data_source: data_source, name: 'Deleted Name').destroy!
 
