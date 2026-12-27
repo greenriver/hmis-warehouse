@@ -32,6 +32,18 @@ RSpec.describe ProjectGroupsController, type: :request do
     sign_in user
   end
 
+  def listed_selections
+    get project_groups_path
+    selections = Nokogiri::HTML(response.body).css('td.reports .report-parameters__parameter')
+    selections.to_h { |selection| selection.css('label').map { |label| label.text.strip } }
+  end
+
+  def downloaded_row
+    get download_project_groups_path(format: :xlsx)
+    sheet = Roo::Excelx.new(StringIO.new(response.body)).sheet(0)
+    (2..sheet.last_row).map { |i| sheet.row(1).zip(sheet.row(i)).to_h }.find { |row| row['Name'] == project_group.name }
+  end
+
   describe 'GET #index' do
     it 'lists project groups' do
       get project_groups_path
@@ -779,6 +791,16 @@ RSpec.describe ProjectGroupsController, type: :request do
       expect(response.body).not_to include('CoC Codes Will Be Removed')
     end
 
+    it 'lists only the picked projects under Projects, without excluded ones or ones a CoC code adds' do
+      project_group.update!(options: { project_ids: [project1.id, project4.id], included_coc_codes: ['XX-500'], excluded_project_ids: [project1.id] })
+      project_group.maintain_projects!
+      # guards the setup: the CoC code adds a project that wasn't picked
+      expect(project_group.projects).to contain_exactly(project2, project4)
+
+      expect(listed_selections).to include('Projects' => project4.ProjectName, 'CoC Codes' => 'XX-500', 'Excluded Projects' => project1.ProjectName)
+      expect(downloaded_row).to include('Projects' => project4.ProjectName, 'CoC Codes' => 'XX-500', 'Project Count' => 2)
+    end
+
     it 'shows the CoC selections in the list' do
       project_group.update!(options: { included_coc_codes: ['XX-500'], excluded_coc_codes: ['XX-501'] })
 
@@ -973,18 +995,6 @@ RSpec.describe ProjectGroupsController, type: :request do
           excluded_project_ids: [project3.id],
         },
       )
-    end
-
-    def listed_selections
-      get project_groups_path
-      selections = Nokogiri::HTML(response.body).css('td.reports .report-parameters__parameter')
-      selections.to_h { |selection| selection.css('label').map { |label| label.text.strip } }
-    end
-
-    def downloaded_row
-      get download_project_groups_path(format: :xlsx)
-      sheet = Roo::Excelx.new(StringIO.new(response.body)).sheet(0)
-      (2..sheet.last_row).map { |i| sheet.row(1).zip(sheet.row(i)).to_h }.find { |row| row['Name'] == project_group.name }
     end
 
     it 'masks them in the list for an editor without permission to see them' do

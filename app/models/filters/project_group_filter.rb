@@ -54,8 +54,10 @@ module Filters
       [title, value] if value.present?
     end
 
+    # Only the projects picked by name that are in the group. Reports list every effective project
+    # instead, because their other selections narrow the picks; a group's add to them.
     def chosen_projects
-      project_names_for_viewer(effective_project_ids) if project_ids.present?
+      project_names_for_viewer(effective_project_ids & project_ids) if project_ids.present?
     end
 
     def chosen_excluded_projects
