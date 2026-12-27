@@ -244,12 +244,26 @@ class Kb::ContentValidator
     "link `#{target}`: no warehouse page has this path (paths with a record ID are not supported)" unless warehouse_page?(target)
   end
 
-  # Whether a route matches the path without filling in any part of it, such as an ID. Redirects don't match.
+  # Whether the path opens a page without filling in any part of the route, such as an ID. Redirects don't
+  # match, and neither do routes with a fixed format, which return data or a file.
   def warehouse_page?(path)
-    route = Rails.application.routes.recognize_path(path, method: :get)
-    (route.keys - [:controller, :action]).empty?
+    params = Rails.application.routes.recognize_path(path, method: :get)
+    return false if params.key?(:format)
+
+    fixed_route_params.include?(params) && action_exists?(params)
   rescue ActionController::RoutingError
     false
+  end
+
+  # What each route sets by itself. A path that matches a route with an ID has a param that isn't in here.
+  def fixed_route_params
+    @fixed_route_params ||= Rails.application.routes.routes.to_set(&:defaults)
+  end
+
+  # A route can name an action that its controller has no method or template for
+  def action_exists?(params)
+    controller_class = "#{params[:controller]}_controller".camelize.constantize
+    controller_class.new.available_action?(params[:action])
   end
 
   # The slugs that links can point to, which leaves out index.md files. From file names, so a link to an

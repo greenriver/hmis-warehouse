@@ -366,6 +366,8 @@ RSpec.describe Kb::ContentValidator, type: :model do
       '/admin/no-such-page' => not_a_page,
       '/clients/1' => not_a_page,
       '/admin/access_overviews' => not_a_page, # a redirect
+      '/hap_report/warehouse_reports/hap_reports/new' => not_a_page, # a route whose controller has no such action
+      '/hmis/theme' => not_a_page, # a JSON endpoint
       'javascript:alert(1)' => not_a_path,
     }.each do |target, problem|
       it "rejects #{target}" do
@@ -377,6 +379,10 @@ RSpec.describe Kb::ContentValidator, type: :model do
       body = '[Roles](/admin/roles) and [clients](/clients)'
 
       expect(link_errors(body)).to eq([])
+    end
+
+    it 'accepts a warehouse page whose route sets a param of its own' do
+      expect(link_errors('[Rapid rehousing](/warehouse_reports/rrh)')).to eq([])
     end
 
     [['hmis'], ['warehouse', 'hmis']].each do |portals|
