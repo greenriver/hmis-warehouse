@@ -444,5 +444,67 @@ RSpec.describe Kb::ContentValidator, type: :model do
         expect(errors).to eq(["kb/a/b.md: #{problem}"])
       end
     end
+
+    misplaced = 'must start its own quote, with a blank line before it, and text between it and any earlier quote'
+    {
+      'right after another callout' => "> [!NOTE]\n> One\n\n> [!WARNING]\n> Two",
+      'right after a list' => "- One\n- Two\n> [!WARNING]\n> Text",
+      'inside a list item' => "- > [!WARNING]\n  > Text",
+      'partway through a quote' => "> Text\n> [!WARNING]\n> Text",
+    }.each do |place, body|
+      it "rejects one #{place}" do
+        write_entry('a/b.md', body: body)
+
+        expect(errors).to eq(["kb/a/b.md: callout `[!WARNING]`: #{misplaced}"])
+      end
+    end
+
+    it 'rejects the second of two with the same type and no text between them' do
+      write_entry('a/b.md', body: "> [!NOTE]\n> One\n\n> [!NOTE]\n> Two")
+
+      expect(errors).to eq(["kb/a/b.md: callout `[!NOTE]`: #{misplaced}"])
+    end
+
+    it 'accepts several with text between them, and one inside a quote' do
+      write_entry('a/b.md', body: "> [!NOTE]\n> One\n\nText\n\n> [!NOTE]\n> Two\n\nText\n\n> > [!WARNING]\n> > Three")
+
+      expect(errors).to eq([])
+    end
+  end
+
+  describe 'unsupported markdown' do
+    {
+      'an inline HTML tag' => ['One<br>two', ['`<br>`: raw HTML is not supported']],
+      'an HTML link' => ['<a href="missing.md">x</a>', ['`<a href="missing.md">`: raw HTML is not supported', '`</a>`: raw HTML is not supported']],
+      'an HTML block' => ["<div>\nText\n</div>", ['`<div>`: raw HTML is not supported']],
+      'a code fence' => ["```ruby\nputs 1\n```", ['code fences are not supported']],
+      'a code fence with a blank line in it' => ["```\none\n\ntwo\n```", ['code fences are not supported']],
+      'a code fence made of tildes' => ["~~~\none\n~~~", ['code fences are not supported']],
+      'a bulleted list with no blank line before it' => ["Text:\n- One\n- Two", ['a list needs a blank line before it']],
+      'a numbered list with no blank line before it' => ["Text:\n1. One\n2. Two", ['a list needs a blank line before it']],
+      'a list right after a callout marker' => ["> [!NOTE]\n> - One", ['a list needs a blank line before it']],
+      'a link whose reference is not defined' => ['See [x][nope].', ['link `[x][nope]`: its reference is not defined']],
+    }.each do |name, (body, problems)|
+      it "rejects #{name}" do
+        write_entry('a/b.md', body: body)
+
+        expect(errors).to match_array(problems.map { |problem| "kb/a/b.md: #{problem}" })
+      end
+    end
+
+    {
+      'the same syntax shown as inline code' => 'Write `<br>`, `[x][y]` or ```a```.',
+      'a comparison' => 'When a < b and c > d.',
+      'an address in angle brackets' => 'See <https://example.com>.',
+      'a nested list' => "Text:\n\n- One\n    - Two\n    - Three\n- Four",
+      'a wrapped line that starts with a number' => "It changed in\n2024. Nothing else did.",
+      'a callout with a list after a blank line' => "> [!NOTE]\n> Text\n>\n> - One",
+    }.each do |name, body|
+      it "accepts #{name}" do
+        write_entry('a/b.md', body: body)
+
+        expect(errors).to eq([])
+      end
+    end
   end
 end
