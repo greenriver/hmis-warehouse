@@ -114,21 +114,17 @@ class ProjectGroupsController < ApplicationController
 
   def update
     begin
+      # The group is a warehouse record, access is saved in the app database too; both must roll back together
       project_group_source.transaction do
-        @project_group.assign_attributes(name: group_params[:name], notes: group_params[:notes])
-        filter = ::Filters::ProjectGroupFilter.new(user_id: current_user.id, project_type_numbers: []).update(filter_params)
-        filter.coc_codes = []
-        limit_selections_to_offered(filter)
-        @project_group.options = filter.to_h
-        @project_group.save!
-        @project_group.maintain_projects!
-        # START_ACL remove when ACL transition complete
-        users = user_params[:users]&.reject(&:empty?)
-        @project_group.update_access(users.map(&:to_i)) if users.present?
-        # END_ACL
-        if user_params.key?(:editor_ids)
-          user_ids = user_params[:editor_ids]&.reject(&:empty?)&.map(&:to_i)
-          @project_group.replace_access(User.where(id: user_ids).to_a, scope: :editor) if user_ids.present?
+        ApplicationRecord.transaction do
+          @project_group.assign_attributes(name: group_params[:name], notes: group_params[:notes])
+          filter = ::Filters::ProjectGroupFilter.new(user_id: current_user.id, project_type_numbers: []).update(filter_params)
+          filter.coc_codes = []
+          limit_selections_to_offered(filter)
+          @project_group.options = filter.to_h
+          @project_group.save!
+          @project_group.maintain_projects!
+          apply_submitted_access
         end
       end
     rescue ActiveRecord::RecordInvalid => e
@@ -137,7 +133,34 @@ class ProjectGroupsController < ApplicationController
       render action: :edit
       return
     end
-    respond_with(@project_group, location: edit_project_group_path)
+    User.clear_cached_permissions
+    respond_with(@project_group, location: location_after_update)
+  end
+
+  # A list whose key is absent is left alone and an empty list removes everyone
+  private def apply_submitted_access
+    # START_ACL remove when ACL transition complete
+    if user_params.key?(:users)
+      # The form offers All Project Groups, which must always contain every group
+      all_project_groups = AccessGroup.system_group(:project_groups)
+      @project_group.update_access(clean_ids(user_params[:users]) | [all_project_groups.id])
+    end
+    # END_ACL
+    return unless user_params.key?(:editor_ids)
+
+    @project_group.replace_access(User.active.not_system.where(id: clean_ids(user_params[:editor_ids])).to_a, scope: :editor)
+  end
+
+  # Permissions memoized on current_user predate any access change made by this request
+  private def location_after_update
+    user = User.find(current_user.id)
+    if project_group_source.editable_by(user).exists?(@project_group.id)
+      edit_project_group_path(@project_group)
+    elsif user.can_edit_some_project_groups?
+      project_groups_path
+    else
+      user.my_root_path
+    end
   end
 
   def destroy

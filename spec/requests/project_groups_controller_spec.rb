@@ -369,7 +369,7 @@ RSpec.describe ProjectGroupsController, type: :request do
             data_source_ids: [other_data_source.id].map(&:to_s),
             excluded_project_ids: [excluded_hidden_project.id].map(&:to_s),
             project_group_ids: [project_group_2.id].map(&:to_s),
-            users: [''],
+            users: ['', *assigned_group.access_group_ids.map(&:to_s)],
             editor_ids: [restricted_user.id.to_s],
           }
         end
@@ -809,6 +809,113 @@ RSpec.describe ProjectGroupsController, type: :request do
       text = Nokogiri::HTML(response.body).css('td.reports').text
       expect(text).to match(/CoC Codes\s*XX-500/)
       expect(text).to match(/Excluded CoC Codes\s*XX-501/)
+    end
+  end
+
+  describe 'changing who has access' do
+    let!(:editor) { create(:user) }
+    let(:all_project_groups) { AccessGroup.system_group(:project_groups) }
+
+    before do
+      AccessGroup.maintain_system_groups(group: :project_groups)
+      project_group.replace_access([editor], scope: :editor)
+      project_group.update_access([editor.access_group.id, all_project_groups.id])
+    end
+
+    def save_group(**access)
+      patch project_group_path(project_group), params: { filters: { name: 'Test Group', notes: '' }.merge(access) }
+    end
+
+    def saved_editor_ids
+      GrdaWarehouse::ProjectGroup.find(project_group.id).editable_access_control.user_ids
+    end
+
+    def saved_access_group_ids
+      GrdaWarehouse::ProjectGroup.find(project_group.id).access_group_ids
+    end
+
+    it 'removes the access both fields grant when they are cleared, except All Project Groups' do
+      save_group(users: [''], editor_ids: [''])
+
+      expect(response).to redirect_to(edit_project_group_path(project_group))
+      expect(saved_editor_ids).to be_empty
+      expect(saved_access_group_ids).to contain_exactly(all_project_groups.id)
+    end
+
+    it 'leaves access alone when the fields are not submitted' do
+      save_group
+
+      expect(saved_editor_ids).to contain_exactly(editor.id)
+      expect(saved_access_group_ids).to contain_exactly(editor.access_group.id, all_project_groups.id)
+    end
+
+    it 'records the removal of the cleared access group only' do
+      removed = PaperTrailHelper.with_paper_trail do
+        save_group(users: [''])
+        GrdaWarehouse::Version.where(item_type: 'GrdaWarehouse::GroupViewableEntity', event: 'destroy').map { |version| version.object['access_group_id'] }
+      end
+
+      expect(removed).to contain_exactly(editor.access_group.id)
+    end
+
+    it 'adds only active users as editors' do
+      new_editor = create(:user)
+      inactive_user = create(:user, active: false)
+
+      save_group(editor_ids: [new_editor.id.to_s, inactive_user.id.to_s])
+
+      expect(saved_editor_ids).to contain_exactly(new_editor.id)
+    end
+
+    it 'keeps both kinds of access when granting new access fails' do
+      new_editor = create(:user)
+      allow_any_instance_of(UserGroup).to receive(:add).and_raise(ArgumentError, 'grant failed')
+
+      expect do
+        save_group(users: [''], editor_ids: [new_editor.id.to_s])
+      end.to raise_error(ArgumentError, 'grant failed')
+
+      expect(saved_editor_ids).to contain_exactly(editor.id)
+      expect(saved_access_group_ids).to contain_exactly(editor.access_group.id, all_project_groups.id)
+    end
+
+    it 'clears cached permissions after the removal is committed' do
+      databases = [ApplicationRecord, GrdaWarehouseBase]
+      open_before = databases.map { |database| database.connection.open_transactions }
+      at_clear = []
+      allow(User).to receive(:clear_cached_permissions).and_wrap_original do |original|
+        at_clear << { open: databases.map { |database| database.connection.open_transactions }, editors: UserGroupMember.where(user_id: editor.id).count }
+        original.call
+      end
+
+      save_group(editor_ids: [''])
+
+      expect(at_clear.last).to eq(open: open_before, editors: 0)
+    end
+
+    context 'when an assigned editor removes their own access' do
+      it 'sends a legacy user to the list' do
+        assigned_editor = create(:user)
+        assigned_editor.legacy_roles << create(:role, can_edit_assigned_project_groups: true)
+        project_group.update_access([assigned_editor.access_group.id])
+        sign_in assigned_editor
+
+        save_group(users: [''])
+
+        expect(response).to redirect_to(project_groups_path)
+        expect(saved_access_group_ids).to contain_exactly(all_project_groups.id)
+      end
+
+      it 'sends an ACL user who can no longer edit any group to their home page' do
+        assigned_editor = create(:acl_user)
+        project_group.replace_access([assigned_editor], scope: :editor)
+        sign_in assigned_editor
+
+        save_group(editor_ids: [''])
+
+        expect(response).to redirect_to(User.find(assigned_editor.id).my_root_path)
+        expect(saved_editor_ids).to be_empty
+      end
     end
   end
 
