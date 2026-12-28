@@ -170,6 +170,13 @@ RSpec.describe SandboxMode::Scrubber do
       expect(hmis.reload.base_url).to be_nil
     end
 
+    it 'clears external ID link templates and reports the types' do
+      type = create(:external_id_type, url_template: 'https://partner.example/c/{value}')
+
+      expect(result['external_id_types']).to eq(1)
+      expect(type.reload.url_template).to be_nil
+    end
+
     it 'replaces public report S3 credentials and bucket, and training logins, with decryptable placeholders' do
       settings = PublicReports::Setting.create!(s3_bucket: 'live-bucket', s3_access_key_id: 'live-key', s3_secret: 'live-secret')
       lms = Talentlms::Config.new(subdomain: 'partner', api_key: 'live').tap { |config| config.save!(validate: false) }

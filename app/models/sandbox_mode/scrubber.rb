@@ -72,6 +72,7 @@ class SandboxMode::Scrubber
     scrub(result, 'bo_configs', Bo::Config, secrets: [:pass], url: nil, server: nil, user: nil)
     scrub(result, 'hmis_supplemental_data_sets', HmisSupplemental::DataSet, sync_enabled: false)
     scrub(result, 'external_hmis_configurations', GrdaWarehouse::ExternalHmisConfiguration, base_url: nil)
+    scrub(result, 'external_id_types', HmisExternalApis::ExternalIdType, url_template: nil)
     scrub(result, 'talentlms_configs', Talentlms::Config, secrets: [:api_key], subdomain: nil)
     scrub(result, 'public_report_settings', PublicReports::Setting, secrets: [:s3_access_key_id, :s3_secret], s3_bucket: nil)
     scrub(result, 'talentlms_logins', Talentlms::Login, secrets: [:password])
