@@ -505,7 +505,12 @@ RSpec.describe Hmis::GraphqlController, type: :request do
       context 'when a resolver reports an error during a field search' do
         before do
           allow_any_instance_of(Types::HmisSchema::Client).to receive(:external_ids) do
-            Sentry.capture_exception(RuntimeError.new('resolver reported an error'))
+            # Raised, so the report has a stack trace
+            begin
+              raise 'resolver reported an error'
+            rescue RuntimeError => e
+              Sentry.capture_exception(e)
+            end
             []
           end
         end
@@ -529,6 +534,7 @@ RSpec.describe Hmis::GraphqlController, type: :request do
           expect(response.status).to eq(200), result.inspect
           expect(result.dig('data', 'clientSearch', 'nodes').map { |node| node['id'] }).to eq([named_client.id.to_s])
           expect_one_report_without(first_name, last_name, error: 'resolver reported an error')
+          expect(sentry_events.sole.exception.values.first.stacktrace&.frames).to be_present
         end
 
         # The search box takes the last four digits, but accepts more
@@ -555,6 +561,7 @@ RSpec.describe Hmis::GraphqlController, type: :request do
 
             expect(result.dig('data', 'clientSearch', 'nodes').map { |node| node['id'] }).to eq([named_client.id.to_s])
             expect_one_report_without(first_name, last_name, dob.iso8601, dob.strftime('%m/%d/%Y'), ssn, error: 'resolver reported an error')
+            expect(sentry_events.sole.exception.values.first.stacktrace&.frames).to be_present
             expect(sentry_payload).not_to match(/(?<![\h.])#{ssn.last(4)}(?!\h)/)
 
             expect(sentry_events.sole.request.headers['X-Hmis-Client-Id']).to eq(named_client.id.to_s)

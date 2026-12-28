@@ -632,6 +632,13 @@ RSpec.describe Hmis::Hud::Enrollment, type: :model do
       expect(search('HH12345')).to contain_exactly(record, held)
     end
 
+    it 'returns the record ID match and the holder of an MCI ID equal to the primary key' do
+      create(:mci_external_id, source: holder, value: record.id.to_s, remote_credential: create(:ac_hmis_mci_credential))
+      held = create(:hmis_hud_enrollment, data_source: ds1, project: p1, client: holder)
+
+      expect(search(record.id.to_s)).to contain_exactly(record, held)
+    end
+
     it 'omits an external ID holder outside the starting scope' do
       holder_enrollment(record.id.to_s, project: p2)
 

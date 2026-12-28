@@ -282,6 +282,14 @@ RSpec.describe Hmis::Ce::Referral, type: :model do
         expect(scope.pluck(:id)).to contain_exactly(referral1.id, referral2.id)
       end
 
+      it 'returns the referrals of the client holding the referral ID as an MCI ID' do
+        create(:mci_external_id, source: client3, value: referral1.id.to_s, remote_credential: create(:ac_hmis_mci_credential))
+
+        scope = Hmis::Ce::Referral.where(id: [referral1.id, referral3.id]).matching_search_term(referral1.id.to_s)
+
+        expect(scope.pluck(:id)).to contain_exactly(referral1.id, referral3.id)
+      end
+
       it 'omits a referral of the holder outside the starting scope' do
         starting_scope = Hmis::Ce::Referral.where(id: [referral1.id, referral3.id])
 
