@@ -28709,6 +28709,41 @@ ALTER SEQUENCE public.external_hmis_configurations_id_seq OWNED BY public.extern
 
 
 --
+-- Name: external_id_types; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.external_id_types (
+    id bigint NOT NULL,
+    namespace character varying NOT NULL,
+    data_source_id bigint NOT NULL,
+    label character varying NOT NULL,
+    url_template character varying,
+    "position" integer NOT NULL,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL
+);
+
+
+--
+-- Name: external_id_types_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.external_id_types_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: external_id_types_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.external_id_types_id_seq OWNED BY public.external_id_types.id;
+
+
+--
 -- Name: external_ids; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -57793,6 +57828,13 @@ ALTER TABLE ONLY public.external_hmis_configurations ALTER COLUMN id SET DEFAULT
 
 
 --
+-- Name: external_id_types id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.external_id_types ALTER COLUMN id SET DEFAULT nextval('public.external_id_types_id_seq'::regclass);
+
+
+--
 -- Name: external_ids id; Type: DEFAULT; Schema: public; Owner: -
 --
 
@@ -64567,6 +64609,14 @@ ALTER TABLE ONLY public.exports
 
 ALTER TABLE ONLY public.external_hmis_configurations
     ADD CONSTRAINT external_hmis_configurations_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: external_id_types external_id_types_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.external_id_types
+    ADD CONSTRAINT external_id_types_pkey PRIMARY KEY (id);
 
 
 --
@@ -216953,6 +217003,20 @@ CREATE INDEX index_external_hmis_configurations_on_data_source_id ON public.exte
 
 
 --
+-- Name: index_external_id_types_on_data_source_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_external_id_types_on_data_source_id ON public.external_id_types USING btree (data_source_id);
+
+
+--
+-- Name: index_external_id_types_on_namespace; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_external_id_types_on_namespace ON public.external_id_types USING btree (namespace);
+
+
+--
 -- Name: index_external_ids_on_external_request_log_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -360105,6 +360169,14 @@ ALTER TABLE ONLY public.contact_alert_subscriptions
 
 
 --
+-- Name: external_id_types fk_rails_e395bbbf6a; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.external_id_types
+    ADD CONSTRAINT fk_rails_e395bbbf6a FOREIGN KEY (data_source_id) REFERENCES public.data_sources(id);
+
+
+--
 -- Name: hmis_workspaces fk_rails_e480cf55b3; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -360223,6 +360295,7 @@ ALTER TABLE ONLY public.continuum_semi_annual_performance_approvals
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261228120000'),
 ('20261210120000'),
 ('20261204120000'),
 ('20261124140000'),

@@ -72,6 +72,7 @@ class SandboxMode::Scrubber
     scrub(result, 'bo_configs', Bo::Config, secrets: [:pass], url: nil, server: nil, user: nil)
     scrub(result, 'hmis_supplemental_data_sets', HmisSupplemental::DataSet, sync_enabled: false)
     scrub(result, 'external_hmis_configurations', GrdaWarehouse::ExternalHmisConfiguration, base_url: nil)
+    scrub(result, 'external_id_types', HmisExternalApis::ExternalIdType, url_template: nil)
     scrub(result, 'talentlms_configs', Talentlms::Config, secrets: [:api_key], subdomain: nil)
     scrub(result, 'public_report_settings', PublicReports::Setting, secrets: [:s3_access_key_id, :s3_secret], s3_bucket: nil)
     scrub(result, 'talentlms_logins', Talentlms::Login, secrets: [:password])
@@ -107,6 +108,8 @@ class SandboxMode::Scrubber
     presign = AppConfigProperty.where(key: 'external_forms/presign_url').update_all(value: 'https://sandbox.invalid/')
     recaptcha = AppConfigProperty.where(key: 'external_forms/recaptcha_key').delete_all
     result['app_config_properties'] = presign + recaptcha
+    # Versions hold copies of the values replaced above
+    result['app_config_property_versions'] = GrPaperTrail::Version.where(item_type: AppConfigProperty.sti_name).delete_all
     result['delayed_jobs'] = Delayed::Job.delete_all
     scrub(result, 'idp_service_configs', Idp::ServiceConfig, manage_users: false)
   end

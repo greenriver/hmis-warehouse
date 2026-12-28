@@ -113,7 +113,8 @@ module Hmis::Ce
       # If it's a possible PK, check if it's a Referral primary key
       if possibly_pk?(search_term)
         matching_referrals = where(id: search_term.to_i)
-        return matching_referrals if matching_referrals.exists?
+        # A term can be both a record ID and another client's external ID
+        return matching_referrals.or(where(client_id: Hmis::Hud::Client.client_ids_for_external_id(search_term))) if matching_referrals.exists?
       end
 
       # Search by client name

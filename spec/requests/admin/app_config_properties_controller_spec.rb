@@ -109,13 +109,12 @@ RSpec.describe Admin::AppConfigPropertiesController, type: :request do
     end
 
     context 'with invalid attributes' do
-      let(:invalid_attrs) { { key: '' } } # Key is required and disabled in form but let's test controller validation
+      it 'shows the JSON error on the form and keeps the stored value' do
+        expect do
+          patch admin_app_config_property_path(property), params: { app_config_property: { value_input: '{' } }
+        end.not_to(change { property.reload.value })
 
-      it 'does not update the app config property key' do
-        original_key = property.key
-        patch admin_app_config_property_path(property), params: { app_config_property: invalid_attrs }
-        property.reload
-        expect(property.key).to eq(original_key)
+        expect(response.body).to include('is not valid JSON')
       end
     end
   end
@@ -137,6 +136,48 @@ RSpec.describe Admin::AppConfigPropertiesController, type: :request do
     it 'redirects to index' do
       delete admin_app_config_property_path(property)
       expect(response).to redirect_to(admin_app_config_properties_path)
+    end
+  end
+
+  describe 'change history' do
+    let!(:property) { create(:app_config_property) }
+
+    before do
+      PaperTrail.enabled = true
+      setup_access_control(user, role, no_data_source_collection)
+      sign_in user
+    end
+
+    after { PaperTrail.enabled = false }
+
+    def latest_version(property_id)
+      GrPaperTrail::Version.where(item_type: 'AppConfigProperty', item_id: property_id).order(:id).last
+    end
+
+    it 'records the admin and the new value of a created property' do
+      post admin_app_config_properties_path, params: { app_config_property: { key: 'new_key', value_input: '{"foo": "bar"}' } }
+
+      version = latest_version(AppConfigProperty.find_by!(key: 'new_key').id)
+      expect(version).to have_attributes(event: 'create', whodunnit: user.id.to_s)
+      expect(version.changeset).to include('key' => [nil, 'new_key'], 'value' => [nil, { 'foo' => 'bar' }])
+    end
+
+    it 'records the admin and the old and new values of an updated property' do
+      old_value = property.value
+
+      patch admin_app_config_property_path(property), params: { app_config_property: { value_input: '{"updated": true}' } }
+
+      version = latest_version(property.id)
+      expect(version).to have_attributes(event: 'update', whodunnit: user.id.to_s)
+      expect(version.changeset['value']).to eq([old_value, { 'updated' => true }])
+    end
+
+    it 'records the admin and the old value of a deleted property' do
+      delete admin_app_config_property_path(property)
+
+      version = latest_version(property.id)
+      expect(version).to have_attributes(event: 'destroy', whodunnit: user.id.to_s)
+      expect(version.reify).to have_attributes(key: property.key, value: property.value)
     end
   end
 end
