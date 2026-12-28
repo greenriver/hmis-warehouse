@@ -15,6 +15,8 @@ module HmisExternalApis
 
         included do
           has_many :external_ids, class_name: 'HmisExternalApis::ExternalId', as: :source, dependent: :destroy
+          # ID types of the client's data source
+          has_many :external_id_types, -> { order(:position, :id) }, class_name: 'HmisExternalApis::ExternalIdType', primary_key: :data_source_id, foreign_key: :data_source_id
           has_many :external_referral_household_members, class_name: 'HmisExternalApis::AcHmis::ReferralHouseholdMember', dependent: :destroy, inverse_of: :client
           has_many :ac_hmis_mci_ids,
                    -> { where(namespace: HmisExternalApis::AcHmis::Mci::SYSTEM_ID) },
@@ -46,12 +48,55 @@ module HmisExternalApis
 
           # Used by ClientSearch concern
           def self.search_by_external_id(where, text)
-            eid_t = HmisExternalApis::ExternalId.arel_table
-            matches_external_value = eid_t[:source_type].eq(sti_name).and(eid_t[:value].eq(text))
-            client_ids = HmisExternalApis::ExternalId.where(matches_external_value).pluck(:source_id)
+            client_ids = client_ids_for_external_id(text)
             return where unless client_ids.any?
 
             where.or(arel_table[:id].in(client_ids))
+          end
+
+          # IDs of clients in the current relation that hold text as an external ID.
+          # Lookups use hash conditions so the value stays a bound parameter, out of logged SQL.
+          #
+          # @param text [String] search term
+          # @param include_mci [Boolean] also match the MCI namespaces, for alphanumeric terms when MCI is enabled
+          # @return [Array<Integer>]
+          def self.client_ids_for_external_id(text, include_mci: true)
+            ids = client_ids_for_configured_external_id(text)
+            ids |= client_ids_for_mci_external_id(text) if include_mci
+            ids
+          end
+
+          # A configured namespace matches only clients in its type's data source.
+          # A failed type lookup raises: leaving out ID matches would make an existing client look
+          # absent, and staff could create a duplicate.
+          #
+          # The case variants keep the lookup on the plain indexes on external_ids.value; comparing LOWER(value) would
+          # need its own index. uidx_external_id_ns_value is case-sensitive, so two clients can hold values that differ
+          # only by case.
+          private_class_method def self.client_ids_for_configured_external_id(text)
+            data_source_ids = HmisExternalApis::ExternalIdType.pluck(:namespace, :data_source_id).to_h
+            return [] if data_source_ids.empty?
+
+            matches = HmisExternalApis::ExternalId.
+              where(source_type: sti_name, namespace: data_source_ids.keys, value: [text, text.upcase, text.downcase].uniq).
+              pluck(:namespace, :source_id)
+            return [] if matches.empty?
+
+            allowed = matches.to_set { |namespace, client_id| [client_id, data_source_ids.fetch(namespace)] }
+            all.where(id: matches.map(&:last)).pluck(:id, :data_source_id).
+              filter_map { |pair| pair.first if allowed.include?(pair) }.
+              uniq
+          end
+
+          private_class_method def self.client_ids_for_mci_external_id(text)
+            return [] unless text.match?(/\A[[[:alnum:]]-]+\z/) && HmisExternalApis::AcHmis::Mci.enabled?
+
+            client_ids = HmisExternalApis::ExternalId.
+              where(source_type: sti_name, namespace: HmisExternalApis::ExternalId::MCI_NAMESPACES, value: text).
+              pluck(:source_id)
+            return [] if client_ids.empty?
+
+            all.where(id: client_ids).pluck(:id).uniq
           end
 
           def mci_cleared?
