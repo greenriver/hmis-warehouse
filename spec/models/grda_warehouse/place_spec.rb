@@ -39,7 +39,7 @@ RSpec.describe GrdaWarehouse::Place, type: :model do
 
   describe '.geocode' do
     it 'sends the joined address, limited to the US and its territories, for storage' do
-      client.stub_responses(:geocode, result_items: [street_item])
+      client.stub_responses(:geocode, pricing_bucket: 'Stored', result_items: [street_item])
 
       described_class.geocode('1 Main St', 'Boston', 'MA', '02101')
 
@@ -53,7 +53,7 @@ RSpec.describe GrdaWarehouse::Place, type: :model do
     end
 
     it 'leaves out blank parts of the address' do
-      client.stub_responses(:geocode, result_items: [street_item])
+      client.stub_responses(:geocode, pricing_bucket: 'Stored', result_items: [street_item])
 
       described_class.geocode(nil, '', 'MA', '02101')
 
@@ -66,7 +66,7 @@ RSpec.describe GrdaWarehouse::Place, type: :model do
     end
 
     it 'presents the result in the formats the places table stores' do
-      client.stub_responses(:geocode, result_items: [street_item])
+      client.stub_responses(:geocode, pricing_bucket: 'Stored', result_items: [street_item])
 
       result = described_class.geocode('1 Main St', 'Boston', 'MA', '02101')
 
@@ -78,20 +78,20 @@ RSpec.describe GrdaWarehouse::Place, type: :model do
     end
 
     it 'uses a box around the point when the result has no map view' do
-      client.stub_responses(:geocode, result_items: [street_item.except(:map_view)])
+      client.stub_responses(:geocode, pricing_bucket: 'Stored', result_items: [street_item.except(:map_view)])
 
       expect(described_class.geocode('1 Main St', nil, nil, nil).boundingbox).to eq(['42.3601', '42.3601', '-71.0589', '-71.0589'])
     end
 
     it 'keeps only the 5-digit ZIP when the result has a ZIP+4' do
       item = street_item.deep_merge(address: { postal_code: '02101-1234' })
-      client.stub_responses(:geocode, result_items: [item])
+      client.stub_responses(:geocode, pricing_bucket: 'Stored', result_items: [item])
 
       expect(described_class.geocode('1 Main St', nil, nil, nil).postal_code).to eq('02101')
     end
 
     it 'returns nil when nothing matches' do
-      client.stub_responses(:geocode, result_items: [])
+      client.stub_responses(:geocode, pricing_bucket: 'Stored', result_items: [])
 
       expect(described_class.geocode(nil, nil, nil, '00000')).to be_nil
       expect(paused?).to be(false)
@@ -176,7 +176,7 @@ RSpec.describe GrdaWarehouse::Place, type: :model do
 
   describe '.lookup' do
     it 'saves a new place from the result' do
-      client.stub_responses(:geocode, result_items: [street_item])
+      client.stub_responses(:geocode, pricing_bucket: 'Stored', result_items: [street_item])
 
       place = described_class.lookup(query: '1 Main St, Boston, MA 02101')
 
@@ -190,7 +190,7 @@ RSpec.describe GrdaWarehouse::Place, type: :model do
     end
 
     it 'returns bounds through lookup_lat_lon even when the result has no map view, so callers show the pin' do
-      client.stub_responses(:geocode, result_items: [street_item.except(:map_view)])
+      client.stub_responses(:geocode, pricing_bucket: 'Stored', result_items: [street_item.except(:map_view)])
 
       lat, lon, bounds = described_class.lookup_lat_lon(postalcode: '02101')
 
@@ -199,7 +199,7 @@ RSpec.describe GrdaWarehouse::Place, type: :model do
     end
 
     it 'pads a short zip code before looking it up' do
-      client.stub_responses(:geocode, result_items: [street_item])
+      client.stub_responses(:geocode, pricing_bucket: 'Stored', result_items: [street_item])
 
       described_class.lookup(postalcode: '2101')
 
@@ -207,7 +207,7 @@ RSpec.describe GrdaWarehouse::Place, type: :model do
     end
 
     it 'uses the saved place without calling AWS again' do
-      client.stub_responses(:geocode, result_items: [street_item])
+      client.stub_responses(:geocode, pricing_bucket: 'Stored', result_items: [street_item])
       described_class.lookup(postalcode: '02101')
       described_class.instance_variable_set(:@places, nil)
 
@@ -224,7 +224,7 @@ RSpec.describe GrdaWarehouse::Place, type: :model do
     end
 
     it 'still returns saved places while geocoding is paused' do
-      client.stub_responses(:geocode, result_items: [street_item])
+      client.stub_responses(:geocode, pricing_bucket: 'Stored', result_items: [street_item])
       saved = described_class.lookup(postalcode: '02101')
       described_class.instance_variable_set(:@places, nil)
       Rails.cache.write(described_class::GEOCODING_PAUSE_KEY, true, expires_in: 1.hour)

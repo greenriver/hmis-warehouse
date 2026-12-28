@@ -25,8 +25,12 @@ RSpec.describe CustomImportsBostonCommunityOfOrigin::ImportFile, type: :model do
       Aws::GeoPlaces::Client.new(
         stub_responses: {
           geocode: {
+            pricing_bucket: 'Stored',
             result_items: [
               {
+                place_id: 'allston',
+                place_type: 'PostalCode',
+                title: '02134, Boston, MA, United States',
                 position: [-71.1, 42.3],
                 map_view: [-71.2, 42.2, -71.0, 42.4],
                 address: { locality: 'Boston', region: { name: 'Massachusetts' }, postal_code: '02134' },
@@ -67,7 +71,11 @@ RSpec.describe CustomImportsBostonCommunityOfOrigin::ImportFile, type: :model do
         expect(e2.reload.client_location).to be_nil
 
         Rails.cache.clear
-        geo_places_client.stub_responses(:geocode, result_items: [{ position: [-72.5, 42.9], map_view: [-72.6, 42.8, -72.4, 43.0] }])
+        geo_places_client.stub_responses(
+          :geocode,
+          pricing_bucket: 'Stored',
+          result_items: [{ place_id: 'brattleboro', place_type: 'PostalCode', title: '05301, Brattleboro, VT, United States', position: [-72.5, 42.9], map_view: [-72.6, 42.8, -72.4, 43.0] }],
+        )
         GrdaWarehouse::Hud::Enrollment.maintain_location_histories
 
         expect(e2.reload.client_location.lat).to eq(42.9)
@@ -77,6 +85,8 @@ RSpec.describe CustomImportsBostonCommunityOfOrigin::ImportFile, type: :model do
         config = GrdaWarehouse::CustomImports::Config.create(data_source_id: wc.source.data_source_id)
         importer = CustomImportsBostonCommunityOfOrigin::ImportFile.create!(config: config, summary: [])
         import(importer, 'locations.csv')
+        # The fixture's client ids only match the PersonalID sequence when this runs first
+        importer.rows.update_all(personal_id: wc.source.personal_id)
         geo_places_client.stub_responses(:geocode, 'AccessDeniedException')
 
         importer.class.process_locations
