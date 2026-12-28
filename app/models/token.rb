@@ -6,6 +6,10 @@
 
 # frozen_string_literal: true
 
+# Used to generate a link in a "note added" email. TokensController redirects /tokens/:token to `path`.
+# This is not a credential: the recipient must still sign in and have access to the page.
+#
+# Links stop working one month after creation, or at `expires_at` if that is sooner.
 class Token < ApplicationRecord
 
   # initially make tokens valid for one month
