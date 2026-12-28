@@ -212,7 +212,8 @@ class Hmis::Hud::Enrollment < Hmis::Hud::Base
     return record_matches if holder_ids.empty?
 
     holder_enrollments = Hmis::Hud::Enrollment.joins(:client).where(Hmis::Hud::Client.arel_table[:id].in(holder_ids))
-    record_matches.or(where(id: holder_enrollments.select(:id)))
+    # Pluck: a subquery inside the OR makes PostgreSQL scan the whole table
+    record_matches.or(where(id: holder_enrollments.pluck(:id)))
   end
 
   # @param search_term [String] stripped search term
