@@ -33,6 +33,10 @@ class SentryEventFilter
   OPTION_KEY = /(?:\A|_|[a-z0-9])(?:role|type|sort|order|direction|status)(?:e?s)?\z/i
   OPTION_KEYS = [*ROUTING_KEYS, *PAGE_KEYS, 'query', 'commit', 'button', '_method', 'utf8', 'authenticity_token'].freeze
 
+  # The sampling context keys sentry-ruby sets, apart from the transaction name. Any other key comes
+  # from the incoming baggage header.
+  SAMPLING_KEYS = ['trace_id', 'sample_rate', 'sample_rand', 'sampled', 'environment', 'release', 'public_key', 'org_id'].freeze
+
   # Where Rack and Rails keep the params they have parsed. The first holds all of them.
   ALL_PARAMS = 'action_dispatch.request.parameters'
   PARTIAL_PARAMS = ['action_dispatch.request.query_parameters', 'action_dispatch.request.request_parameters'].freeze
@@ -77,7 +81,7 @@ class SentryEventFilter
     hint[HINT_KEY] = submitted_terms(params)
     event
   rescue StandardError => e
-    Rails.logger.error("SentryEventFilter failed: #{e.class}")
+    log_failure(e)
     reduce(event)
     event
   end
@@ -88,12 +92,17 @@ class SentryEventFilter
   rescue StandardError => e
     # An error raised here would lose the report and could not itself be reported, so send what is
     # known to be safe instead.
-    Rails.logger.error("SentryEventFilter failed: #{e.class}")
+    log_failure(e)
     reduce(event)
     event
   end
 
   private
+
+  # The error message is left out, because it can quote the event
+  def log_failure(error)
+    Rails.logger.error("SentryEventFilter failed: #{error.class} #{error.backtrace&.first}")
+  end
 
   def filter_event(event, request_terms)
     text = SentryTextFilter.new(sql_filter: @sql_filter, terms: request_terms | submitted_terms(event_params(event)))
@@ -105,11 +114,18 @@ class SentryEventFilter
     event.user = @key_filter.filter(event.user)
     event.transaction = @pattern_filter.call(event.transaction) if event.transaction
     event.fingerprint = clean_value(:fingerprint, event.fingerprint, @pattern_filter, 0)
-    event.dynamic_sampling_context &&= clean_hash(event.dynamic_sampling_context, @pattern_filter)
+    event.dynamic_sampling_context &&= filter_sampling_context(event.dynamic_sampling_context)
     event.breadcrumbs = filter_breadcrumbs(event.breadcrumbs, text) if event.breadcrumbs
     filter_request(event.request) if event.request
     exception_values(event).each { |exception| exception.value = text.call(exception.value.to_s) }
     event.spans = event.spans.map { |span| filter_span(span, text) } if event.respond_to?(:spans)
+  end
+
+  # Values such as public_key pass unchanged, although the key filter matches their names
+  def filter_sampling_context(context)
+    filtered = context.slice(*SAMPLING_KEYS)
+    filtered['transaction'] = @pattern_filter.call(context['transaction']) if context['transaction']
+    filtered
   end
 
   def filter_breadcrumbs(breadcrumbs, text)

@@ -132,6 +132,24 @@ RSpec.describe SentryEventFilter do
     end
   end
 
+  describe 'dynamic sampling context' do
+    it 'keeps the values of the keys the SDK sets, filters the transaction name and drops other keys' do
+      sdk_values = {
+        'trace_id' => 'a' * 32, 'sample_rate' => '1.0', 'sample_rand' => '0.123456', 'sampled' => 'true',
+        'environment' => 'production', 'release' => 'abc123', 'public_key' => 'b' * 32, 'org_id' => '42'
+      }
+      context = sdk_values.merge('transaction' => '/clients?q=Smith', 'user_segment' => 'Smith')
+      event = build_event
+      event.dynamic_sampling_context = context
+
+      result = described_class.new(Rails.application.config.filter_parameters).call(event, {})
+
+      expect(result.dynamic_sampling_context).to eq(sdk_values.merge('transaction' => '/clients'))
+      # The SDK shares the hash with the running request
+      expect(context).to include('transaction' => '/clients?q=Smith', 'user_segment' => 'Smith')
+    end
+  end
+
   describe 'SQL in breadcrumbs' do
     hex = '0123456789abcdef0123456789ABCDEF'
     uuid = '01234567-89ab-cdef-0123-456789abcdef'
@@ -306,21 +324,14 @@ RSpec.describe SentryEventFilter do
   end
 
   describe 'free text' do
+    # The browser filter's test reads the same cases
+    JSON.parse(File.read(File.expand_path('../../fixtures/files/sentry_filter_cases.json', __dir__))).each do |test_case|
+      it "filters SSNs and dates: #{test_case['name']}" do
+        expect(filtered_text(test_case['input'])).to eq(test_case['expected'])
+      end
+    end
+
     {
-      'SSN with dashes' => ['a 900-11-2222.', 'a [FILTERED].'],
-      'SSN with spaces' => ['a 900 11 2222', 'a [FILTERED]'],
-      'SSN with dots' => ['a 900.11.2222', 'a [FILTERED]'],
-      'SSN without separators' => ['ssn=900112222, next', 'ssn=[FILTERED], next'],
-      'ISO date' => ['born 1980-01-02', 'born [FILTERED]'],
-      'US date' => ['born 1/2/1980', 'born [FILTERED]'],
-      'date with slashes that starts with the year' => ['born 1980/1/2, or 1980/01/02', 'born [FILTERED], or [FILTERED]'],
-      'midnight timestamp' => ['born 1980-01-02 00:00:00 UTC', 'born [FILTERED]'],
-      'midnight ISO timestamp' => ['born 1980-01-02T00:00:00.000Z', 'born [FILTERED]'],
-      'long date' => ['born Tue, 01 Jan 1980', 'born [FILTERED]'],
-      'long midnight timestamp' => ['born Tue, 01 Jan 1980 00:00:00.000000000 UTC +00:00', 'born [FILTERED]'],
-      'date range with slashes that starts with the year' => ['1980/01/02..1980/01/03 or 1980/1/2...1980/1/3', '[FILTERED]..[FILTERED] or [FILTERED]...[FILTERED]'],
-      'date that starts with a month name' => ['born Jan  2, 1980, or Mar 17, 1958.', 'born [FILTERED], or [FILTERED].'],
-      'midnight timestamp that starts with a month name' => ['born Jan  2, 1980 12:00 am in Boston', 'born [FILTERED] in Boston'],
       'query string inside a sentence' => ['GET https://api.test/x?q=Smith failed', 'GET https://api.test/x failed'],
       'conditions of a missing record' =>
         [%q(Couldn't find Client with 'id'=5 [WHERE "Client"."LastName" = 'Smith']), %q(Couldn't find Client with 'id'=5 [WHERE "Client"."LastName" = ?])],
@@ -336,13 +347,8 @@ RSpec.describe SentryEventFilter do
       expect(filtered_text("from #{date.to_fs} to #{date.in_time_zone.to_fs}")).to eq('from [FILTERED] to [FILTERED]')
     end
 
-    it 'leaves timestamps, UUIDs, git SHAs, trace ids, record IDs and backtraces unchanged' do
+    it 'leaves backtrace lines unchanged' do
       [
-        '2026-12-23 10:11:12 UTC', '2026-12-23T10:11:12.123456789Z', '2026-12-23 00:00:05', 'Wed, 23 Dec 2026 10:11:12.000000000 UTC +00:00',
-        '01234567-1234-1234-1234-123456789012', '2a61c8d486aa7ffc7386123456789aa2e00a0832', 'client 12345678', 'client 1234567890',
-        '/reports/2026/12/24', 'exports/2026/12/24/clients.csv', '2026/12/24/clients.csv', '2026/12/24 10:11:12 [error] 5#5', '2026/12/24 00:00:05',
-        './2026/12/24', '../2026/12/24', 'v.2026/12/24', '2026/12/23 10:11:12..2026/12/24 10:11:12',
-        'Jan  2, 2026  3:04 pm', 'Jan  2, 2026 12:00 pm', 'Jan  2, 2026 12:01 am', 'Dec 24, 2026 10:11 am',
         "/app/models/client.rb:12:in 'Client#name'", ["/app/models/client.rb:12:in 'Client#name'", "/app/x_20261223.rb:900:in 'block in X#y'"].to_s
       ].each { |text| expect(filtered_text(text)).to eq(text) }
     end
@@ -593,6 +599,19 @@ RSpec.describe SentryEventFilter do
       expect(result.exception.values.first).to have_attributes(type: 'ActiveRecord::StatementInvalid', value: '[FILTERED]')
       expect(result.exception.values.first.stacktrace.frames).not_to be_empty
     end
+
+    it 'logs the error class and where it was raised, without its message' do
+      name = random_name
+      hint = Object.new
+      hint.define_singleton_method(:fetch) { |*| raise ArgumentError, name }
+      logged = []
+      allow(Rails.logger).to receive(:error) { |line| logged << line }
+
+      filter.call(build_event, hint)
+
+      expect(logged).to contain_exactly(start_with("SentryEventFilter failed: ArgumentError #{__FILE__}:"))
+      expect(logged.sole).not_to include(name)
+    end
   end
 
   describe '.install' do
@@ -668,6 +687,19 @@ RSpec.describe SentryEventFilter do
       expect(event.tags).to eq(event_filter: 'failed')
       expect(event.message).to eq('')
       expect(sentry_payload).not_to include(name)
+    end
+
+    it 'logs where reading the request params failed, without the error message' do
+      name = random_name
+      unreadable = Object.new
+      unreadable.define_singleton_method(:to_s) { raise ArgumentError, name }
+      logged = []
+      allow(Rails.logger).to receive(:error) { |line| logged << line }
+
+      capture_in_request('failed', { 'action_dispatch.request.parameters' => { unreadable => 'x' } })
+
+      expect(logged).to include(start_with("SentryEventFilter failed: ArgumentError #{__FILE__}:"))
+      expect(logged.join).not_to include(name)
     end
 
     it 'reads the request once when installed again' do
