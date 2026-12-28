@@ -160,3 +160,9 @@ export const filterEvent = (event) => attempt(
 
 // Returns a filtered copy, or null, which discards the breadcrumb
 export const filterBreadcrumb = (breadcrumb) => attempt(() => filterCrumbFields(breadcrumb), () => null);
+
+export const filterOptions = {
+  beforeSend: filterEvent,
+  beforeSendTransaction: filterEvent,
+  beforeBreadcrumb: filterBreadcrumb,
+};

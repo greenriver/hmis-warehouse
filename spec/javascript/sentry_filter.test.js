@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { describe, test } from 'node:test';
-import { filterBreadcrumb, filterEvent } from '../../app/javascript/lib/sentry_filter.js';
+import { filterBreadcrumb, filterEvent, filterOptions } from '../../app/javascript/lib/sentry_filter.js';
 
 // The Ruby filter's spec reads the same cases
 const cases = JSON.parse(readFileSync(new URL('../fixtures/files/sentry_filter_cases.json', import.meta.url)));
@@ -12,6 +12,25 @@ describe('filterEvent', () => {
       assert.equal(filterEvent({ message: input }).message, expected);
     });
   }
+
+  test('removes a number cut off by "..."', () => {
+    assert.equal(filterEvent({ message: 'a 900-11...' }).message, 'a ...');
+  });
+
+  // The format of Date#toString and Date#toDateString
+  test('removes a date written as weekday, month, day and year', () => {
+    assert.equal(filterEvent({ message: 'born Tue Jan 01 1980' }).message, 'born [FILTERED]');
+  });
+
+  test('removes a midnight timestamp written as weekday, month, day and year', () => {
+    assert.equal(filterEvent({ message: 'born Tue Jan 01 1980 00:00:00 GMT+0000' }).message, 'born [FILTERED]');
+  });
+
+  test('keeps a timestamp written as weekday, month, day and year with a time of day', () => {
+    const message = 'saved Tue Jan 01 1980 10:11:12 GMT+0000';
+
+    assert.equal(filterEvent({ message }).message, message);
+  });
 
   test('filters each part of an event and returns a copy', () => {
     const event = {
@@ -112,5 +131,15 @@ describe('filterBreadcrumb', () => {
     const crumb = { category: 'x', get message() { throw new Error('unreadable'); } };
 
     assert.equal(filterBreadcrumb(crumb), null);
+  });
+});
+
+describe('filterOptions', () => {
+  test('passes events, transactions and breadcrumbs through the filter', () => {
+    assert.deepEqual(filterOptions, {
+      beforeSend: filterEvent,
+      beforeSendTransaction: filterEvent,
+      beforeBreadcrumb: filterBreadcrumb,
+    });
   });
 });
