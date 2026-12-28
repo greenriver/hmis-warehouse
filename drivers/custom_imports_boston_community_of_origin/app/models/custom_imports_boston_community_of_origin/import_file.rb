@@ -99,7 +99,7 @@ module CustomImportsBostonCommunityOfOrigin
           next unless row.client.present? && row.enrollment.present? && row.client.destination_client.present?
 
           lat, lon = location(row)
-          if lat.nil? && ::GrdaWarehouse::Place.geocoding_paused?
+          if lat.nil? && geocodable?(row) && ::GrdaWarehouse::Place.geocoding_paused?
             retry_row_ids << row.id
             next
           end
@@ -144,6 +144,11 @@ module CustomImportsBostonCommunityOfOrigin
       # else
       #
       # end
+    end
+
+    # Whether location(row) has anything to look up
+    def self.geocodable?(row)
+      row.zip_code.present? || row.city.present? || row.state.present?
     end
 
     # Geolocate based on available information.

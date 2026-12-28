@@ -39,6 +39,7 @@ module GrdaWarehouse
       [place.try(:[], 'lat'), place.try(:[], 'lon'), place.try(:[], 'bounds')]
     end
 
+    # country only forms part of the cache key; every search is limited to GEOCODING_COUNTRIES
     def self.lookup(query: nil, city: nil, state: nil, postalcode: nil, country: 'us')
       key = "#{query}/#{city}/#{state}/#{postalcode}/#{country}"
 
@@ -84,7 +85,7 @@ module GrdaWarehouse
       )
     end
 
-    # True for an hour after AWS failed. Batch callers check this after a lookup that returned
+    # True for a while after AWS failed. Batch callers check this after a lookup that returned
     # nothing, so they can retry the record later instead of saving it without coordinates.
     def self.geocoding_paused?
       Rails.cache.read(GEOCODING_PAUSE_KEY).present?
@@ -110,10 +111,16 @@ module GrdaWarehouse
       # AWS rejected this query; other addresses can still be looked up
       Sentry.capture_exception(e)
       nil
-    rescue Aws::GeoPlaces::Errors::ServiceError, Aws::Errors::MissingCredentialsError, Seahorse::Client::NetworkingError => e
-      # Throttling, access denied, an AWS outage or no credentials: stop trying for an hour
+    rescue Aws::GeoPlaces::Errors::ThrottlingException => e
+      # Over the request quota: back off briefly so the client address map recovers soon
       Sentry.capture_exception(e)
-      Rails.cache.write(GEOCODING_PAUSE_KEY, true, expires_in: 1.hours)
+      Rails.cache.write(GEOCODING_PAUSE_KEY, true, expires_in: 2.minutes)
+      nil
+    rescue Aws::Errors::ServiceError, Aws::Errors::MissingCredentialsError, Seahorse::Client::NetworkingError => e
+      # Access denied, an AWS outage, or credentials that can't be loaded (STS errors are
+      # Aws::Errors::ServiceError too): stop trying for an hour
+      Sentry.capture_exception(e)
+      Rails.cache.write(GEOCODING_PAUSE_KEY, true, expires_in: 1.hour)
       nil
     end
 
@@ -129,10 +136,16 @@ module GrdaWarehouse
         @item.position.reverse
       end
 
-      # [south, north, west, east] as strings; Amazon Location gives [west, south, east, north]
+      # [south, north, west, east] as strings; Amazon Location gives [west, south, east, north].
+      # Callers only show a pin when bounds are present, so a result without a map view gets
+      # a box around its point.
       def boundingbox
         west, south, east, north = @item.map_view
-        return if west.nil?
+        if west.nil?
+          lat, lon = coordinates
+          south = north = lat
+          west = east = lon
+        end
 
         [south, north, west, east].map(&:to_s)
       end
@@ -145,8 +158,9 @@ module GrdaWarehouse
         @item.address&.region&.name
       end
 
+      # 5-digit ZIP, to match the zip code shapes places.zipcode joins to (drops any +4)
       def postal_code
-        @item.address&.postal_code
+        @item.address&.postal_code&.first(5)
       end
     end
   end

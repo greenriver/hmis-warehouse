@@ -77,10 +77,17 @@ RSpec.describe GrdaWarehouse::Place, type: :model do
       expect(result.postal_code).to eq('02101')
     end
 
-    it 'returns no bounding box when the result has no map view' do
+    it 'uses a box around the point when the result has no map view' do
       client.stub_responses(:geocode, result_items: [street_item.except(:map_view)])
 
-      expect(described_class.geocode('1 Main St', nil, nil, nil).boundingbox).to be_nil
+      expect(described_class.geocode('1 Main St', nil, nil, nil).boundingbox).to eq(['42.3601', '42.3601', '-71.0589', '-71.0589'])
+    end
+
+    it 'keeps only the 5-digit ZIP when the result has a ZIP+4' do
+      item = street_item.deep_merge(address: { postal_code: '02101-1234' })
+      client.stub_responses(:geocode, result_items: [item])
+
+      expect(described_class.geocode('1 Main St', nil, nil, nil).postal_code).to eq('02101')
     end
 
     it 'returns nil when nothing matches' do
@@ -98,20 +105,39 @@ RSpec.describe GrdaWarehouse::Place, type: :model do
       expect(Sentry).to have_received(:capture_exception).with(instance_of(Aws::GeoPlaces::Errors::ValidationException))
     end
 
-    ['AccessDeniedException', 'ThrottlingException', 'InternalServerException'].each do |error|
+    def paused_after?(duration)
+      travel(duration) { paused? }
+    end
+
+    ['AccessDeniedException', 'InternalServerException'].each do |error|
       it "returns nil and pauses lookups for an hour on #{error}" do
         client.stub_responses(:geocode, error)
 
         expect(described_class.geocode('1 Main St', nil, nil, nil)).to be_nil
-        expect(paused?).to be(true)
+        expect(paused_after?(59.minutes)).to be(true)
+        expect(paused_after?(61.minutes)).to be(false)
       end
     end
 
-    it 'returns nil and pauses lookups for an hour when AWS cannot be reached' do
-      client.stub_responses(:geocode, Seahorse::Client::NetworkingError.new(Errno::ECONNREFUSED.new))
+    it 'pauses lookups for only two minutes when throttled' do
+      client.stub_responses(:geocode, 'ThrottlingException')
 
       expect(described_class.geocode('1 Main St', nil, nil, nil)).to be_nil
       expect(paused?).to be(true)
+      expect(paused_after?(3.minutes)).to be(false)
+    end
+
+    {
+      'AWS cannot be reached' => -> { Seahorse::Client::NetworkingError.new(Errno::ECONNREFUSED.new) },
+      'credentials cannot be found' => -> { Aws::Errors::MissingCredentialsError.new },
+      'credentials cannot be loaded from STS' => -> { Aws::Errors::ServiceError.new(nil, 'Not authorized to perform sts:AssumeRoleWithWebIdentity') },
+    }.each do |failure, build_error|
+      it "returns nil and pauses lookups for an hour when #{failure}" do
+        allow(client).to receive(:geocode).and_raise(build_error.call)
+
+        expect(described_class.geocode('1 Main St', nil, nil, nil)).to be_nil
+        expect(paused_after?(59.minutes)).to be(true)
+      end
     end
 
     it 'skips the request while lookups are paused' do
@@ -161,6 +187,15 @@ RSpec.describe GrdaWarehouse::Place, type: :model do
       expect(place.city).to eq('Boston')
       expect(place.state).to eq('Massachusetts')
       expect(place.zipcode).to eq('02101')
+    end
+
+    it 'returns bounds through lookup_lat_lon even when the result has no map view, so callers show the pin' do
+      client.stub_responses(:geocode, result_items: [street_item.except(:map_view)])
+
+      lat, lon, bounds = described_class.lookup_lat_lon(postalcode: '02101')
+
+      expect([lat, lon]).to eq([42.3601, -71.0589])
+      expect(bounds).to be_present
     end
 
     it 'pads a short zip code before looking it up' do
