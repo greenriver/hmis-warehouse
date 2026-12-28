@@ -56,7 +56,7 @@
   },
   "scripts": {
     "lint": "eslint app/assets/javascripts",
-    "test": "echo \"Error: no test specified\" && exit 1",
+    "test": "node --test 'spec/javascript/*.test.js'",
     "dedup": "yarn-deduplicate -s fewer yarn.lock",
     "build": "esbuild app/javascript/*.* --bundle --sourcemap --outdir=app/assets/builds --public-path=/assets"
   },
