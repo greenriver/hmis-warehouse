@@ -128,6 +128,41 @@ RSpec.describe ClientSearch do
     end
   end
 
+  describe '.text_searcher when a scan card code is also an external ID' do
+    before { allow(HmisEnforcement).to receive(:hmis_enabled?).and_return(true) }
+
+    let!(:card_client) { create(:hmis_hud_client) }
+    let!(:holder) { create(:hmis_hud_client, data_source: card_client.data_source) }
+    let!(:scan_card) { create(:hmis_scan_card_code, client: card_client, value: 'AB123') }
+
+    before do
+      create(:external_id_type, data_source: holder.data_source, namespace: 'legacy_a')
+      create(:legacy_external_id, source: holder, value: 'AB123')
+    end
+
+    it 'returns the scan card client and the external ID holder' do
+      results = Hmis::Hud::Client.text_searcher('AB123', sorted: false)
+
+      expect(results).to contain_exactly(card_client, holder)
+    end
+
+    it 'returns only the external ID holder when the scan card client is outside the scope' do
+      results = Hmis::Hud::Client.where(id: holder.id).text_searcher('AB123', sorted: false)
+
+      expect(results).to contain_exactly(holder)
+    end
+
+    it 'leaves out a client holding the code as an MCI ID' do
+      mci_client = create(:hmis_hud_client, data_source: card_client.data_source)
+      create(:mci_external_id, source: mci_client, value: 'AB123')
+      expect(HmisExternalApis::AcHmis::Mci.enabled?).to eq(true)
+
+      results = Hmis::Hud::Client.text_searcher('AB123', sorted: false)
+
+      expect(results).to contain_exactly(card_client, holder)
+    end
+  end
+
   describe 'warehouse text search with a generated Scan Card code' do
     before { allow(HmisEnforcement).to receive(:hmis_enabled?).and_return(true) }
 

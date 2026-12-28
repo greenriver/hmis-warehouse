@@ -610,6 +610,18 @@ RSpec.describe Hmis::GraphqlController, type: :request do
           expect(found_ids('qz')).to eq([hidden.id])
         end
 
+        it "omits a restricted client holding a visible client's scan card code as an ID" do
+          visible = client_holding(nil, project: p1, last_name: 'Zzcard')
+          create(:hmis_scan_card_code, client: visible, value: 'AB123')
+          restricted = client_holding('AB123', project: p1)
+          restricted.mark_as_restricted!(user: hmis_user)
+
+          expect(found_ids('AB123')).to contain_exactly(visible.id, restricted.id)
+
+          remove_permissions(access_control, :can_view_restricted_clients)
+          expect(found_ids('AB123')).to eq([visible.id])
+        end
+
         context 'for a restricted client' do
           let!(:restricted) { client_holding('SMITH', project: p1).tap { |c| c.mark_as_restricted!(user: hmis_user) } }
           before { create(:legacy_external_id, source: restricted, value: '48481') }

@@ -36,7 +36,10 @@ module ClientSearch
       if alpha_numeric && !numeric_id_search && HmisEnforcement.hmis_enabled?
         matching_scan_card = Hmis::ScanCardCode.active.find_by(value: text)
         if matching_scan_card
-          results = where(sa[:id].eq(matching_scan_card.client_id))
+          client_ids = [matching_scan_card.client_id]
+          # MCI IDs stay out for terms with letters, as in name search
+          client_ids |= client_ids_for_external_id(text, include_mci: false) if respond_to?(:client_ids_for_external_id)
+          results = where(id: client_ids)
           results = results.select(c_t[:id].as('client_id'), Arel.sql('NULL AS score')) if resolve_for_join_query
           return results
         end
