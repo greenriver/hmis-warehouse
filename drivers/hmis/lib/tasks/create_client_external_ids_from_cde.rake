@@ -29,7 +29,7 @@ end
 # Skips and reports:
 # - blank or non-numeric values
 # - elements whose prefix has no namespace
-# - values equal to the client's own SSN, ignoring leading zeros if the SSN has at least 7 digits
+# - values equal to the client's own SSN, ignoring leading zeros if the SSN without them has at least 7 digits
 # - values that already belong to another client in the namespace, or that appear on more than
 #   one client in the source data
 # - clients deleted while the task runs
@@ -142,10 +142,10 @@ class CreateClientExternalIdsFromCde
   end
 
   # A valid SSN doesn't start with 000, so one that lost its leading zeros keeps at least 7 digits.
-  # Shorter ones, such as a masked XXXXX0042, are only compared exactly.
+  # Smaller numbers, such as a masked XXXXX0042 or a zero-padded 000000042, are only compared exactly.
   def own_ssn?(ssn, value)
     digits = ssn.to_s.gsub(/\D/, '')
-    digits == value || (digits.size >= 7 && digits.to_i == value.to_i)
+    digits == value || (digits.to_i >= 1_000_000 && digits.to_i == value.to_i)
   end
 
   # Removes rows inserted by this run whose client is no longer active. Like the inserts, this writes no

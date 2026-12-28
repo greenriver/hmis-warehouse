@@ -235,6 +235,16 @@ RSpec.describe CreateClientExternalIdsFromCde do
     expect(rows).to eq([[other_client.id, 'legacy_a', '00123456']])
   end
 
+  it 'loads a short value that equals a zero-padded SSN without its leading zeros' do
+    client.update_column(:SSN, '000000042')
+    add_value(client, '42')
+
+    summary = run!
+
+    expect(rows).to eq([[client.id, 'legacy_a', '42']])
+    expect(summary.matches_ssn).to eq([])
+  end
+
   it 'compares a masked SSN only on its exact digits' do
     client.update_column(:SSN, 'XXXXX0042')
     add_value(client, '42')
