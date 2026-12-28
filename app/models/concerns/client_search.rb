@@ -80,9 +80,9 @@ module ClientSearch
         # At this point, term could be an alpha-numeric ID or a human name. Name search returns name matches along
         # with exact matches on configured external ID types.
         name_search_scope = name_and_ssn_filter ? where(name_and_ssn_filter) : self
-        external_id_client_ids = respond_to?(:client_ids_for_external_id) ? name_search_scope.client_ids_for_external_id(text, include_mci: false) : []
-        return ClientSearchUtil::NameSearch.perform_as_joinable_query(term: text, clients: name_search_scope, external_id_client_ids: external_id_client_ids) if resolve_for_join_query
+        return ClientSearchUtil::NameSearch.perform_as_joinable_query(term: text, clients: name_search_scope) if resolve_for_join_query
 
+        external_id_client_ids = respond_to?(:client_ids_for_external_id) ? name_search_scope.client_ids_for_external_id(text, include_mci: false) : []
         return ClientSearchUtil::NameSearch.perform(term: text, clients: name_search_scope, sorted: sorted, external_id_client_ids: external_id_client_ids)
       end
 

@@ -22,12 +22,11 @@ module ClientSearchUtil
 
     # @param term [String]
     # @param clients [ClientScope]
-    # @param external_id_client_ids [Array<Integer>] clients to match regardless of name, from within clients
-    def perform_as_joinable_query(term:, clients:, external_id_client_ids: [])
+    def perform_as_joinable_query(term:, clients:)
       term = normalize_search_term(term)
-      return nil unless term || external_id_client_ids.any?
+      return nil unless term
 
-      results = filter_clients(term, clients, external_id_client_ids)
+      results = filter_clients(term, clients, [])
       results.select(Arel.sql('"Client"."id" AS client_id, "search_score" AS score'))
     end
 
