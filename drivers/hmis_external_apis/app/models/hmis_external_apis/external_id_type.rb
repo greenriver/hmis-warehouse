@@ -22,7 +22,7 @@ module HmisExternalApis
     belongs_to :data_source, class_name: 'GrdaWarehouse::DataSource'
     has_many :external_ids, class_name: 'HmisExternalApis::ExternalId', primary_key: :namespace, foreign_key: :namespace, dependent: :restrict_with_error
 
-    normalizes :label, with: ->(label) { label.squish }
+    normalizes :label, with: lambda(&:squish)
 
     validates :namespace, presence: true, uniqueness: true
     validates :namespace, exclusion: { in: HmisExternalApis::ExternalId::CREDENTIAL_REQUIRED_NAMESPACES, message: 'is reserved' }
