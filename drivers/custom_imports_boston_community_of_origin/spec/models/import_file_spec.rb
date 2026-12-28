@@ -51,6 +51,8 @@ RSpec.describe CustomImportsBostonCommunityOfOrigin::ImportFile, type: :model do
       config = GrdaWarehouse::CustomImports::Config.create(data_source_id: c1.data_source_id)
       importer = CustomImportsBostonCommunityOfOrigin::ImportFile.create!(config: config, summary: [])
       import(importer, 'locations.csv')
+      # The fixture's client ids only match the PersonalID sequence in the first example to create a client
+      importer.rows.update_all(personal_id: wc.source.personal_id)
       importer.class.process_locations
       GrdaWarehouse::Hud::Enrollment.maintain_location_histories
 
@@ -85,7 +87,7 @@ RSpec.describe CustomImportsBostonCommunityOfOrigin::ImportFile, type: :model do
         config = GrdaWarehouse::CustomImports::Config.create(data_source_id: wc.source.data_source_id)
         importer = CustomImportsBostonCommunityOfOrigin::ImportFile.create!(config: config, summary: [])
         import(importer, 'locations.csv')
-        # The fixture's client ids only match the PersonalID sequence when this runs first
+        # The fixture's client ids only match the PersonalID sequence in the first example to create a client
         importer.rows.update_all(personal_id: wc.source.personal_id)
         geo_places_client.stub_responses(:geocode, 'AccessDeniedException')
 
