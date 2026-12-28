@@ -24,7 +24,7 @@ end
 
 # Creates one external ID per value of a Client-owned custom data element. The prefix of each
 # element's CustomDataElementID (the text before "--") selects the namespace, which must be
-# configured for the data source in HmisExternalApis::ClientExternalIdConfiguration.
+# have an HmisExternalApis::ExternalIdType in the data source.
 #
 # Skips and reports:
 # - blank or non-numeric values
@@ -99,7 +99,7 @@ class CreateClientExternalIdsFromCde
   private
 
   def check_namespaces!(data_source)
-    configured = HmisExternalApis::ClientExternalIdConfiguration.new.types_for(data_source.id).map(&:namespace)
+    configured = HmisExternalApis::ExternalIdType.where(data_source_id: data_source.id).pluck(:namespace)
     missing = @namespaces.values - configured
     raise ArgumentError, "namespaces not configured for data source #{data_source.id}: #{missing.join(', ')}" if missing.any?
   end

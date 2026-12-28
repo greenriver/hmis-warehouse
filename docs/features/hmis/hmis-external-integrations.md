@@ -3,7 +3,7 @@ sources:
   - drivers/hmis_external_apis/app/models/hmis_external_apis/ac_hmis/mci.rb
   - drivers/hmis_external_apis/app/models/hmis_external_apis/ac_hmis/link_api.rb
   - drivers/hmis_external_apis/app/models/hmis_external_apis/external_id.rb
-  - drivers/hmis_external_apis/app/models/hmis_external_apis/client_external_id_configuration.rb
+  - drivers/hmis_external_apis/app/models/hmis_external_apis/external_id_type.rb
   - drivers/hmis_external_apis/app/jobs/hmis_external_apis/ac_hmis/warehouse_changes_job.rb
   - drivers/hmis_external_apis/app/models/hmis_external_apis/ac_hmis.rb
   - drivers/hmis_external_apis/app/models/hmis_external_apis/tc_hmis.rb
@@ -23,7 +23,7 @@ County-specific behavior belongs in this driver. `drivers/hmis` may call `HmisEx
 - **OAuth credentials reuse generic columns under aliases** (`bucket` is the OAuth scope, `region` is a JSON blob). Read the alias list in `RemoteCredentials::Oauth` before querying the table directly.
 - **Build routes from the credential.** `Mci#build_route` accepts a bare host or a host that already includes `/api/`, so the URL can change without a deploy. Follow that when adding an endpoint.
 - **`ExternalId` mirrors external identities** (MCI IDs, MCI Unique IDs, MPER unit-type IDs, and the configured client ID types below). Values in the MCI namespaces are not unique: two clients can hold the same MCI ID, and `Mci#find_client_by_mci` picks the earliest `DateCreated`. In every other namespace, a unique index allows each value on only one client, or one record of any other type.
-- **Other client ID types are configured per HMIS data source** in the `AppConfigProperty` key `hmis/client_external_id_types`. HMIS shows these IDs on client records and finds clients by them. `ClientExternalIdConfiguration` defines the format, and an invalid value is rejected on save. If the stored value is invalid anyway, client text search raises instead of leaving out ID matches, because an existing client would look absent and staff could create a duplicate.
+- **Other client ID types are `external_id_types` rows** (`HmisExternalApis::ExternalIdType`), each for one namespace in one HMIS data source. HMIS shows these IDs on client records and finds clients by them. No screen edits the types. Create them from a console, after setting `PaperTrail.request.whodunnit` so the change history names a person. If the type lookup fails, client text search raises instead of leaving out ID matches, because an existing client would look absent and staff could create a duplicate.
 - **One HMIS data source only.** `AcHmis.data_source` and `TcHmis.data_source` use `GrdaWarehouse::DataSource.hmis.sole`; neither integration works with more than one HMIS data source.
 - **The form-definition JSON schema lives here**, in `public/schemas/form_definition.json`, although `Hmis::Form::Definition.validate_schema` in `drivers/hmis` is its only caller. Changing form-definition structure means editing a file in this driver.
 

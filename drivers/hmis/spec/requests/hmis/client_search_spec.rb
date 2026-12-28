@@ -426,12 +426,7 @@ RSpec.describe Hmis::GraphqlController, type: :request do
   end
 
   describe 'search by configured external ID' do
-    let!(:configuration) do
-      AppConfigProperty.create!(
-        key: HmisExternalApis::ClientExternalIdConfiguration::KEY,
-        value: [{ 'data_source_id' => ds1.id, 'namespace' => 'legacy_a', 'label' => 'Legacy ID (A)' }],
-      )
-    end
+    let!(:id_type) { create(:external_id_type, data_source: ds1, namespace: 'legacy_a') }
 
     let(:omni_query) do
       <<~GRAPHQL
@@ -451,32 +446,28 @@ RSpec.describe Hmis::GraphqlController, type: :request do
       client
     end
 
-    context 'when the configuration is invalid' do
-      let!(:configuration) do
-        AppConfigProperty.new(key: HmisExternalApis::ClientExternalIdConfiguration::KEY, value: [{ 'data_source_id' => ds1.id, 'namespace' => 'legacy_a' }]).save!(validate: false)
+    describe 'error reports' do
+      include_context 'sentry capture'
+
+      # Lower case, so a match doesn't depend on how a query cases the term
+      let(:first_name) { "qa#{SecureRandom.alphanumeric(10).downcase}" }
+      let(:last_name) { "zz#{SecureRandom.alphanumeric(10).downcase}" }
+      let!(:named_client) { create(:hmis_hud_client, data_source: ds1, first_name: first_name, last_name: last_name, with_enrollment_at: p1) }
+
+      # Leave only what the request itself records
+      def clear_setup_breadcrumbs
+        Sentry.get_current_scope.clear_breadcrumbs
       end
 
-      it 'returns the configuration error for a text search' do
-        expect_gql_error post_graphql(input: { text_search: 'smith' }) { query }, message: HmisExternalApis::ClientExternalIdConfiguration::KEY
+      def expect_one_report_without(*terms, error:)
+        expect(sentry_events.size).to eq(1)
+        expect(sentry_payload).to include(error)
+        terms.each { |term| expect(sentry_payload.downcase).not_to include(term) }
       end
 
-      describe 'error reports' do
-        include_context 'sentry capture'
-
-        # Lower case, so a match doesn't depend on how a query cases the term
-        let(:first_name) { "qa#{SecureRandom.alphanumeric(10).downcase}" }
-        let(:last_name) { "zz#{SecureRandom.alphanumeric(10).downcase}" }
-        let!(:named_client) { create(:hmis_hud_client, data_source: ds1, first_name: first_name, last_name: last_name, with_enrollment_at: p1) }
-
-        # Leave only what the request itself records
-        def clear_setup_breadcrumbs
-          Sentry.get_current_scope.clear_breadcrumbs
-        end
-
-        def expect_one_report_without(*terms)
-          expect(sentry_events.size).to eq(1)
-          expect(sentry_payload).to include('ClientExternalIdConfiguration::Misconfiguration')
-          terms.each { |term| expect(sentry_payload.downcase).not_to include(term) }
+      context 'when the ID type lookup fails' do
+        before do
+          allow(HmisExternalApis::ExternalIdType).to receive(:pluck).and_raise(ActiveRecord::StatementInvalid, 'ID type lookup failed')
         end
 
         it 'reports a failed text search without the search term' do
@@ -485,10 +476,41 @@ RSpec.describe Hmis::GraphqlController, type: :request do
           response, result = post_graphql(input: { text_search: last_name }) { query }
 
           expect(response.status).to eq(500), result.inspect
-          expect_one_report_without(last_name)
+          expect(result['errors'].first['message']).to eq('ID type lookup failed')
+          expect_one_report_without(last_name, error: 'ID type lookup failed')
         end
 
-        it 'reports the configuration error of a field search without the search terms' do
+        it 'reports a failed request once, with the message on the exception only' do
+          clear_setup_breadcrumbs
+
+          post_graphql(input: { text_search: last_name }) { query }
+
+          event = sentry_events.sole
+          expect(event.exception.values.first.value).to include('ID type lookup failed')
+          expect(event.contexts['errorInfo']).to include(message: 'GraphQL request failed', backtrace: include('client_extension.rb'))
+          expect(event.contexts['errorInfo'].to_s).not_to include('ID type lookup failed')
+        end
+      end
+
+      it 'reports the type of variables that are not a Hash, without their content' do
+        clear_setup_breadcrumbs
+
+        post '/hmis/hmis-gql', params: { query: query, variables: [last_name] }.to_json, headers: graphql_post_headers
+
+        expect(response.status).to eq(500)
+        expect(sentry_events.sole.exception.values.first.value).to start_with('Unexpected variables type: Array')
+        expect(sentry_payload.downcase).not_to include(last_name)
+      end
+
+      context 'when a resolver reports an error during a field search' do
+        before do
+          allow_any_instance_of(Types::HmisSchema::Client).to receive(:external_ids) do
+            Sentry.capture_exception(RuntimeError.new('resolver reported an error'))
+            []
+          end
+        end
+
+        it 'reports it without the search terms' do
           clear_setup_breadcrumbs
 
           response, result = post_graphql(input: { first_name: first_name, last_name: last_name }) do
@@ -506,28 +528,7 @@ RSpec.describe Hmis::GraphqlController, type: :request do
 
           expect(response.status).to eq(200), result.inspect
           expect(result.dig('data', 'clientSearch', 'nodes').map { |node| node['id'] }).to eq([named_client.id.to_s])
-          expect_one_report_without(first_name, last_name)
-        end
-
-        it 'reports a failed request once, with the message on the exception only' do
-          clear_setup_breadcrumbs
-
-          post_graphql(input: { text_search: last_name }) { query }
-
-          event = sentry_events.sole
-          expect(event.exception.values.first.value).to include(HmisExternalApis::ClientExternalIdConfiguration::KEY)
-          expect(event.contexts['errorInfo']).to include(message: 'GraphQL request failed', backtrace: include('client_external_id_configuration.rb'))
-          expect(event.contexts['errorInfo'].to_s).not_to include(HmisExternalApis::ClientExternalIdConfiguration::KEY)
-        end
-
-        it 'reports the type of variables that are not a Hash, without their content' do
-          clear_setup_breadcrumbs
-
-          post '/hmis/hmis-gql', params: { query: query, variables: [last_name] }.to_json, headers: graphql_post_headers
-
-          expect(response.status).to eq(500)
-          expect(sentry_events.sole.exception.values.first.value).to start_with('Unexpected variables type: Array')
-          expect(sentry_payload.downcase).not_to include(last_name)
+          expect_one_report_without(first_name, last_name, error: 'resolver reported an error')
         end
 
         # The search box takes the last four digits, but accepts more
@@ -553,7 +554,7 @@ RSpec.describe Hmis::GraphqlController, type: :request do
             _, result = post_graphql_single(query: query_with_ids, variables: { input: input }, headers: { 'X-Hmis-Client-Id' => named_client.id.to_s })
 
             expect(result.dig('data', 'clientSearch', 'nodes').map { |node| node['id'] }).to eq([named_client.id.to_s])
-            expect_one_report_without(first_name, last_name, dob.iso8601, dob.strftime('%m/%d/%Y'), ssn)
+            expect_one_report_without(first_name, last_name, dob.iso8601, dob.strftime('%m/%d/%Y'), ssn, error: 'resolver reported an error')
             expect(sentry_payload).not_to match(/(?<![\h.])#{ssn.last(4)}(?!\h)/)
 
             expect(sentry_events.sole.request.headers['X-Hmis-Client-Id']).to eq(named_client.id.to_s)

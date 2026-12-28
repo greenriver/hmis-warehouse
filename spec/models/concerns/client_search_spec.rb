@@ -186,10 +186,7 @@ RSpec.describe ClientSearch do
     end
 
     it 'finds only the holder of a configured external ID with a leading zero' do
-      AppConfigProperty.create!(
-        key: HmisExternalApis::ClientExternalIdConfiguration::KEY,
-        value: [{ 'data_source_id' => holder.data_source_id, 'namespace' => 'legacy_a', 'label' => 'Legacy ID (A)' }],
-      )
+      create(:external_id_type, data_source: holder.data_source, namespace: 'legacy_a')
       create(:legacy_external_id, source: holder, value: "0#{id_client.id}")
 
       expect(search("0#{id_client.id}")).to contain_exactly(holder)

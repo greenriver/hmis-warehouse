@@ -15,6 +15,8 @@ module HmisExternalApis
 
         included do
           has_many :external_ids, class_name: 'HmisExternalApis::ExternalId', as: :source, dependent: :destroy
+          # ID types of the client's data source
+          has_many :external_id_types, -> { order(:position, :id) }, class_name: 'HmisExternalApis::ExternalIdType', primary_key: :data_source_id, foreign_key: :data_source_id
           has_many :external_referral_household_members, class_name: 'HmisExternalApis::AcHmis::ReferralHouseholdMember', dependent: :destroy, inverse_of: :client
           has_many :ac_hmis_mci_ids,
                    -> { where(namespace: HmisExternalApis::AcHmis::Mci::SYSTEM_ID) },
@@ -65,23 +67,21 @@ module HmisExternalApis
           end
 
           # A configured namespace matches only clients in its type's data source.
-          # An invalid configuration raises: leaving out ID matches would make an existing client look
+          # A failed type lookup raises: leaving out ID matches would make an existing client look
           # absent, and staff could create a duplicate.
           #
           # The case variants keep the lookup on the plain indexes on external_ids.value; comparing LOWER(value) would
           # need its own index. uidx_external_id_ns_value is case-sensitive, so two clients can hold values that differ
           # only by case.
           private_class_method def self.client_ids_for_configured_external_id(text)
-            configuration = HmisExternalApis::ClientExternalIdConfiguration.new
-            types = configuration.types
-            return [] if types.empty?
+            data_source_ids = HmisExternalApis::ExternalIdType.pluck(:namespace, :data_source_id).to_h
+            return [] if data_source_ids.empty?
 
             matches = HmisExternalApis::ExternalId.
-              where(source_type: sti_name, namespace: configuration.namespaces, value: [text, text.upcase, text.downcase].uniq).
+              where(source_type: sti_name, namespace: data_source_ids.keys, value: [text, text.upcase, text.downcase].uniq).
               pluck(:namespace, :source_id)
             return [] if matches.empty?
 
-            data_source_ids = types.to_h { |type| [type.namespace, type.data_source_id] }
             allowed = matches.to_set { |namespace, client_id| [client_id, data_source_ids.fetch(namespace)] }
             all.where(id: matches.map(&:last)).pluck(:id, :data_source_id).
               filter_map { |pair| pair.first if allowed.include?(pair) }.

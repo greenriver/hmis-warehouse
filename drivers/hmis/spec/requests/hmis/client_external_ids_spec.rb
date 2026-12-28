@@ -17,14 +17,6 @@ RSpec.describe Hmis::GraphqlController, type: :request do
   let!(:access_control) { create_access_control(hmis_user, p1, without_permission: :can_view_restricted_clients) }
   let!(:client) { create :hmis_hud_client, first_name: 'Quentin', last_name: 'Zzholder', data_source: ds1, with_enrollment_at: p1 }
 
-  let(:configured_types) do
-    [
-      { 'data_source_id' => ds1.id, 'namespace' => 'legacy_a', 'label' => 'Legacy ID (A)', 'url_template' => 'https://example.com/c/{value}' },
-      { 'data_source_id' => ds1.id, 'namespace' => 'legacy_b', 'label' => 'Legacy ID (B)' },
-      { 'data_source_id' => ds2.id, 'namespace' => 'legacy_c', 'label' => 'Legacy ID (C)' },
-    ]
-  end
-
   let(:query) do
     <<~GRAPHQL
       query GetClientExternalIds($id: ID!) {
@@ -40,8 +32,11 @@ RSpec.describe Hmis::GraphqlController, type: :request do
     hmis_login(user)
   end
 
-  def configure_types(types = configured_types)
-    AppConfigProperty.create!(key: HmisExternalApis::ClientExternalIdConfiguration::KEY, value: types)
+  # Positions differ from creation order
+  def create_types
+    create(:external_id_type, data_source: ds1, namespace: 'legacy_b', label: 'Legacy ID (B)', position: 2)
+    create(:external_id_type, data_source: ds1, namespace: 'legacy_a', label: 'Legacy ID (A)', position: 1, url_template: 'https://example.com/c/{value}')
+    create(:external_id_type, data_source: ds2, namespace: 'legacy_c', label: 'Legacy ID (C)', position: 3)
   end
 
   def add_external_id(namespace, value, source: client)
@@ -59,9 +54,9 @@ RSpec.describe Hmis::GraphqlController, type: :request do
   end
 
   describe 'Client.externalIds with configured types' do
-    before { configure_types }
+    before { create_types }
 
-    it 'lists each configured ID after the built-in ones, in configured order' do
+    it 'lists each configured ID after the built-in ones, in position order' do
       add_external_id('legacy_b', 'B-1')
       add_external_id('legacy_a', 'A 1')
       add_external_id('legacy_a', 'A2')
@@ -120,14 +115,14 @@ RSpec.describe Hmis::GraphqlController, type: :request do
       expect(payload['externalIds'].map { |entry| entry['identifier'] }).to include('A1')
     end
 
-    it 'reads the configuration once for a request resolving several clients' do
+    it 'reads the ID types once for a request resolving several clients' do
       other = create(:hmis_hud_client, data_source: ds1, with_enrollment_at: p1)
       add_external_id('legacy_a', 'A1')
       add_external_id('legacy_a', 'A2', source: other)
       reads = []
       # Counts query cache hits too, so a re-read within the request is seen
       collect = lambda do |*, payload|
-        reads << payload[:sql] if payload[:binds].to_a.any? { |bind| bind.try(:value) == HmisExternalApis::ClientExternalIdConfiguration::KEY }
+        reads << payload[:sql] if payload[:sql].include?('FROM "external_id_types"')
       end
 
       response, result = ActiveSupport::Notifications.subscribed(collect, 'sql.active_record') do
@@ -145,33 +140,6 @@ RSpec.describe Hmis::GraphqlController, type: :request do
       expect(response.status).to eq(200), result.inspect
       identifiers = result['data'].values.map { |node| node['externalIds'].last['identifier'] }
       expect(identifiers).to eq(['A1', 'A2'])
-    end
-  end
-
-  describe 'Client.externalIds with an invalid configuration' do
-    before do
-      types = [configured_types.first, { 'data_source_id' => ds1.id, 'namespace' => 'legacy_b' }]
-      AppConfigProperty.new(key: HmisExternalApis::ClientExternalIdConfiguration::KEY, value: types).save!(validate: false)
-    end
-
-    it 'returns the built-in IDs for two clients and reports the configuration once' do
-      other = create(:hmis_hud_client, data_source: ds1, with_enrollment_at: p1)
-      add_external_id('legacy_a', 'A1')
-      add_external_id('legacy_a', 'A2', source: other)
-      expect(Sentry).to receive(:capture_exception).once.with(an_instance_of(HmisExternalApis::ClientExternalIdConfiguration::Misconfiguration))
-
-      response, result = post_graphql(first: client.id, second: other.id) do
-        <<~GRAPHQL
-          query TwoClients($first: ID!, $second: ID!) {
-            first: client(id: $first) { externalIds { type } }
-            second: client(id: $second) { externalIds { type } }
-          }
-        GRAPHQL
-      end
-
-      expect(response.status).to eq(200), result.inspect
-      types = result['data'].values.map { |node| node['externalIds'].map { |entry| entry['type'] } }
-      expect(types).to eq([['CLIENT_ID', 'PERSONAL_ID', 'WAREHOUSE_ID']] * 2)
     end
   end
 

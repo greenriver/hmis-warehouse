@@ -9,8 +9,6 @@
 # generic key value store for db-managed config
 # @see docs/features/warehouse/app-config-property.md
 class AppConfigProperty < ApplicationRecord
-  include HmisExternalApis::AppConfigPropertyExtension
-
   has_paper_trail
 
   before_validation :strip_whitespace

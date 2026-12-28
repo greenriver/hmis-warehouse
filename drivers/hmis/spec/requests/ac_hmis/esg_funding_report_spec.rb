@@ -111,8 +111,7 @@ RSpec.describe Hmis::GraphqlController, type: :request do
     # ensure WIP enrollment
     expect(Hmis::Hud::Enrollment.in_progress.exists?(e3.id)).to be_truthy
     # a configured external ID is not an MCI ID
-    type = { 'data_source_id' => ds1.id, 'namespace' => 'legacy_a', 'label' => 'Legacy ID (A)' }
-    AppConfigProperty.create!(key: HmisExternalApis::ClientExternalIdConfiguration::KEY, value: [type])
+    create(:external_id_type, data_source: ds1, namespace: 'legacy_a')
     create(:legacy_external_id, source: c1)
     mci_id = create(:mci_external_id, source: c1, remote_credential: create(:ac_hmis_mci_credential))
 

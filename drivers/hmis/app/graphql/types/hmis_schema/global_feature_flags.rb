@@ -43,7 +43,7 @@ module Types
     end
 
     def client_external_id_labels
-      client_external_id_types_for(current_user.hmis_data_source_id).map(&:label)
+      HmisExternalApis::ExternalIdType.where(data_source_id: current_user.hmis_data_source_id).order(:position, :id).pluck(:label)
     end
   end
 end

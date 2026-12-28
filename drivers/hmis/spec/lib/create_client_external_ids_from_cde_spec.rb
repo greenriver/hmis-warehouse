@@ -24,13 +24,8 @@ RSpec.describe CreateClientExternalIdsFromCde do
   let(:namespaces) { { 'aaa' => 'legacy_a', 'bbb' => 'legacy_b' } }
 
   before do
-    AppConfigProperty.create!(
-      key: HmisExternalApis::ClientExternalIdConfiguration::KEY,
-      value: [
-        { 'data_source_id' => data_source.id, 'namespace' => 'legacy_a', 'label' => 'Legacy ID (A)' },
-        { 'data_source_id' => data_source.id, 'namespace' => 'legacy_b', 'label' => 'Legacy ID (B)' },
-      ],
-    )
+    create(:external_id_type, data_source: data_source, namespace: 'legacy_a')
+    create(:external_id_type, data_source: data_source, namespace: 'legacy_b')
   end
 
   def add_value(client, value, prefix: 'aaa')
@@ -184,6 +179,10 @@ RSpec.describe CreateClientExternalIdsFromCde do
 
   it 'raises before writing when a namespace is not configured for the data source' do
     add_value(client, '48481')
+    other_data_source = create(:hmis_data_source)
+    create(:external_id_type, data_source: other_data_source, namespace: 'legacy_c')
+    # The task expects a single HMIS data source
+    other_data_source.destroy!
     migration = described_class.new(cded_key: cded.key, namespaces: { 'aaa' => 'legacy_a', 'bbb' => 'legacy_c' }, dry_run: false)
 
     expect { migration.run! }.to raise_error(ArgumentError, /not configured.*legacy_c/)

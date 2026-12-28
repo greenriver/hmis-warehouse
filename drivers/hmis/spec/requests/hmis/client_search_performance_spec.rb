@@ -173,10 +173,7 @@ RSpec.describe Hmis::GraphqlController, type: :request do
     end
 
     it 'reads external IDs in a fixed number of queries when each client has one' do
-      AppConfigProperty.create!(
-        key: HmisExternalApis::ClientExternalIdConfiguration::KEY,
-        value: [{ 'data_source_id' => ds1.id, 'namespace' => 'legacy_a', 'label' => 'Legacy ID (A)' }],
-      )
+      create(:external_id_type, data_source: ds1, namespace: 'legacy_a')
       clients.each { |client| create(:legacy_external_id, source: client, value: "A#{client.id}") }
 
       expect do

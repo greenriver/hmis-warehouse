@@ -89,15 +89,10 @@ RSpec.describe HmisExternalApis::ExternalId, type: :model do
 
   describe 'search by configured ID types' do
     let!(:ds2) { create :hmis_data_source }
-    let!(:configuration) do
-      AppConfigProperty.create!(
-        key: HmisExternalApis::ClientExternalIdConfiguration::KEY,
-        value: [
-          { 'data_source_id' => ds1.id, 'namespace' => 'legacy_a', 'label' => 'Legacy ID (A)' },
-          { 'data_source_id' => ds1.id, 'namespace' => 'legacy_b', 'label' => 'Legacy ID (B)' },
-          { 'data_source_id' => ds2.id, 'namespace' => 'legacy_c', 'label' => 'Legacy ID (C)' },
-        ],
-      )
+    let!(:id_types) do
+      [['legacy_a', ds1], ['legacy_b', ds1], ['legacy_c', ds2]].map do |namespace, data_source|
+        create(:external_id_type, data_source: data_source, namespace: namespace)
+      end
     end
 
     def client_named(last_name, data_source: ds1)
@@ -181,7 +176,7 @@ RSpec.describe HmisExternalApis::ExternalId, type: :model do
       configured_sql = Hmis::Hud::Client.matching_search_term('smith').to_sql
       expect(search('smith')).to eq([named])
 
-      configuration.destroy!
+      HmisExternalApis::ExternalIdType.delete_all
       expect(configured_sql).to eq(Hmis::Hud::Client.matching_search_term('smith').to_sql)
     end
 
