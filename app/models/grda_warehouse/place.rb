@@ -19,6 +19,11 @@ module GrdaWarehouse
 
     include NotifierConfig
 
+    # Addresses are geocoded with Amazon Location Service (Places v2), a HIPAA-eligible AWS service.
+    # See https://github.com/greenriver/devops-requests/issues/3507
+    GEOCODING_REGION = 'us-east-1'
+    GEOCODING_PAUSE_KEY = ['Geocoding', 'API PAUSE'].freeze
+
     belongs_to :shape_zip_code, class_name: 'GrdaWarehouse::Shape::ZipCode', primary_key: 'zcta5ce10', foreign_key: 'zipcode', optional: true
     belongs_to :shape_state, class_name: 'GrdaWarehouse::Shape::State', primary_key: 'name', foreign_key: 'state', optional: true
     belongs_to :cls, class_name: 'ClientLocationHistory::Location', primary_key: [:lat, :lon], foreign_key: [:lat, :lon], optional: true
@@ -39,11 +44,11 @@ module GrdaWarehouse
       place = @places[key] # Look in memory cache
       place = @places[key] = Place.find_by(location: key) if place.blank? # Look in database
       if place.blank?
-        return if Rails.cache.read(['Nominatim', 'API PAUSE'])
+        return if Rails.cache.read(GEOCODING_PAUSE_KEY)
 
         place = @places[key] = begin
           # we see a ton of missing zeros at the beginning of zipcodes, store what we have, but lookup the correct value
-          nr = nominatim_lookup(query, city, state, postalcode&.rjust(5, '0'), country)
+          nr = geocode(query, city, state, postalcode&.rjust(5, '0'))
           if nr.present?
             lat = nr.coordinates.first
             lon = nr.coordinates.last
@@ -62,43 +67,73 @@ module GrdaWarehouse
       end
       place
     rescue StandardError => e
-      # Sometimes it just dies, that sends Sentry a bunch of errors we can't do anything about, so just eat them
-      return if nr.is_a?(Geocoder::Result::Nominatim) && nr.data.try(:[], 'title') == '500 Internal Server Error'
-
-      send_single_notification("Error contacting the OSM Nominatim API.: #{e.message}", 'NominatimWarning')
+      send_single_notification("Error geocoding an address.: #{e.message}", 'GeocodingWarning')
       Sentry.capture_exception(e)
       nil
     end
 
-    def self.self_hosted_nominatim?
-      ENV['NOMINATIM_HOST'].present?
+    def self.geo_places_client
+      @geo_places_client ||= Aws::GeoPlaces::Client.new(region: GEOCODING_REGION)
     end
 
-    def self.nominatim_lookup(query, city, state, postalcode, country)
-      return if Rails.cache.read(['Nominatim', 'API PAUSE'])
+    # Returns a GeocodedPlace, or nil when there is no match or the lookup failed.
+    def self.geocode(query, city, state, postalcode)
+      return if Rails.cache.read(GEOCODING_PAUSE_KEY)
 
-      address = [query, city, state, postalcode, country].compact.join(',')
-      n = Geocoder.search(address)
+      query_text = [query, city, state, postalcode].compact_blank.join(', ')
+      return if query_text.blank?
 
-      # Limit calls to 1 per second against the public API (their usage policy); a self-hosted server has no such limit
-      @rate_limit ||= Time.new(0)
-      sleep 1 if !self_hosted_nominatim? && (Time.current - @rate_limit) < 1
-      result = n.first
-      @rate_limit = Time.current
-
-      return result
-    rescue SocketError, Errno::ECONNREFUSED, Geocoder::LookupTimeout, Geocoder::NetworkError => e
-      # Geocoder raises these only for the self-hosted server (always_raise in config/initializers/geocode_lite.rb)
+      response = geo_places_client.geocode(
+        query_text: query_text,
+        filter: { include_countries: ['USA'] },
+        max_results: 1,
+        # Required by the AWS Service Terms because we keep the results in the places table
+        intended_use: 'Storage',
+      )
+      item = response.result_items.first
+      GeocodedPlace.new(item) if item&.position.present?
+    rescue Aws::GeoPlaces::Errors::ValidationException => e
+      # AWS rejected this query; other addresses can still be looked up
       Sentry.capture_exception(e)
-      Rails.cache.write(['Nominatim', 'API PAUSE'], true, expires_in: 1.hours)
       nil
-    rescue StandardError => e
-      # The API returns various errors which we don't want to prevent continuing with other attempts.
-      # Just send it along to sentry and take a quick break
+    rescue Aws::GeoPlaces::Errors::ServiceError, Aws::Errors::MissingCredentialsError, Seahorse::Client::NetworkingError => e
+      # Throttling, access denied, an AWS outage or no credentials: stop trying for an hour
       Sentry.capture_exception(e)
-      sleep 1
+      Rails.cache.write(GEOCODING_PAUSE_KEY, true, expires_in: 1.hours)
       nil
     end
-    nil
+
+    # Presents an Amazon Location result with the methods .lookup reads, in the formats
+    # earlier rows of the places table were stored in.
+    class GeocodedPlace
+      def initialize(item)
+        @item = item
+      end
+
+      # [lat, lon]; Amazon Location gives [lon, lat]
+      def coordinates
+        @item.position.reverse
+      end
+
+      # [south, north, west, east] as strings; Amazon Location gives [west, south, east, north]
+      def boundingbox
+        west, south, east, north = @item.map_view
+        return if west.nil?
+
+        [south, north, west, east].map(&:to_s)
+      end
+
+      def town
+        @item.address&.locality
+      end
+
+      def state
+        @item.address&.region&.name
+      end
+
+      def postal_code
+        @item.address&.postal_code
+      end
+    end
   end
 end
