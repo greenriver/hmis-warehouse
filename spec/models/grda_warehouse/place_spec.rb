@@ -38,7 +38,7 @@ RSpec.describe GrdaWarehouse::Place, type: :model do
   end
 
   describe '.geocode' do
-    it 'sends the joined address, limited to the US, for storage' do
+    it 'sends the joined address, limited to the US and its territories, for storage' do
       client.stub_responses(:geocode, result_items: [street_item])
 
       described_class.geocode('1 Main St', 'Boston', 'MA', '02101')
@@ -46,7 +46,7 @@ RSpec.describe GrdaWarehouse::Place, type: :model do
       params = client.api_requests.last[:params]
       expect(params).to include(
         query_text: '1 Main St, Boston, MA, 02101',
-        filter: { include_countries: ['USA'] },
+        filter: { include_countries: ['USA', 'PRI', 'VIR', 'GUM', 'ASM', 'MNP'] },
         max_results: 1,
         intended_use: 'Storage',
       )
@@ -122,6 +122,32 @@ RSpec.describe GrdaWarehouse::Place, type: :model do
     end
   end
 
+  describe '.geo_places_client' do
+    it 'fails fast, since lookups run inside web requests' do
+      allow(described_class).to receive(:geo_places_client).and_call_original
+      described_class.instance_variable_set(:@geo_places_client, nil)
+
+      config = described_class.geo_places_client.config
+
+      expect(config.http_open_timeout).to eq(5)
+      expect(config.http_read_timeout).to eq(10)
+      expect(config.retry_limit).to eq(1)
+    ensure
+      described_class.instance_variable_set(:@geo_places_client, nil)
+    end
+  end
+
+  describe '.geocoding_paused?' do
+    it 'is true after an AWS failure and false otherwise' do
+      expect(described_class.geocoding_paused?).to be(false)
+
+      client.stub_responses(:geocode, 'ThrottlingException')
+      described_class.geocode('1 Main St', nil, nil, nil)
+
+      expect(described_class.geocoding_paused?).to be(true)
+    end
+  end
+
   describe '.lookup' do
     it 'saves a new place from the result' do
       client.stub_responses(:geocode, result_items: [street_item])
@@ -160,6 +186,15 @@ RSpec.describe GrdaWarehouse::Place, type: :model do
 
       expect(described_class.lookup(postalcode: '02101')).to be_nil
       expect(described_class.count).to eq(0)
+    end
+
+    it 'still returns saved places while geocoding is paused' do
+      client.stub_responses(:geocode, result_items: [street_item])
+      saved = described_class.lookup(postalcode: '02101')
+      described_class.instance_variable_set(:@places, nil)
+      Rails.cache.write(described_class::GEOCODING_PAUSE_KEY, true, expires_in: 1.hour)
+
+      expect(described_class.lookup(postalcode: '02101')).to eq(saved)
     end
   end
 end

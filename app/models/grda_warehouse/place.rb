@@ -23,6 +23,8 @@ module GrdaWarehouse
     # See https://github.com/greenriver/devops-requests/issues/3507
     GEOCODING_REGION = 'us-east-1'
     GEOCODING_PAUSE_KEY = ['Geocoding', 'API PAUSE'].freeze
+    # The US and its territories, which have their own ISO 3166 codes and their own CoCs
+    GEOCODING_COUNTRIES = ['USA', 'PRI', 'VIR', 'GUM', 'ASM', 'MNP'].freeze
 
     belongs_to :shape_zip_code, class_name: 'GrdaWarehouse::Shape::ZipCode', primary_key: 'zcta5ce10', foreign_key: 'zipcode', optional: true
     belongs_to :shape_state, class_name: 'GrdaWarehouse::Shape::State', primary_key: 'name', foreign_key: 'state', optional: true
@@ -44,7 +46,7 @@ module GrdaWarehouse
       place = @places[key] # Look in memory cache
       place = @places[key] = Place.find_by(location: key) if place.blank? # Look in database
       if place.blank?
-        return if Rails.cache.read(GEOCODING_PAUSE_KEY)
+        return if geocoding_paused?
 
         place = @places[key] = begin
           # we see a ton of missing zeros at the beginning of zipcodes, store what we have, but lookup the correct value
@@ -72,20 +74,32 @@ module GrdaWarehouse
       nil
     end
 
+    # Lookups run inside web requests (the client address map), so fail fast and let the pause take over
     def self.geo_places_client
-      @geo_places_client ||= Aws::GeoPlaces::Client.new(region: GEOCODING_REGION)
+      @geo_places_client ||= Aws::GeoPlaces::Client.new(
+        region: GEOCODING_REGION,
+        http_open_timeout: 5,
+        http_read_timeout: 10,
+        retry_limit: 1,
+      )
+    end
+
+    # True for an hour after AWS failed. Batch callers check this after a lookup that returned
+    # nothing, so they can retry the record later instead of saving it without coordinates.
+    def self.geocoding_paused?
+      Rails.cache.read(GEOCODING_PAUSE_KEY).present?
     end
 
     # Returns a GeocodedPlace, or nil when there is no match or the lookup failed.
     def self.geocode(query, city, state, postalcode)
-      return if Rails.cache.read(GEOCODING_PAUSE_KEY)
+      return if geocoding_paused?
 
       query_text = [query, city, state, postalcode].compact_blank.join(', ')
       return if query_text.blank?
 
       response = geo_places_client.geocode(
         query_text: query_text,
-        filter: { include_countries: ['USA'] },
+        filter: { include_countries: GEOCODING_COUNTRIES },
         max_results: 1,
         # Required by the AWS Service Terms because we keep the results in the places table
         intended_use: 'Storage',

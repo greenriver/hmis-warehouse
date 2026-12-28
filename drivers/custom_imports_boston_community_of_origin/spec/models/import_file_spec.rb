@@ -53,6 +53,39 @@ RSpec.describe CustomImportsBostonCommunityOfOrigin::ImportFile, type: :model do
       expect(importer.rows.first.client_location).to be_present
       expect(e2.client_location).to be_present
     end
+
+    describe 'when geocoding is down' do
+      before do
+        allow(Rails).to receive(:cache).and_return(ActiveSupport::Cache::MemoryStore.new)
+        GrdaWarehouse::Place.instance_variable_set(:@places, nil)
+      end
+
+      it 'leaves enrollments for the next run instead of saving them without coordinates' do
+        geo_places_client.stub_responses(:geocode, 'AccessDeniedException')
+        GrdaWarehouse::Hud::Enrollment.maintain_location_histories
+
+        expect(e2.reload.client_location).to be_nil
+
+        Rails.cache.clear
+        geo_places_client.stub_responses(:geocode, result_items: [{ position: [-72.5, 42.9], map_view: [-72.6, 42.8, -72.4, 43.0] }])
+        GrdaWarehouse::Hud::Enrollment.maintain_location_histories
+
+        expect(e2.reload.client_location.lat).to eq(42.9)
+      end
+
+      it 'keeps import rows dirty so the next run processes them' do
+        config = GrdaWarehouse::CustomImports::Config.create(data_source_id: wc.source.data_source_id)
+        importer = CustomImportsBostonCommunityOfOrigin::ImportFile.create!(config: config, summary: [])
+        import(importer, 'locations.csv')
+        geo_places_client.stub_responses(:geocode, 'AccessDeniedException')
+
+        importer.class.process_locations
+
+        processable = importer.rows.select { |row| row.client.present? && row.enrollment.present? }
+        expect(processable).to be_present
+        expect(processable.map(&:reload)).to all(have_attributes(dirty: true))
+      end
+    end
   end
 
   def import(model, fixture)
