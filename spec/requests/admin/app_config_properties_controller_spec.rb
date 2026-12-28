@@ -109,13 +109,12 @@ RSpec.describe Admin::AppConfigPropertiesController, type: :request do
     end
 
     context 'with invalid attributes' do
-      let(:invalid_attrs) { { key: '' } } # Key is required and disabled in form but let's test controller validation
+      it 'shows the JSON error on the form and keeps the stored value' do
+        expect do
+          patch admin_app_config_property_path(property), params: { app_config_property: { value_input: '{' } }
+        end.not_to(change { property.reload.value })
 
-      it 'does not update the app config property key' do
-        original_key = property.key
-        patch admin_app_config_property_path(property), params: { app_config_property: invalid_attrs }
-        property.reload
-        expect(property.key).to eq(original_key)
+        expect(response.body).to include('is not valid JSON')
       end
     end
   end

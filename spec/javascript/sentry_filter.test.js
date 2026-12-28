@@ -7,6 +7,10 @@ import { filterBreadcrumb, filterEvent, filterOptions } from '../../app/javascri
 const cases = JSON.parse(readFileSync(new URL('../fixtures/files/sentry_filter_cases.json', import.meta.url)));
 
 describe('filterEvent', () => {
+  test('reads at least one shared case', () => {
+    assert.ok(cases.length > 0);
+  });
+
   for (const { name, input, expected } of cases) {
     test(`filters SSNs and dates: ${name}`, () => {
       assert.equal(filterEvent({ message: input }).message, expected);
@@ -30,6 +34,32 @@ describe('filterEvent', () => {
     const message = 'saved Tue Jan 01 1980 10:11:12 GMT+0000';
 
     assert.equal(filterEvent({ message }).message, message);
+  });
+
+  test('filters the message of a logentry', () => {
+    assert.deepEqual(filterEvent({ logentry: { message: 'born 1980-01-02' } }).logentry, { message: 'born [FILTERED]' });
+  });
+
+  test('filters what a span returns from toJSON', () => {
+    const span = { toJSON: () => ({ op: 'http.client', description: 'GET /api?q=Smith' }) };
+
+    assert.deepEqual(filterEvent({ spans: [span] }).spans, [{ op: 'http.client', description: 'GET /api' }]);
+  });
+
+  test('drops the query string from the abs_path of a stack frame', () => {
+    const event = { exception: { values: [{ stacktrace: { frames: [{ abs_path: 'https://hmis.test/app.js?q=Smith' }] } }] } };
+
+    assert.deepEqual(filterEvent(event).exception.values[0].stacktrace.frames, [{ abs_path: 'https://hmis.test/app.js' }]);
+  });
+
+  test('filters each item of an array', () => {
+    assert.deepEqual(filterEvent({ contexts: { list: ['born 1980-01-02', 900112222, 5] } }).contexts.list, ['born [FILTERED]', '[FILTERED]', 5]);
+  });
+
+  test('replaces values nested past the depth limit', () => {
+    const contexts = { a: { b: { c: { d: { e: { f: { g: 'Smith' } } } } } } };
+
+    assert.deepEqual(filterEvent({ contexts }).contexts, { a: { b: { c: { d: { e: { f: { g: '[FILTERED]' } } } } } } });
   });
 
   test('filters each part of an event and returns a copy', () => {

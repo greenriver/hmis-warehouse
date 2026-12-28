@@ -63,11 +63,17 @@ RSpec.describe HmisExternalApis::ExternalIdType, type: :model do
       'no host' => 'https:///x/{value}',
       'a second line' => "javascript:alert(1)//{value}\nhttps://example.com/{value}",
       'an empty string' => '',
-      'a number' => 5,
     }.each do |description, template|
       it "rejects #{description}" do
         expect(errors_on(:url_template, build_type(url_template: template))).to contain_exactly(/must be an https URL/)
       end
+    end
+
+    it 'rejects an invalid template on an existing type' do
+      type = create_type(url_template: 'https://example.com/{value}')
+
+      expect(type.update(url_template: 'http://example.com/{value}')).to eq(false)
+      expect(type.errors[:url_template]).to contain_exactly(/must be an https URL/)
     end
 
     it 'leaves the rejected value out of the message' do

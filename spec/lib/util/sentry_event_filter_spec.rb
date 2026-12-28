@@ -7,6 +7,7 @@
 # frozen_string_literal: true
 
 require 'rails_helper'
+require_relative '../../../drivers/hmis/spec/support/sentry_capture'
 
 RSpec.describe SentryEventFilter do
   subject(:filter) { described_class.new(['password', 'token', 'api_key', 'secret', 'medicaid']) }
@@ -147,6 +148,27 @@ RSpec.describe SentryEventFilter do
       expect(result.dynamic_sampling_context).to eq(sdk_values.merge('transaction' => '/clients'))
       # The SDK shares the hash with the running request
       expect(context).to include('transaction' => '/clients?q=Smith', 'user_segment' => 'Smith')
+    end
+  end
+
+  describe 'dynamic sampling context from a baggage header' do
+    include_context 'sentry capture'
+
+    it 'drops keys the SDK does not set' do
+      name = random_name
+      app = Sentry::Rack::CaptureExceptions.new(lambda do |_env|
+        Sentry.capture_message('failed')
+        [200, {}, []]
+      end)
+      env = Rack::MockRequest.env_for(
+        '/clients',
+        'HTTP_SENTRY_TRACE' => "#{'a' * 32}-#{'b' * 16}-1",
+        'HTTP_BAGGAGE' => "sentry-trace_id=#{'a' * 32},sentry-user_segment=#{name}",
+      )
+
+      app.call(env)
+
+      expect(sentry_events.sole.dynamic_sampling_context).to eq('trace_id' => 'a' * 32)
     end
   end
 
@@ -325,7 +347,13 @@ RSpec.describe SentryEventFilter do
 
   describe 'free text' do
     # The browser filter's test reads the same cases
-    JSON.parse(File.read(File.expand_path('../../fixtures/files/sentry_filter_cases.json', __dir__))).each do |test_case|
+    shared_cases = JSON.parse(File.read(File.expand_path('../../fixtures/files/sentry_filter_cases.json', __dir__)))
+
+    it 'reads at least one shared case' do
+      expect(shared_cases).not_to be_empty
+    end
+
+    shared_cases.each do |test_case|
       it "filters SSNs and dates: #{test_case['name']}" do
         expect(filtered_text(test_case['input'])).to eq(test_case['expected'])
       end

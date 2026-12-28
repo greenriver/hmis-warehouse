@@ -467,7 +467,7 @@ RSpec.describe Hmis::GraphqlController, type: :request do
 
       context 'when the ID type lookup fails' do
         before do
-          allow(HmisExternalApis::ExternalIdType).to receive(:pluck).and_raise(ActiveRecord::StatementInvalid, 'ID type lookup failed')
+          allow(HmisExternalApis::ExternalIdType).to receive(:all).and_raise(ActiveRecord::StatementInvalid, 'ID type lookup failed')
         end
 
         it 'reports a failed text search without the search term' do

@@ -21,7 +21,7 @@ RSpec.describe Hmis::Filter::HouseholdFilter do
   end
 
   def household_ids(term)
-    input = OpenStruct.new(search_term: term.dup)
+    input = Types::HmisSchema::Household.filter_options_type.new(nil, ruby_kwargs: { search_term: term.dup }, context: nil, defaults_used: Set.new)
     described_class.new(input).filter_scope(project.households).map(&:household_id)
   end
 

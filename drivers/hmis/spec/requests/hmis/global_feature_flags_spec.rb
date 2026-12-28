@@ -69,6 +69,14 @@ RSpec.describe Hmis::GraphqlController, type: :request do
       expect(flags['clientExternalIdLabels']).to eq(['Legacy ID (B)', 'Legacy ID (A)'])
     end
 
+    it 'lists labels with the same position in id order' do
+      # Created with the higher id first, so neither insertion nor label order matches id order
+      create(:external_id_type, id: 1_000_002, data_source: ds1, namespace: 'legacy_a', label: 'Legacy ID (A)', position: 1)
+      create(:external_id_type, id: 1_000_001, data_source: ds1, namespace: 'legacy_b', label: 'Legacy ID (B)', position: 1)
+
+      expect(flags['clientExternalIdLabels']).to eq(['Legacy ID (B)', 'Legacy ID (A)'])
+    end
+
     it 'is empty when no types are configured' do
       expect(flags['clientExternalIdLabels']).to eq([])
     end
