@@ -23,13 +23,13 @@ task :create_client_external_ids_from_cde, [:cded_key, :namespaces, :dry_run] =>
 end
 
 # Creates one external ID per value of a Client-owned custom data element. The prefix of each
-# element's CustomDataElementID (the text before "--") selects the namespace, which must be
-# have an HmisExternalApis::ExternalIdType in the data source.
+# element's CustomDataElementID (the text before "--") selects the namespace, which must have
+# an HmisExternalApis::ExternalIdType in the data source.
 #
 # Skips and reports:
 # - blank or non-numeric values
 # - elements whose prefix has no namespace
-# - values equal to the client's own SSN
+# - values equal to the client's own SSN, ignoring leading zeros if the SSN has at least 7 digits
 # - values that already belong to another client in the namespace, or that appear on more than
 #   one client in the source data
 # - clients deleted while the task runs
@@ -82,6 +82,7 @@ class CreateClientExternalIdsFromCde
       owner_type: Hmis::Hud::Client.sti_name,
       data_source: data_source,
     )
+    raise ArgumentError, "custom data element definition #{cded.id} must have field type string" unless cded.field_type == 'string'
 
     # One transaction, so the values are read and inserted together and a failure in this step writes nothing
     summary, inserted_ids, to_create = HmisExternalApis::ExternalId.transaction { migrate(cded, data_source) }
@@ -110,7 +111,7 @@ class CreateClientExternalIdsFromCde
     invalid, valid = known.partition { |row| row.value.blank? || !row.value.match?(/\A\d+\z/) }
 
     ssns = Hmis::Hud::Client.where(id: valid.map(&:client_id).uniq).pluck(:id, :SSN).to_h
-    matches_ssn, rest = valid.partition { |row| ssns[row.client_id]&.gsub(/\D/, '') == row.value }
+    matches_ssn, rest = valid.partition { |row| own_ssn?(ssns[row.client_id], row.value) }
 
     existing_owner = existing_owners(valid)
     source_owners = valid.group_by { |row| [row.namespace, row.value] }.transform_values { |group| group.map(&:client_id).uniq }
@@ -138,6 +139,13 @@ class CreateClientExternalIdsFromCde
       dry_run: @dry_run,
     )
     [summary, inserted_ids, unique]
+  end
+
+  # A valid SSN doesn't start with 000, so one that lost its leading zeros keeps at least 7 digits.
+  # Shorter ones, such as a masked XXXXX0042, are only compared exactly.
+  def own_ssn?(ssn, value)
+    digits = ssn.to_s.gsub(/\D/, '')
+    digits == value || (digits.size >= 7 && digits.to_i == value.to_i)
   end
 
   # Removes rows inserted by this run whose client is no longer active. Like the inserts, this writes no

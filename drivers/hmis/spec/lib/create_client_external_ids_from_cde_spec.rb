@@ -212,6 +212,48 @@ RSpec.describe CreateClientExternalIdsFromCde do
     expect(rows).to eq([])
   end
 
+  it "skips and reports a value equal to the client's SSN without its leading zero" do
+    client.update_column(:SSN, '012345678')
+    element = add_value(client, '12345678')
+    summary = nil
+
+    expect { summary = migration.run! }.to output(/Matches SSN: CDE #{element.id},/).to_stdout
+
+    expect(skipped_ids(summary.matches_ssn)).to eq([element.id])
+    expect(rows).to eq([])
+  end
+
+  it 'ignores leading zeros only for an SSN with at least 7 digits' do
+    client.update_column(:SSN, '1234567')
+    other_client.update_column(:SSN, '123456')
+    skipped = add_value(client, '001234567')
+    add_value(other_client, '00123456')
+
+    summary = run!
+
+    expect(skipped_ids(summary.matches_ssn)).to eq([skipped.id])
+    expect(rows).to eq([[other_client.id, 'legacy_a', '00123456']])
+  end
+
+  it 'compares a masked SSN only on its exact digits' do
+    client.update_column(:SSN, 'XXXXX0042')
+    add_value(client, '42')
+    exact = add_value(client, '0042')
+
+    summary = run!
+
+    expect(rows).to eq([[client.id, 'legacy_a', '42']])
+    expect(skipped_ids(summary.matches_ssn)).to eq([exact.id])
+  end
+
+  it 'raises before writing when the custom data element definition is not a string' do
+    add_value(client, '48481')
+    cded.update_column(:field_type, 'integer')
+
+    expect { migration.run! }.to raise_error(ArgumentError, /field type string/)
+    expect(rows).to eq([])
+  end
+
   it "skips another client's element holding a client's SSN" do
     client.update!(SSN: '900112222')
     own = add_value(client, '900112222')
