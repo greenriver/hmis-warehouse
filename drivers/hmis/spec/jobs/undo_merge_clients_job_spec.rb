@@ -268,6 +268,22 @@ RSpec.describe Hmis::UndoMergeClientsJob, type: :job do
     end
   end
 
+  describe '#perform after a merge that moved an MCI Unique ID' do
+    let!(:mci_unique_id) { create(:mci_unique_id_external_id, source: deleted_client) }
+
+    before do
+      Hmis::MergeClientsJob.perform_now(client_ids: [retained_client.id, deleted_client.id], actor_id: actor.id)
+    end
+
+    it 'returns the same row to the deleted client' do
+      expect(mci_unique_id.reload.source_id).to eq(retained_client.id)
+
+      described_class.perform_now(retained_client_id: retained_client.id, deleted_client_id: deleted_client.id)
+
+      expect(HmisExternalApis::ExternalId.mci_unique_ids.where(source: deleted_client).pluck(:id)).to eq([mci_unique_id.id])
+    end
+  end
+
   describe '#perform after a merge of three clients with external IDs' do
     let(:third_client) { create(:hmis_hud_client_complete, date_created: Time.current - 4.days, data_source: data_source) }
     let!(:retained_id) { create(:legacy_external_id, source: retained_client) }
