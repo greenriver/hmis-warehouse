@@ -12,9 +12,6 @@ RSpec.describe GrdaWarehouse::ProjectGroup, type: :model do
   include AccessControlSetup
 
   let!(:ds) { create :data_source_fixed_id }
-  let!(:project1) { create :grda_warehouse_hud_project, ProjectID: 958 }
-  let!(:project2) { create :grda_warehouse_hud_project, ProjectID: 882 }
-  let!(:project3) { create :grda_warehouse_hud_project, ProjectID: 240 }
 
   describe 'viewable_by followed by a merge on project group id' do
     let!(:user) { create :acl_user }
@@ -145,6 +142,10 @@ RSpec.describe GrdaWarehouse::ProjectGroup, type: :model do
   end
 
   describe 'Initial import' do
+    let!(:project1) { create :grda_warehouse_hud_project, ProjectID: 958 }
+    let!(:project2) { create :grda_warehouse_hud_project, ProjectID: 882 }
+    let!(:project3) { create :grda_warehouse_hud_project, ProjectID: 240 }
+
     before do
       file = Rack::Test::UploadedFile.new('spec/fixtures/files/project_groups/project_group_import.xlsx', 'application/xlsx')
       GrdaWarehouse::ProjectGroup.import_csv(file)

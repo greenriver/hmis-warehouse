@@ -179,6 +179,10 @@ RSpec.configure do |config|
   config.before(:each) do
     [User, Hmis::User].each { |klass| klass.instance_variable_set(:@system_user, nil) }
   end
+
+  # Specs change WebMock's global connection settings. Restore the suite default from spec_helper
+  # so they don't leak into later specs.
+  config.before(:each) { WebMock.allow_net_connect! }
 end
 
 # Drivers
