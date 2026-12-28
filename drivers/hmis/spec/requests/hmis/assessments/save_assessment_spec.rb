@@ -111,6 +111,16 @@ RSpec.describe Hmis::GraphqlController, type: :request do
     expect(enrollment.dig('assessments', 'nodes', 0, 'id')).to eq(assessment['id'])
   end
 
+  it 'stores the project group slugs on the saved assessment' do
+    create(:hmis_project_group, data_source: ds1, slug: 'alpha', with_projects: [p1])
+
+    response, result = post_graphql(input: { input: test_input }) { mutation }
+
+    expect(response.status).to eq(200), result&.inspect
+    assessment = Hmis::Hud::CustomAssessment.find(result.dig('data', 'saveAssessment', 'assessment', 'id'))
+    expect(assessment.form_processor.project_group_slugs).to eq(['alpha'])
+  end
+
   it 'update an existing WIP assessment successfully' do
     # Create new WIP assessment
     _, result = post_graphql(input: { input: test_input }) { mutation }

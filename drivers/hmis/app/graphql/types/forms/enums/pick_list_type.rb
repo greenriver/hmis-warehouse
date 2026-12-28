@@ -21,6 +21,7 @@ module Types
     value 'PROJECTS_SENDING_DIRECT_CE_REFERRALS', 'Projects that can send direct CE referrals'
     value 'UNIT_GROUPS_FOR_PROJECT_DIRECT_CE_REFERRAL', 'Unit groups for the given project that can receive CE referrals'
     value 'ORGANIZATION', 'All Organizations that the User can see'
+    value 'PROJECT_GROUP', 'Project Groups'
     value 'OPEN_ORGANIZATION_NAMES', 'Names of organizations with open projects'
     value 'OTHER_FUNDERS', 'OtherFunder values for all Funders across the installation'
     value 'ASSESSMENT_NAMES', 'Assessment names for filtering assessments. Includes all HUD and custom assessments, regardless of applicability rules.'

@@ -17,6 +17,12 @@ module Mutations
       definition = Hmis::Form::Definition.exclude_definition_from_select.find(definition_id)
       access_denied! unless policy_for(definition, policy_type: :form_definition).can_add_form_rule?
 
+      if input.project_group_id.present? && (input.project_id.present? || input.organization_id.present?)
+        errors = HmisErrors::Errors.new
+        errors.add(:project_group_id, :invalid, full_message: 'Project group rules cannot also specify a project or organization')
+        return { errors: errors }
+      end
+
       instance = Hmis::Form::Instance.new(
         definition_identifier: definition.identifier,
         data_source_id: definition.data_source_id,

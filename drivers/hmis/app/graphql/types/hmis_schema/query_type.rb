@@ -287,8 +287,10 @@ module Types
       argument :input, String, required: true
     end
     def parsed_form_definition(input:)
+      access_denied! unless policy_for(Hmis::Form::Definition, policy_type: :form_definition).can_configure_forms?
+
       json = JSON.parse(input)
-      errors = Hmis::Form::DefinitionValidator.perform(json, skip_cded_validation: true)
+      errors = Hmis::Form::DefinitionValidator.perform(json, skip_cded_validation: true, data_source_id: current_user.hmis_data_source_id)
       return { errors: errors.map(&:full_message) } if errors.any?
 
       { definition: json, errors: [] }

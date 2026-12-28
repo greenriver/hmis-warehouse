@@ -72,6 +72,8 @@ module Types
         open_organization_names_picklist(user)
       when 'ORGANIZATION'
         Hmis::Hud::Organization.viewable_by(user).sort_by_option(:name).map(&:to_pick_list_option)
+      when 'PROJECT_GROUP'
+        project_group_picklist(user)
       when 'AVAILABLE_SERVICE_TYPES'
         available_service_types_picklist(project)
       when 'AVAILABLE_BULK_SERVICE_TYPES'
@@ -711,6 +713,14 @@ module Types
         map do |project|
           project.to_pick_list_option.merge(code: "#{project.project_name} (#{project.id})")
         end
+    end
+
+    def self.project_group_picklist(user)
+      return [] unless user.policy_for(Hmis::Form::Definition, policy_type: :form_definition).can_manage_form_rules?
+
+      Hmis::ProjectGroup.where(data_source_id: user.hmis_data_source_id).order(:name).map do |group|
+        { code: group.id.to_s, label: group.name }
+      end
     end
 
     # Added to use for CE Assessment AssessmentLocation picklist for a particular customer.

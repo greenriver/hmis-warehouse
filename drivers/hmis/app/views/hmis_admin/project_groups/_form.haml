@@ -8,6 +8,7 @@
 %h3 Project Group Name
 .form-inputs.well
   = f.input :name, required: true
+  = f.input :slug, required: false, hint: 'Identifier that form rules use to refer to this group. Lowercase letters, numbers, "-" and "_". Cannot be changed or deleted while a form uses it.'
   = f.input :notes, as: :text
 
 %h3 Inclusion Criteria

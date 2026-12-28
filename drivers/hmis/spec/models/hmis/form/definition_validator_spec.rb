@@ -494,4 +494,51 @@ RSpec.describe Hmis::Form::DefinitionValidator, type: :model do
       end.to raise_error("Item a_bool has type BOOLEAN, but its custom field key #{cded.key} has an incompatible type string")
     end
   end
+
+  describe 'projectGroups rules' do
+    let!(:group) { create(:hmis_project_group, data_source: data_source, slug: 'mar') }
+    let(:rule) { { 'variable' => 'projectGroups', 'operator' => 'INCLUDE', 'value' => 'mar' } }
+
+    def definition_with(custom_rule)
+      { 'item' => [{ 'link_id' => 'q1', 'type' => 'DISPLAY', 'text' => 't', 'custom_rule' => custom_rule }] }
+    end
+
+    def errors_for(definition, ds_id: data_source.id)
+      described_class.perform(definition, data_source_id: ds_id, skip_cded_validation: true).map(&:full_message)
+    end
+
+    it 'accepts a slug that belongs to a group in the data source' do
+      expect(errors_for(definition_with(rule))).to be_empty
+    end
+
+    it 'accepts a slug nested in an ALL rule' do
+      nested = { 'operator' => 'ALL', 'parts' => [rule, { 'variable' => 'projectType', 'operator' => 'EQUAL', 'value' => 1 }] }
+      expect(errors_for(definition_with(nested))).to be_empty
+    end
+
+    it 'reports an unknown slug' do
+      unknown = rule.merge('value' => 'nope')
+      expect(errors_for(definition_with(unknown))).to eq(["Item 'q1' references unknown project group 'nope'"])
+    end
+
+    it 'reports a slug that only belongs to a soft-deleted group' do
+      group.destroy!
+      expect(errors_for(definition_with(rule))).to eq(["Item 'q1' references unknown project group 'mar'"])
+    end
+
+    it 'reports a slug that only belongs to a group in another data source' do
+      other_ds = create(:hmis_data_source)
+      create(:hmis_project_group, data_source: other_ds, slug: 'elsewhere')
+      expect(errors_for(definition_with(rule.merge('value' => 'elsewhere')))).to eq(["Item 'q1' references unknown project group 'elsewhere'"])
+    end
+
+    it 'does not query for slugs when the definition has no references' do
+      expect(errors_for({ 'item' => [{ 'link_id' => 'q1', 'type' => 'DISPLAY', 'text' => 't' }] })).to be_empty
+    end
+
+    it 'reports that references cannot be checked when no data source is available' do
+      errors = described_class.perform(definition_with(rule), skip_cded_validation: true).map(&:full_message)
+      expect(errors).to eq(['Cannot validate project group references without a data source'])
+    end
+  end
 end

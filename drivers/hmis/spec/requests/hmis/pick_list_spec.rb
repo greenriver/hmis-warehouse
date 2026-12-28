@@ -101,6 +101,34 @@ RSpec.describe Hmis::GraphqlController, type: :request do
     end
   end
 
+  describe 'PROJECT_GROUP list' do
+    let!(:access_control) { create_access_control(hmis_user, ds1, with_permission: [:can_configure_data_collection]) }
+    let!(:group_b) { create(:hmis_project_group, data_source: ds1, name: 'B group') }
+    let!(:group_a) { create(:hmis_project_group, data_source: ds1, name: 'A group') }
+    let!(:other_ds_group) { create(:hmis_project_group, data_source: create(:hmis_data_source)) }
+
+    it 'returns the data source groups ordered by name for a configurator' do
+      response, result = post_graphql(pick_list_type: 'PROJECT_GROUP') { query }
+      expect(response.status).to eq 200
+      expect(result.dig('data', 'pickList').map { |o| o.slice('code', 'label') }).to eq(
+        [
+          { 'code' => group_a.id.to_s, 'label' => 'A group' },
+          { 'code' => group_b.id.to_s, 'label' => 'B group' },
+        ],
+      )
+    end
+
+    context 'when the user lacks can_configure_data_collection' do
+      let!(:access_control) { create_access_control(hmis_user, ds1, without_permission: [:can_configure_data_collection]) }
+
+      it 'returns an empty list' do
+        response, result = post_graphql(pick_list_type: 'PROJECT_GROUP') { query }
+        expect(response.status).to eq 200
+        expect(result.dig('data', 'pickList')).to eq([])
+      end
+    end
+  end
+
   it 'returns organization pick list' do
     response, result = post_graphql(pick_list_type: 'ORGANIZATION') { query }
     aggregate_failures 'checking response' do

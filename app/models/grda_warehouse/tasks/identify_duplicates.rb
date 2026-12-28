@@ -17,6 +17,9 @@ module GrdaWarehouse::Tasks
     MAX_SOURCE_CLIENTS = 50
     # How long run! and ensure_source_client_linked! wait for the advisory lock before enqueueing a full run
     PER_CLIENT_LOCK_TIMEOUT_SECONDS = 5
+    # Delayed::Job.queued? ignores running jobs, so without a wait a blocked run! job would replace
+    # itself continuously until the lock is released.
+    BLOCKED_RUN_RETRY_WAIT = 5.minutes
     # AppConfigProperty key; JSON true sends the existing-match queries through IdentifyDuplicatesQueryMatcher.
     # TODO: remove with the legacy existing-match methods
     FEATURE_FLAG_QUERY_MATCHER_FOR_EXISTING = 'identify_duplicates/use_query_matcher_for_existing_matches'
@@ -26,15 +29,16 @@ module GrdaWarehouse::Tasks
       @run_post_processing = run_post_processing
     end
 
-    # Helper method to enqueue a run unless one is already enqueued
-    def self.enqueue_full_run!
+    # Helper method to enqueue a run unless one is already enqueued, including one waiting for its run_at
+    def self.enqueue_full_run!(run_at: nil)
       return if Delayed::Job.queued?(['GrdaWarehouse::Tasks::IdentifyDuplicates', 'run!'])
 
-      new.delay(queue: ENV.fetch('DJ_LONG_QUEUE_NAME', :long_running)).run!
+      new.delay(queue: ENV.fetch('DJ_LONG_QUEUE_NAME', :long_running), run_at: run_at).run!
     end
 
     # Waits long enough for a per-client run to finish; if the lock is still held (a full run),
-    # enqueues another full run so the current unprocessed set is not left until the next schedule.
+    # enqueues another full run after BLOCKED_RUN_RETRY_WAIT so the current unprocessed set is not
+    # left until the next schedule.
     def run!
       acquired = GrdaWarehouseBase.with_advisory_lock('identify_duplicates', timeout_seconds: PER_CLIENT_LOCK_TIMEOUT_SECONDS) do
         identify_duplicates
@@ -45,11 +49,11 @@ module GrdaWarehouse::Tasks
       msg = 'Identify duplicates already running, enqueueing a full run instead.'
       Rails.logger.warn msg
       @notifier.ping(msg) if @send_notifications
-      self.class.enqueue_full_run!
+      self.class.enqueue_full_run!(run_at: BLOCKED_RUN_RETRY_WAIT.from_now)
     end
 
     # Links one source client to a matching destination, or creates one. No-op if the source
-    # is missing, deleted, or already linked. Enqueues a full run! instead if the lock is held.
+    # is missing, deleted, or already linked. Enqueues a delayed full run! instead if the lock is held.
     def ensure_source_client_linked!(source_client_id)
       acquired = GrdaWarehouseBase.with_advisory_lock('identify_duplicates', timeout_seconds: PER_CLIENT_LOCK_TIMEOUT_SECONDS) do
         identify_duplicates_for_source(source_client_id)
@@ -58,7 +62,7 @@ module GrdaWarehouse::Tasks
       return if acquired
 
       Rails.logger.warn "IdentifyDuplicates: Waited #{PER_CLIENT_LOCK_TIMEOUT_SECONDS} seconds lock was not acquired, enqueueing a full run instead of processing client #{source_client_id}"
-      self.class.enqueue_full_run!
+      self.class.enqueue_full_run!(run_at: BLOCKED_RUN_RETRY_WAIT.from_now)
     end
 
     # Deduplicates client records by:

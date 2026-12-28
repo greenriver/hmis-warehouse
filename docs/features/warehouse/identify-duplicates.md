@@ -132,7 +132,7 @@ The system provides three operations that handle different deduplication scenari
 
 **What `ensure_source_client_linked!` does**:
 
-1. Takes the same `identify_duplicates` advisory lock as the full run, waiting up to 5 seconds. If a full run holds the lock, it enqueues a full run instead so the client is still processed.
+1. Takes the same `identify_duplicates` advisory lock as the full run (see [Safeguards](#safeguards)).
 2. Returns without changes if the source is already linked, soft-deleted, or not a source client.
 3. Runs the same **Matching Criteria** queries as the full run, restricted to this source and to destination clients that share its valid SSN or its DOB.
 4. Processes the newly matched client as with the batch process if a match is found, otherwise creates a new destination from the source.
@@ -188,7 +188,7 @@ The system requires **2 of 3** exact matches across these normalized fields:
 
 ### Safeguards
 
-- Advisory locks prevent concurrent execution of `run!` and the per-client path. Both wait up to 5 seconds for the lock and enqueue a full run if it is still held, so an import that overlaps a per-client run is never silently skipped. `match_existing!` takes no lock.
+- `run!` and the per-client path share an advisory lock. A caller that can't get it within a few seconds returns without linking and leaves the work to a full run queued for later (`BLOCKED_RUN_RETRY_WAIT`), so an import can finish with its new clients still unlinked. `match_existing!` takes no lock.
 - Respects manual administrative decisions about client splits
 - Maintains audit trails of operations
 - The full run computes its unprocessed list once, at the start. A source client created during the run is left for the next run.

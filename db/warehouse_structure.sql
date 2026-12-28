@@ -1463,7 +1463,8 @@ CREATE TABLE public.hmis_form_processors (
     owner_type character varying NOT NULL,
     owner_id bigint NOT NULL,
     backup_values jsonb,
-    clh_location_id bigint
+    clh_location_id bigint,
+    project_group_slugs character varying[]
 );
 
 
@@ -42667,7 +42668,8 @@ CREATE TABLE public.hmis_project_groups (
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL,
     deleted_at timestamp without time zone,
-    notes text
+    notes text,
+    slug character varying
 );
 
 
@@ -219165,6 +219167,13 @@ CREATE INDEX index_hmis_form_processors_on_clh_location_id ON public.hmis_form_p
 
 
 --
+-- Name: index_hmis_form_processors_on_definition_id_and_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_hmis_form_processors_on_definition_id_and_id ON public.hmis_form_processors USING btree (definition_id, id);
+
+
+--
 -- Name: index_hmis_form_processors_on_developmental_disability_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -226708,6 +226717,13 @@ CREATE UNIQUE INDEX uidx_hmis_form_definitions_one_published_per_identifier ON p
 --
 
 CREATE UNIQUE INDEX uidx_hmis_project_groups_on_data_source_and_name ON public.hmis_project_groups USING btree (data_source_id, name) WHERE (deleted_at IS NULL);
+
+
+--
+-- Name: uidx_hmis_project_groups_on_data_source_and_slug; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uidx_hmis_project_groups_on_data_source_and_slug ON public.hmis_project_groups USING btree (data_source_id, slug) WHERE ((deleted_at IS NULL) AND (slug IS NOT NULL));
 
 
 --
@@ -360223,6 +360239,9 @@ ALTER TABLE ONLY public.continuum_semi_annual_performance_approvals
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261223130000'),
+('20261223120000'),
+('20261221120000'),
 ('20261210120000'),
 ('20261204120000'),
 ('20261124140000'),

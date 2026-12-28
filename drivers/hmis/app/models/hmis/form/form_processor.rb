@@ -217,6 +217,20 @@ class Hmis::Form::FormProcessor < ::GrdaWarehouseBase
     @service_factory ||= owner if owner.is_a?(Hmis::Hud::Service) || owner.is_a?(Hmis::Hud::CustomService)
   end
 
+  # Assigns the slugs of the project groups the record's project is in; the caller saves.
+  # NULL means nothing was recorded or the record has no project. An empty array means the
+  # project was in no group with a slug.
+  #
+  # Call this only when a user submits a form. Importers and jobs also build processors, and
+  # would record groups unrelated to when the data was collected.
+  def assign_project_group_slugs
+    project = owner if owner.is_a?(Hmis::Hud::Project)
+    project ||= enrollment_factory&.project
+    project ||= owner.project if owner.respond_to?(:project)
+
+    self.project_group_slugs = project && Hmis::ProjectGroup.slugs_for(project)
+  end
+
   # Type Factories
 
   # Enrollment is a special case, because it is not referenced by the FormProcessor.

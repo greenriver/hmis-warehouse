@@ -110,6 +110,7 @@ module HmisUtil
           end
           # Checked before make_room, which would otherwise retire local versions for an import that then gets skipped.
           errors = definitions.reject(&:valid?).flat_map { |definition| definition.errors.full_messages }.uniq
+          errors += unknown_project_group_errors(definitions)
           next log("SKIP definition #{identifier}: #{errors.join(', ')}") if errors.any?
 
           make_room(local, versions.to_h { |d| [d['version'], d['status']] })
@@ -117,6 +118,16 @@ module HmisUtil
             log_save(definition, "definition #{identifier} v#{definition.version} (#{definition.status})")
           end
         end
+      end
+
+      # Slugs aren't transferred (CeImporter brings only the CE eligibility group, without one),
+      # so a group that a rule names must already exist in this data source.
+      # Only draft and published versions are checked, matching Hmis::ProjectGroup#referencing_form_definitions.
+      def unknown_project_group_errors(definitions)
+        definitions.select { |definition| definition.draft? || definition.published? }.flat_map do |definition|
+          references = Hmis::Form::ProjectGroupRuleReferences.call(definition.definition)
+          Hmis::Form::ProjectGroupRuleReferences.unknown(references, data_source_id: @data_source_id).keys
+        end.uniq.map { |slug| "references unknown project group '#{slug}'" }
       end
 
       # The unique indexes allow one published and one draft per identifier.
