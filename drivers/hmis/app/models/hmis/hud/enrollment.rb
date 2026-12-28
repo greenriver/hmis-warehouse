@@ -203,7 +203,7 @@ class Hmis::Hud::Enrollment < Hmis::Hud::Base
   scope :matching_search_term, ->(search_term) do
     search_term.strip!
 
-    record_matches = matching_record_id(search_term)
+    record_matches = find_record_id_matches(search_term)
     # Search by client
     return joins(:client).merge(Hmis::Hud::Client.matching_search_term(search_term)) unless record_matches
 
@@ -219,7 +219,7 @@ class Hmis::Hud::Enrollment < Hmis::Hud::Base
   # @param search_term [String] stripped search term
   # @return [ActiveRecord::Relation, nil] enrollments in the current relation matching the term as a
   #   primary key, EnrollmentID or HouseholdID, tried in that order; nil if none match
-  def self.matching_record_id(search_term)
+  def self.find_record_id_matches(search_term)
     alpha_numeric = /[[[:alnum:]]-]+/.match(search_term).try(:[], 0) == search_term
 
     # If it's a possible PK, check if it's an Enrollment primary key
