@@ -594,4 +594,50 @@ RSpec.describe Hmis::Hud::Enrollment, type: :model do
       expect(sql).not_to include('ILIKE')
     end
   end
+
+  describe 'matching_search_term when a record ID is also an external ID' do
+    let!(:id_type) { create(:external_id_type, data_source: ds1, namespace: 'legacy_a') }
+    let!(:p2) { create(:hmis_hud_project, data_source: ds1, organization: o1) }
+    let!(:record) { create(:hmis_hud_enrollment, data_source: ds1, project: p1) }
+    let!(:bystander) { create(:hmis_hud_enrollment, data_source: ds1, project: p1) }
+    let(:holder) { create(:hmis_hud_client, data_source: ds1) }
+
+    def holder_enrollment(value, project: p1)
+      create(:legacy_external_id, source: holder, value: value)
+      create(:hmis_hud_enrollment, data_source: ds1, project: project, client: holder)
+    end
+
+    # matching_search_term calls strip! on its argument, so pass mutable strings
+    def search(term, scope: Hmis::Hud::Enrollment)
+      scope.matching_search_term(term.dup)
+    end
+
+    it 'returns the record ID match and the external ID holder for a primary key' do
+      held = holder_enrollment(record.id.to_s)
+
+      expect(search(record.id.to_s)).to contain_exactly(record, held)
+    end
+
+    it 'returns the EnrollmentID match and the external ID holder' do
+      record.update!(enrollment_id: 'AB123')
+      held = holder_enrollment('AB123')
+
+      expect(search('AB123')).to contain_exactly(record, held)
+    end
+
+    it 'returns the HouseholdID match and the external ID holder' do
+      record.update!(household_id: 'HH12345')
+      held = holder_enrollment('HH12345')
+
+      expect(search('HH12345')).to contain_exactly(record, held)
+    end
+
+    it 'omits an external ID holder outside the starting scope' do
+      holder_enrollment(record.id.to_s, project: p2)
+
+      results = search(record.id.to_s, scope: Hmis::Hud::Enrollment.where(project_pk: p1.id))
+
+      expect(results).to contain_exactly(record)
+    end
+  end
 end
