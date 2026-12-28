@@ -159,4 +159,4 @@ However, note that **destination clients are not necessarily deleted** because:
 - **Known gap: lock timeout.** Linking waits only briefly for the duplicate-identification lock. While a full `IdentifyDuplicates` run holds it, a merge that must carry a restriction to an unlinked client rolls back; retry after the run finishes.
 - **Undo does not move the restriction back.** The retained destination stays restricted, and the restored client is unrestricted in the warehouse if duplicate identification places it under a different destination.
 - **Undo keeps the audit.** It destroys the `ClientMergeHistory` row so the clients no longer appear linked in search, but keeps the `ClientMergeAudit`.
-- **Moving a new kind of client-owned record.** Record its prior foreign key in `pre_merge_mappings` and add the key to `ClientMergeAudit::PRE_MERGE_MAPPING_EXPECTED_FIELDS` and a restore step in the undo job, or undo silently skips those records.
+- **Moving a new kind of client-owned record.** Record its prior foreign key in `pre_merge_mappings` and add a restore step in the undo job, or undo silently skips those records.
