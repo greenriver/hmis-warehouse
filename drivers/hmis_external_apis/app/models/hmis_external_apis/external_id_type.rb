@@ -36,8 +36,7 @@ module HmisExternalApis
     # @param value [String] external ID value
     # @return [String, nil]
     def url_for(value)
-      @url_template_checks ||= Hash.new { |checks, template| checks[template] = valid_url_template?(template) }
-      return unless @url_template_checks[url_template]
+      return unless valid_url_template?(url_template)
 
       url_template.gsub(PLACEHOLDER, ERB::Util.url_encode(value))
     end
