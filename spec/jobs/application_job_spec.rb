@@ -251,4 +251,45 @@ RSpec.describe ApplicationJob do
       end
     end
   end
+
+  describe '#check_cancellation!' do
+    let(:queued_row) { Delayed::Job.create!(handler: '--- {}') }
+    let(:job) { job_class.new.tap { |j| j.provider_job_id = queued_row.id } }
+
+    it 'raises JobCancelled when cancellation was requested on the job row' do
+      queued_row.update!(cancellation_requested_at: Time.current)
+
+      expect { job.check_cancellation! }.to raise_error(ApplicationJob::JobCancelled, "Job #{queued_row.id} cancelled")
+    end
+
+    it 'returns nil when the job row has no cancellation request' do
+      expect(job.check_cancellation!).to be_nil
+    end
+
+    it 'sees a request made after the job started when the query cache is on' do
+      Delayed::Job.cache do
+        expect(job.check_cancellation!).to be_nil
+
+        # A raw statement skips the cache invalidation an ActiveRecord write would trigger.
+        Delayed::Job.connection.raw_connection.exec("UPDATE delayed_jobs SET cancellation_requested_at = now() WHERE id = #{queued_row.id}")
+
+        expect { job.check_cancellation! }.to raise_error(ApplicationJob::JobCancelled, "Job #{queued_row.id} cancelled")
+      end
+    end
+
+    context 'when the worker is stopping' do
+      before { allow(SignalHandlerPlugin).to receive(:current_worker_stopping?).and_return(true) }
+
+      it 'ignores the stopping worker that check_halt_status! treats as an interruption' do
+        expect { job.check_halt_status! }.to raise_error(ApplicationJob::JobInterrupted)
+        expect(job.check_cancellation!).to be_nil
+      end
+    end
+
+    it 'leaves check_halt_status! raising JobCancelled for a cancelled row' do
+      queued_row.update!(cancellation_requested_at: Time.current)
+
+      expect { job.check_halt_status! }.to raise_error(ApplicationJob::JobCancelled)
+    end
+  end
 end
