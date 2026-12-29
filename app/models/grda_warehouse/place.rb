@@ -29,6 +29,9 @@ module GrdaWarehouse
       'MNP' => 'Commonwealth of the Northern Mariana Islands',
     }.freeze
 
+    # Amazon Location result types that can cover more than one ZIP
+    AREA_PLACE_TYPES = ['Country', 'Region', 'SubRegion', 'Locality', 'District', 'SubDistrict'].freeze
+
     # AWS could not be asked, which is different from AWS finding no match. Batch callers rescue
     # this to retry the record later instead of saving it without coordinates.
     class GeocodingUnavailable < StandardError; end
@@ -115,8 +118,8 @@ module GrdaWarehouse
       bounds = [south, north, west, east].map(&:to_s) if west
       address = item.address
       country = address&.country
-      # A city comes with the ZIP of its center, which would count everyone in the city under that ZIP
-      zipcode = address&.postal_code&.first(5) unless item.place_type == 'Locality'
+      # A city or neighborhood comes with the ZIP of its center, which would count everyone in it under that ZIP
+      zipcode = address&.postal_code&.first(5) unless AREA_PLACE_TYPES.include?(item.place_type)
 
       {
         lat_lon: { lat: lat, lon: lon, bounds: bounds }.with_indifferent_access,

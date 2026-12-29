@@ -85,11 +85,12 @@ RSpec.describe GrdaWarehouse::Place, type: :model do
       expect(described_class.geocode('1 Main St', nil, nil, nil)).to include(zipcode: '02101')
     end
 
-    it 'leaves out the ZIP of a city, which is only the ZIP of its center' do
-      item = street_item.merge(place_type: 'Locality', title: 'Boston, MA, United States')
-      client.stub_responses(:geocode, pricing_bucket: 'Stored', result_items: [item])
+    { 'city' => 'Locality', 'neighborhood' => 'District' }.each do |area, place_type|
+      it "leaves out the ZIP of a #{area}, which is only the ZIP of its center" do
+        client.stub_responses(:geocode, pricing_bucket: 'Stored', result_items: [street_item.merge(place_type: place_type)])
 
-      expect(described_class.geocode(nil, 'Boston', 'MA', nil)).to include(city: 'Boston', state: 'Massachusetts', zipcode: nil)
+        expect(described_class.geocode(nil, 'Boston', 'MA', nil)).to include(city: 'Boston', state: 'Massachusetts', zipcode: nil)
+      end
     end
 
     # Country codes and names as returned by Amazon Location; states as named in shape_states
