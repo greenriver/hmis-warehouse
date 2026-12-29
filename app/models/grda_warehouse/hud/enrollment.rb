@@ -283,8 +283,10 @@ module GrdaWarehouse::Hud
     def address_lat_lon
       return unless address.present?
 
-      lat, lon, bound = ::GrdaWarehouse::Place.lookup_lat_lon(query: address)
-      return { address: address, lat: lat, lon: lon, boundingbox: bound } if bound.present?
+      lat, lon = ::GrdaWarehouse::Place.lookup_lat_lon(query: address)
+      return { address: address, lat: lat, lon: lon } if lat.present?
+    rescue ::GrdaWarehouse::Place::GeocodingUnavailable
+      nil # show the client without this pin
     end
 
     # Removed 8/14/2019

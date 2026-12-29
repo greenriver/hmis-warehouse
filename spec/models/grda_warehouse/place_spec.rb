@@ -65,29 +65,45 @@ RSpec.describe GrdaWarehouse::Place, type: :model do
       expect(client.api_requests).to be_empty
     end
 
-    it 'presents the result in the formats the places table stores' do
+    it 'returns attributes in the formats the places table stores' do
       client.stub_responses(:geocode, pricing_bucket: 'Stored', result_items: [street_item])
 
-      result = described_class.geocode('1 Main St', 'Boston', 'MA', '02101')
-
-      expect(result.coordinates).to eq([42.3601, -71.0589])
-      expect(result.boundingbox).to eq(['42.35', '42.37', '-71.06', '-71.05'])
-      expect(result.town).to eq('Boston')
-      expect(result.state).to eq('Massachusetts')
-      expect(result.postal_code).to eq('02101')
-    end
-
-    it 'uses a box around the point when the result has no map view' do
-      client.stub_responses(:geocode, pricing_bucket: 'Stored', result_items: [street_item.except(:map_view)])
-
-      expect(described_class.geocode('1 Main St', nil, nil, nil).boundingbox).to eq(['42.3601', '42.3601', '-71.0589', '-71.0589'])
+      expect(described_class.geocode('1 Main St', 'Boston', 'MA', '02101')).to eq(
+        lat_lon: { 'lat' => 42.3601, 'lon' => -71.0589, 'bounds' => ['42.35', '42.37', '-71.06', '-71.05'] },
+        lat: 42.3601,
+        lon: -71.0589,
+        city: 'Boston',
+        state: 'Massachusetts',
+        zipcode: '02101',
+      )
     end
 
     it 'keeps only the 5-digit ZIP when the result has a ZIP+4' do
       item = street_item.deep_merge(address: { postal_code: '02101-1234' })
       client.stub_responses(:geocode, pricing_bucket: 'Stored', result_items: [item])
 
-      expect(described_class.geocode('1 Main St', nil, nil, nil).postal_code).to eq('02101')
+      expect(described_class.geocode('1 Main St', nil, nil, nil)).to include(zipcode: '02101')
+    end
+
+    it 'leaves out the ZIP of a city, which is only the ZIP of its center' do
+      item = street_item.merge(place_type: 'Locality', title: 'Boston, MA, United States')
+      client.stub_responses(:geocode, pricing_bucket: 'Stored', result_items: [item])
+
+      expect(described_class.geocode(nil, 'Boston', 'MA', nil)).to include(city: 'Boston', state: 'Massachusetts', zipcode: nil)
+    end
+
+    # Country codes and names as returned by Amazon Location; states as named in shape_states
+    {
+      ['GUM', 'Guam'] => 'Guam',
+      ['VIR', 'US Virgin Islands'] => 'United States Virgin Islands',
+      ['MNP', 'Northern Mariana Islands'] => 'Commonwealth of the Northern Mariana Islands',
+    }.each do |(code, name), state|
+      it "uses #{state} as the state when the result is in #{name}, which has no region" do
+        item = street_item.merge(address: { country: { code_3: code, name: name } })
+        client.stub_responses(:geocode, pricing_bucket: 'Stored', result_items: [item])
+
+        expect(described_class.geocode(nil, nil, nil, '96910')).to include(state: state)
+      end
     end
 
     it 'returns nil when nothing matches' do
@@ -109,20 +125,24 @@ RSpec.describe GrdaWarehouse::Place, type: :model do
       travel(duration) { paused? }
     end
 
+    def expect_unavailable
+      expect { described_class.geocode('1 Main St', nil, nil, nil) }.to raise_error(described_class::GeocodingUnavailable)
+    end
+
     ['AccessDeniedException', 'InternalServerException'].each do |error|
-      it "returns nil and pauses lookups for an hour on #{error}" do
+      it "reports geocoding as unavailable and pauses it for an hour on #{error}" do
         client.stub_responses(:geocode, error)
 
-        expect(described_class.geocode('1 Main St', nil, nil, nil)).to be_nil
+        expect_unavailable
         expect(paused_after?(59.minutes)).to be(true)
         expect(paused_after?(61.minutes)).to be(false)
       end
     end
 
-    it 'pauses lookups for only two minutes when throttled' do
+    it 'pauses for only two minutes when throttled' do
       client.stub_responses(:geocode, 'ThrottlingException')
 
-      expect(described_class.geocode('1 Main St', nil, nil, nil)).to be_nil
+      expect_unavailable
       expect(paused?).to be(true)
       expect(paused_after?(3.minutes)).to be(false)
     end
@@ -130,20 +150,21 @@ RSpec.describe GrdaWarehouse::Place, type: :model do
     {
       'AWS cannot be reached' => -> { Seahorse::Client::NetworkingError.new(Errno::ECONNREFUSED.new) },
       'credentials cannot be found' => -> { Aws::Errors::MissingCredentialsError.new },
+      'the web identity token file is missing' => -> { Aws::Errors::MissingWebIdentityTokenFile.new },
       'credentials cannot be loaded from STS' => -> { Aws::Errors::ServiceError.new(nil, 'Not authorized to perform sts:AssumeRoleWithWebIdentity') },
     }.each do |failure, build_error|
-      it "returns nil and pauses lookups for an hour when #{failure}" do
+      it "reports geocoding as unavailable and pauses it for an hour when #{failure}" do
         allow(client).to receive(:geocode).and_raise(build_error.call)
 
-        expect(described_class.geocode('1 Main St', nil, nil, nil)).to be_nil
+        expect_unavailable
         expect(paused_after?(59.minutes)).to be(true)
       end
     end
 
-    it 'skips the request while lookups are paused' do
+    it 'skips the request while geocoding is paused' do
       Rails.cache.write(described_class::GEOCODING_PAUSE_KEY, true, expires_in: 1.hour)
 
-      expect(described_class.geocode('1 Main St', nil, nil, nil)).to be_nil
+      expect_unavailable
       expect(client.api_requests).to be_empty
     end
   end
@@ -157,20 +178,11 @@ RSpec.describe GrdaWarehouse::Place, type: :model do
 
       expect(config.http_open_timeout).to eq(5)
       expect(config.http_read_timeout).to eq(10)
-      expect(config.retry_limit).to eq(1)
+      # max_attempts has no effect in the legacy retry mode
+      expect(config.retry_mode).to eq('standard')
+      expect(config.max_attempts).to eq(2)
     ensure
       described_class.instance_variable_set(:@geo_places_client, nil)
-    end
-  end
-
-  describe '.geocoding_paused?' do
-    it 'is true after an AWS failure and false otherwise' do
-      expect(described_class.geocoding_paused?).to be(false)
-
-      client.stub_responses(:geocode, 'ThrottlingException')
-      described_class.geocode('1 Main St', nil, nil, nil)
-
-      expect(described_class.geocoding_paused?).to be(true)
     end
   end
 
@@ -183,19 +195,16 @@ RSpec.describe GrdaWarehouse::Place, type: :model do
       expect(place).to be_persisted
       expect(place.lat).to eq(42.3601)
       expect(place.lon).to eq(-71.0589)
-      expect(place.lat_lon['bounds']).to eq(['42.35', '42.37', '-71.06', '-71.05'])
       expect(place.city).to eq('Boston')
       expect(place.state).to eq('Massachusetts')
       expect(place.zipcode).to eq('02101')
     end
 
-    it 'returns bounds through lookup_lat_lon even when the result has no map view, so callers show the pin' do
-      client.stub_responses(:geocode, pricing_bucket: 'Stored', result_items: [street_item.except(:map_view)])
+    it 'finds places saved before Amazon Location was used' do
+      saved = described_class.create!(location: '///02101/us', lat: 42.3, lon: -71.1, lat_lon: { lat: 42.3, lon: -71.1 })
 
-      lat, lon, bounds = described_class.lookup_lat_lon(postalcode: '02101')
-
-      expect([lat, lon]).to eq([42.3601, -71.0589])
-      expect(bounds).to be_present
+      expect(described_class.lookup(postalcode: '02101')).to eq(saved)
+      expect(client.api_requests).to be_empty
     end
 
     it 'pads a short zip code before looking it up' do
@@ -216,10 +225,17 @@ RSpec.describe GrdaWarehouse::Place, type: :model do
       expect(client.api_requests.size).to eq(1)
     end
 
-    it 'returns nil and saves nothing when the lookup fails' do
+    it 'returns nil and saves nothing when there is no match' do
+      client.stub_responses(:geocode, pricing_bucket: 'Stored', result_items: [])
+
+      expect(described_class.lookup(postalcode: '00000')).to be_nil
+      expect(described_class.count).to eq(0)
+    end
+
+    it 'reports geocoding as unavailable and saves nothing when AWS fails' do
       client.stub_responses(:geocode, 'AccessDeniedException')
 
-      expect(described_class.lookup(postalcode: '02101')).to be_nil
+      expect { described_class.lookup(postalcode: '02101') }.to raise_error(described_class::GeocodingUnavailable)
       expect(described_class.count).to eq(0)
     end
 
@@ -230,6 +246,25 @@ RSpec.describe GrdaWarehouse::Place, type: :model do
       Rails.cache.write(described_class::GEOCODING_PAUSE_KEY, true, expires_in: 1.hour)
 
       expect(described_class.lookup(postalcode: '02101')).to eq(saved)
+    end
+  end
+
+  describe 'the client address map' do
+    {
+      'an enrollment' => -> { build(:hud_enrollment, last_permanent_zip: '02101') },
+      'an HMIS client' => -> { GrdaWarehouse::HmisClient.new(processed_fields: { 'hud_last_permanent_zip' => '02101' }) },
+    }.each do |description, build_record|
+      it "gets a pin for #{description}, even when the result has no map view" do
+        client.stub_responses(:geocode, pricing_bucket: 'Stored', result_items: [street_item.except(:map_view)])
+
+        expect(instance_exec(&build_record).address_lat_lon).to include(lat: 42.3601, lon: -71.0589)
+      end
+
+      it "gets no pin for #{description} when geocoding is unavailable" do
+        client.stub_responses(:geocode, 'AccessDeniedException')
+
+        expect(instance_exec(&build_record).address_lat_lon).to be_nil
+      end
     end
   end
 end

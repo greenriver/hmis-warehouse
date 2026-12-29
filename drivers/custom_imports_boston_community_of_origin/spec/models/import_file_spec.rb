@@ -61,8 +61,9 @@ RSpec.describe CustomImportsBostonCommunityOfOrigin::ImportFile, type: :model do
     end
 
     describe 'when geocoding is down' do
+      # The test cache is a null store, so these also show that a record is kept for the next run
+      # when the pause has already expired
       before do
-        allow(Rails).to receive(:cache).and_return(ActiveSupport::Cache::MemoryStore.new)
         GrdaWarehouse::Place.instance_variable_set(:@places, nil)
       end
 
@@ -72,7 +73,6 @@ RSpec.describe CustomImportsBostonCommunityOfOrigin::ImportFile, type: :model do
 
         expect(e2.reload.client_location).to be_nil
 
-        Rails.cache.clear
         geo_places_client.stub_responses(
           :geocode,
           pricing_bucket: 'Stored',

@@ -45,8 +45,6 @@ module CustomImportsBostonCommunityOfOrigin::GrdaWarehouse::Hud
             next unless zip.present?
 
             lat, lon = ::GrdaWarehouse::Place.lookup_lat_lon(postalcode: zip)
-            # Geocoding is down: leave this enrollment for the next run rather than saving it without coordinates
-            next if lat.nil? && ::GrdaWarehouse::Place.geocoding_paused?
 
             locations << enrollment.build_client_location(
               client_id: enrollment.client.destination_client.id,
@@ -56,6 +54,9 @@ module CustomImportsBostonCommunityOfOrigin::GrdaWarehouse::Hud
               collected_by: enrollment&.project&.name,
               enrollment_id: enrollment.id,
             )
+          rescue ::GrdaWarehouse::Place::GeocodingUnavailable
+            # Leave this enrollment for the next run rather than saving it without coordinates
+            next
           end
         ensure # Always save any locations that we got
           ClientLocationHistory::Location.import!(locations)
