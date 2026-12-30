@@ -22,6 +22,8 @@ module EccoviaData
 
     PAGE_SIZE = 25
 
+    class RequestError < StandardError; end
+
     # Note, CRQL queries are paginated at 25 by default, if more than 25 results are needed
     # and 25 results are returned, continue to fetch additional queries incrementing the page argument
     def get_json(query, page: nil)
@@ -37,6 +39,11 @@ module EccoviaData
       request['Ocp-Apim-Subscription-Key'] = subscriptionkey
       request['Authorization'] = "ApiKey #{apikey}"
       response = https.request(request)
+      unless response.is_a?(Net::HTTPSuccess)
+        # Omit the query string and response body, they may contain client identifiers
+        raise RequestError, "Eccovia API returned HTTP #{response.code} (#{response.content_type}) for GET #{url.host}#{url.path}"
+      end
+
       response.read_body
     end
 
