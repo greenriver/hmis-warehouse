@@ -306,6 +306,12 @@ RSpec.describe GrdaWarehouse::Place, type: :model do
         expect(instance_exec(&build_record).address_lat_lon).to include(lat: 42.3601, lon: -71.0589)
       end
 
+      it "gets no pin for #{description} with only a ZIP when the result is something else" do
+        client.stub_responses(:geocode, pricing_bucket: 'Stored', result_items: [street_item])
+
+        expect(instance_exec(&build_record).address_lat_lon).to be_nil
+      end
+
       it "gets no pin for #{description} when geocoding is unavailable" do
         client.stub_responses(:geocode, 'AccessDeniedException')
 
