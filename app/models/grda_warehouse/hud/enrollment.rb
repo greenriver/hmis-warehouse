@@ -283,8 +283,12 @@ module GrdaWarehouse::Hud
     def address_lat_lon
       return unless address.present?
 
-      lat, lon, bound = ::GrdaWarehouse::Place.lookup_lat_lon(query: address)
-      return { address: address, lat: lat, lon: lon, boundingbox: bound } if bound.present?
+      # Look up a bare ZIP as a ZIP, so that only that ZIP counts as a match
+      part = address == self.LastPermanentZIP&.rjust(5, '0') ? :postalcode : :query
+      lat, lon = ::GrdaWarehouse::Place.lookup_lat_lon(part => address)
+      return { address: address, lat: lat, lon: lon } if lat.present?
+    rescue ::GrdaWarehouse::Place::GeocodingUnavailable
+      nil # show the client without this pin
     end
 
     # Removed 8/14/2019

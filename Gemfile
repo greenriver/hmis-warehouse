@@ -216,6 +216,7 @@ gem 'aws-sdk-cloudwatch', '~> 1'
 gem 'aws-sdk-ec2', '~> 1'
 gem 'aws-sdk-ecr', '~> 1'
 gem 'aws-sdk-elasticloadbalancingv2', '~> 1'
+gem 'aws-sdk-geoplaces', '~> 1' # address geocoding (GrdaWarehouse::Place)
 gem 'aws-sdk-glacier', '~> 1'
 gem 'aws-sdk-rds', '~> 1'
 gem 'aws-sdk-s3', '~> 1'

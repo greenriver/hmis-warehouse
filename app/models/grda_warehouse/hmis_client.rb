@@ -43,8 +43,10 @@ class GrdaWarehouse::HmisClient < GrdaWarehouseBase
   def address_lat_lon
     return unless last_permanent_zip.present?
 
-    lat, lon, bound = ::GrdaWarehouse::Place.lookup_lat_lon(postalcode: last_permanent_zip)
-    return { zip: last_permanent_zip, lat: lat, lon: lon, boundingbox: bound } if bound.present?
+    lat, lon = ::GrdaWarehouse::Place.lookup_lat_lon(postalcode: last_permanent_zip)
+    return { zip: last_permanent_zip, lat: lat, lon: lon } if lat.present?
+  rescue ::GrdaWarehouse::Place::GeocodingUnavailable
+    nil # show the client without this pin
   end
 
   def last_permanent_zip

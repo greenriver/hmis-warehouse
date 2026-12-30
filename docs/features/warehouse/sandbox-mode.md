@@ -32,7 +32,7 @@ The switches are independent. `SANDBOX_MODE` does not turn on the email filter, 
 | TalentLMS and the training requirement | Scrub: the API key is blanked, the subdomain is cleared, and every course is given a past `end_date`, so no user has a required course and `ApplicationController#require_training!` makes no TalentLMS call. |
 | HMIS external forms, the ClientView link, MCI, LINK, the AC data warehouse upload, app stats, `GrdaWarehouse::Tasks::GrStaffReport` | Scrub: these read an active `RemoteCredential` and find none. MCI fields are off in the HMIS frontend because `HmisExternalApis::AcHmis::Mci.enabled?` is false. |
 | Public report publishing to S3 (`WarehouseReports::S3Toolset`) | Infrastructure: it reads only `S3_PUBLIC_*` or the IAM role, not `public_report_settings`. |
-| Geocoding through Nominatim (`GrdaWarehouse::Place`) | Infrastructure: `NOMINATIM_HOST` and egress. |
+| Geocoding through Amazon Location Service (`GrdaWarehouse::Place`) | Stays on. It is an AWS service under the AWS BAA, so new addresses in the copy are geocoded. Infrastructure: drop `geo-places:Geocode` from the sandbox IAM role to turn it off. |
 | File storage (ActiveStorage), Slack notifications, LSA SQL Server | Infrastructure: the ENV checklist below. |
 
 The `driver:hmis_simulation:run_all` schedule entry is also off: a staging-env sandbox would otherwise run the simulation against the cloned data, so with `SANDBOX_MODE=true` it is scheduled only when `ENABLE_HMIS_SIMULATION=true`.
@@ -89,7 +89,6 @@ The scrub changes database rows only. These are set by the deployment, and the f
 | `ACTIVE_STORAGE_BUCKET` | Set to a sandbox copy. The default in `config/storage.yml` is derived from `RAILS_ENV`, and scheduled purges such as `PurgeSoftDeletedClientFilesJob` delete from it. |
 | `S3_PUBLIC_BUCKET`; `S3_PUBLIC_ACCESS_KEY_ID`, `S3_PUBLIC_ACCESS_KEY_SECRET`, `S3_PUBLIC_URL` not copied | Public report publishing reads only these. |
 | `NO_LSA_RDS=true`; `LSA_DB_HOST`, `RDS_IDENTIFIER`, and the other `RDS_*` unset | Otherwise an LSA run loads data into production's SQL Server, and `reporting:lsa_shut_down` stops it. |
-| `NOMINATIM_HOST` | A sandbox server or an unreachable host. Otherwise addresses go to public OSM or production's server. |
 | `EXCEPTION_WEBHOOK_URL`, `FORCE_EXCEPTION_NOTIFIER`, `WAREHOUSE_SENTRY_DSN`, `CACHE_HOST`/`CACHE_DB` | Errors otherwise report into production channels. A separate Redis matters because `ApplicationNotifier.flush_queues` posts to whatever webhook URL is queued there. |
 | `S3_BUCKET_GENERAL`, `ASSETS_BUCKET_NAME`/`ASSETS_PREFIX`, `K8S_NAMESPACE` | Sandbox-specific. Deploy writes `maintenance.html` to the assets path, and the cron installer deletes cronjobs in its namespace that are not on its own list. |
 | `FQDN` | Links in mail and exports otherwise point at production. |

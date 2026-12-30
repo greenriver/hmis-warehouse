@@ -29,7 +29,7 @@ The project was started by the City of Boston's Department of Neighborhood Devel
 
 Depending on how it is configured, an installation may use:
 
-- **Amazon Web Services (AWS):** hosting, file storage, email, and notifications. [Terms](https://aws.amazon.com/service-terms/)
+- **Amazon Web Services (AWS):** hosting, file storage, email, notifications, and address geocoding (Amazon Location Service). [Terms](https://aws.amazon.com/service-terms/)
 - **Apache Superset:** analytics dashboards. [superset.apache.org](https://superset.apache.org)
 - **Login providers:** single sign-on through Keycloak or an organization's own provider, such as [Okta](https://www.okta.com).
 - **Sentry:** error and job monitoring. [sentry.io](https://sentry.io)
@@ -38,7 +38,6 @@ Depending on how it is configured, an installation may use:
 - **Upstream HMIS vendors:** loads data from Eccovia ClientTrack and Social Solutions ETO, set up per installation.
 - **State Medicaid agencies:** checks homelessness status with a state Medicaid agency, set up per installation.
 - **US Census:** population data used for comparison with HMIS data. [Terms](https://www.census.gov/data/developers/about/terms-of-service.html)
-- **Nominatim (OpenStreetMap).** [Usage policy](https://operations.osmfoundation.org/policies/nominatim/)
 
 ## License
 

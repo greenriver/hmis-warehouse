@@ -91,6 +91,8 @@ module CustomImportsBostonCommunityOfOrigin
 
     def self.process_locations
       rows = Row.where(dirty: true)
+      # Rows to process again on the next run, because geocoding was down
+      retry_row_ids = []
       rows.preload(enrollment: :project, client: :destination_client).find_in_batches(batch_size: 100) do |batch|
         location_batch = []
         batch.each do |row|
@@ -107,13 +109,15 @@ module CustomImportsBostonCommunityOfOrigin
             source_type: row.class.name,
             enrollment_id: row.enrollment.id,
           )
+        rescue ::GrdaWarehouse::Place::GeocodingUnavailable
+          retry_row_ids << row.id
         end
         # Remove any pre-existing locations
         ::ClientLocationHistory::Location.where(source_id: location_batch.map(&:source_id), source_type: rows.klass.name).delete_all
         ::ClientLocationHistory::Location.import!(location_batch)
       end
 
-      rows.update_all(dirty: false)
+      rows.where.not(id: retry_row_ids).update_all(dirty: false)
     end
 
     def self.contact_date(row)

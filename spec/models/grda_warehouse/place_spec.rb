@@ -9,195 +9,314 @@
 require 'rails_helper'
 
 RSpec.describe GrdaWarehouse::Place, type: :model do
-  let(:initializer) { Rails.root.join('config/initializers/geocode_lite.rb') }
-  let(:search_url) { Geocoder::Lookup.get(:nominatim).query_url(Geocoder::Query.new('1 Main St')) }
-  let(:result) { instance_double(Geocoder::Result::Nominatim) }
+  let(:client) { Aws::GeoPlaces::Client.new(stub_responses: true, region: 'us-east-1') }
+  let(:street_item) do
+    {
+      place_id: 'street',
+      place_type: 'PointAddress',
+      title: '1 Main St, Boston, MA 02101, United States',
+      position: [-71.0589, 42.3601],
+      map_view: [-71.06, 42.35, -71.05, 42.37],
+      address: { locality: 'Boston', region: { code: 'MA', name: 'Massachusetts' }, postal_code: '02101' },
+    }
+  end
+
+  let(:zip_item) { street_item.merge(place_id: 'zip', place_type: 'PostalCode', title: '02101, Boston, MA, United States') }
 
   around do |example|
-    original_env = ENV['NOMINATIM_HOST']
-    had_nominatim_config = Geocoder.config.key?(:nominatim)
-    original_config = Geocoder.config[:nominatim]
     example.run
   ensure
-    ENV['NOMINATIM_HOST'] = original_env
-    if had_nominatim_config
-      Geocoder.config[:nominatim] = original_config
-    else
-      Geocoder.config.delete(:nominatim)
-    end
-    described_class.instance_variable_set(:@rate_limit, nil)
     described_class.instance_variable_set(:@places, nil)
   end
 
-  def reload_initializer(host)
-    ENV['NOMINATIM_HOST'] = host
-    Geocoder.config.delete(:nominatim)
-    load initializer
+  before do
+    allow(Rails).to receive(:cache).and_return(ActiveSupport::Cache::MemoryStore.new)
+    allow(described_class).to receive(:geo_places_client).and_return(client)
+    allow(Sentry).to receive(:capture_exception)
   end
 
-  describe 'geocoder configuration' do
-    it 'targets the self-hosted server over http when NOMINATIM_HOST is set' do
-      reload_initializer('http://nominatim.test:8080')
-
-      expect(search_url).to start_with('http://nominatim.test:8080/search')
-    end
-
-    it 'targets the self-hosted server over https on the default port when NOMINATIM_HOST is an https URL' do
-      reload_initializer('https://nominatim.test')
-
-      expect(search_url).to start_with('https://nominatim.test:443/search')
-    end
-
-    it 'keeps a path prefix and drops a trailing slash from NOMINATIM_HOST' do
-      reload_initializer('https://geo.test/nominatim/')
-
-      expect(search_url).to start_with('https://geo.test:443/nominatim/search')
-    end
-
-    it 'raises at boot when NOMINATIM_HOST has no scheme' do
-      expect { reload_initializer('nominatim.test:8080') }.to raise_error(ArgumentError, /NOMINATIM_HOST must be an http/)
-    end
-
-    it 'targets the public API over https when NOMINATIM_HOST is unset' do
-      reload_initializer(nil)
-
-      expect(search_url).to start_with('https://nominatim.openstreetmap.org/search')
-    end
-
-    it 'treats a blank NOMINATIM_HOST as unset' do
-      reload_initializer('')
-
-      expect(search_url).to start_with('https://nominatim.openstreetmap.org/search')
-    end
-
-    it 'allows the self-hosted server 30 seconds per request' do
-      reload_initializer('http://nominatim.test:8080')
-
-      expect(Geocoder.config_for_lookup(:nominatim).timeout).to eq(30)
-    end
-
-    it 'keeps the 10 second request timeout for the public API' do
-      reload_initializer(nil)
-
-      expect(Geocoder.config_for_lookup(:nominatim).timeout).to eq(10)
-    end
+  def paused?
+    Rails.cache.read(described_class::GEOCODING_PAUSE_KEY) == true
   end
 
-  describe '.self_hosted_nominatim?' do
-    it 'is true when NOMINATIM_HOST is set' do
-      ENV['NOMINATIM_HOST'] = 'http://nominatim.test:8080'
+  describe '.geocode' do
+    it 'sends the joined address, limited to the US and its territories, for storage' do
+      client.stub_responses(:geocode, pricing_bucket: 'Stored', result_items: [street_item])
 
-      expect(described_class.self_hosted_nominatim?).to be(true)
+      described_class.geocode('1 Main St', 'Boston', 'MA', '02101')
+
+      params = client.api_requests.last[:params]
+      expect(params).to include(
+        query_text: '1 Main St, Boston, MA, 02101',
+        filter: { include_countries: ['USA', 'PRI', 'VIR', 'GUM', 'ASM', 'MNP'] },
+        max_results: 1,
+        intended_use: 'Storage',
+      )
     end
 
-    it 'is false when NOMINATIM_HOST is unset' do
-      ENV['NOMINATIM_HOST'] = nil
+    it 'leaves out blank parts of the address' do
+      client.stub_responses(:geocode, pricing_bucket: 'Stored', result_items: [street_item])
 
-      expect(described_class.self_hosted_nominatim?).to be(false)
-    end
-  end
+      described_class.geocode(nil, '', 'MA', '02101')
 
-  describe '.nominatim_lookup' do
-    before do
-      allow(Rails).to receive(:cache).and_return(ActiveSupport::Cache::MemoryStore.new)
-      allow(Geocoder).to receive(:search).and_return([result])
-      allow(described_class).to receive(:sleep)
+      expect(client.api_requests.last[:params][:query_text]).to eq('MA, 02101')
     end
 
-    def lookup
-      described_class.nominatim_lookup('1 Main St', 'Boston', 'MA', '02101', 'US')
+    it 'makes no request when every part is blank' do
+      expect(described_class.geocode(nil, '', nil, nil)).to be_nil
+      expect(client.api_requests).to be_empty
     end
 
-    it 'does not sleep between consecutive calls when self-hosted' do
-      ENV['NOMINATIM_HOST'] = 'http://nominatim.test:8080'
+    it 'returns attributes in the formats the places table stores' do
+      client.stub_responses(:geocode, pricing_bucket: 'Stored', result_items: [street_item])
 
-      expect(lookup).to eq(result)
-      expect(lookup).to eq(result)
-
-      expect(described_class).not_to have_received(:sleep)
+      expect(described_class.geocode('1 Main St', 'Boston', 'MA', '02101')).to eq(
+        lat_lon: { 'lat' => 42.3601, 'lon' => -71.0589, 'bounds' => ['42.35', '42.37', '-71.06', '-71.05'] },
+        lat: 42.3601,
+        lon: -71.0589,
+        city: 'Boston',
+        state: 'Massachusetts',
+        zipcode: '02101',
+      )
     end
 
-    it 'sleeps once before the second consecutive call against the public API' do
-      ENV['NOMINATIM_HOST'] = nil
+    it 'keeps only the 5-digit ZIP when the result has a ZIP+4' do
+      item = street_item.deep_merge(address: { postal_code: '02101-1234' })
+      client.stub_responses(:geocode, pricing_bucket: 'Stored', result_items: [item])
 
-      expect(lookup).to eq(result)
-      expect(lookup).to eq(result)
-
-      expect(described_class).to have_received(:sleep).with(1).once
+      expect(described_class.geocode('1 Main St', nil, nil, nil)).to include(zipcode: '02101')
     end
 
-    context 'when the self-hosted server cannot be reached' do
-      before do
-        reload_initializer('http://nominatim.test:8080')
-        allow(Geocoder).to receive(:search).and_call_original
-      end
+    { 'city' => 'Locality', 'neighborhood' => 'District' }.each do |area, place_type|
+      it "leaves out the ZIP of a #{area}, which is only the ZIP of its center" do
+        client.stub_responses(:geocode, pricing_bucket: 'Stored', result_items: [street_item.merge(place_type: place_type)])
 
-      {
-        'refuses the connection' => ->(stub) { stub.to_raise(Errno::ECONNREFUSED) },
-        'times out' => lambda(&:to_timeout),
-        'does not resolve' => ->(stub) { stub.to_raise(Socket::ResolutionError) },
-        'resets the connection' => ->(stub) { stub.to_raise(Errno::ECONNRESET) },
-      }.each do |failure, configure_stub|
-        it "returns nil and pauses lookups for an hour when the server #{failure}" do
-          request = configure_stub.call(stub_request(:get, 'http://nominatim.test:8080/search').with(query: hash_including({})))
-
-          expect(lookup).to be_nil
-
-          expect(request).to have_been_requested.once
-          expect(Rails.cache.read(['Nominatim', 'API PAUSE'])).to be(true)
-        end
+        expect(described_class.geocode(nil, 'Boston', 'MA', nil)).to include(city: 'Boston', state: 'Massachusetts', zipcode: nil)
       end
     end
 
-    it 'returns nil without pausing lookups when the public API refuses the connection' do
-      reload_initializer(nil)
-      allow(Geocoder).to receive(:search).and_call_original
-      request = stub_request(:get, 'https://nominatim.openstreetmap.org/search').with(query: hash_including({})).to_raise(Errno::ECONNREFUSED)
+    # Country codes and names as returned by Amazon Location; states as named in shape_states
+    {
+      ['GUM', 'Guam'] => 'Guam',
+      ['VIR', 'US Virgin Islands'] => 'United States Virgin Islands',
+      ['MNP', 'Northern Mariana Islands'] => 'Commonwealth of the Northern Mariana Islands',
+    }.each do |(code, name), state|
+      it "uses #{state} as the state when the result is in #{name}, which has no region" do
+        item = street_item.merge(address: { country: { code_3: code, name: name } })
+        client.stub_responses(:geocode, pricing_bucket: 'Stored', result_items: [item])
 
-      expect(lookup).to be_nil
-
-      expect(request).to have_been_requested.once
-      expect(Rails.cache.read(['Nominatim', 'API PAUSE'])).to be_nil
+        expect(described_class.geocode(nil, name, nil, nil)).to include(state: state)
+      end
     end
 
-    it 'skips the search while the API is paused' do
-      Rails.cache.write(['Nominatim', 'API PAUSE'], true, expires_in: 1.hour)
+    describe 'with only a ZIP' do
+      it 'accepts that ZIP, ignoring any +4' do
+        client.stub_responses(:geocode, pricing_bucket: 'Stored', result_items: [zip_item])
 
-      expect(lookup).to be_nil
+        expect(described_class.geocode(nil, nil, nil, '02101-1234')).to include(zipcode: '02101')
+      end
 
-      expect(Geocoder).not_to have_received(:search)
+      it 'treats a different ZIP as no match' do
+        client.stub_responses(:geocode, pricing_bucket: 'Stored', result_items: [zip_item])
+
+        expect(described_class.geocode(nil, nil, nil, '99999')).to be_nil
+      end
+
+      it 'treats a result that is not a ZIP as no match' do
+        client.stub_responses(:geocode, pricing_bucket: 'Stored', result_items: [street_item])
+
+        expect(described_class.geocode(nil, nil, nil, '02101')).to be_nil
+      end
+    end
+
+    it 'returns nil when nothing matches' do
+      client.stub_responses(:geocode, pricing_bucket: 'Stored', result_items: [])
+
+      expect(described_class.geocode(nil, nil, nil, '00000')).to be_nil
+      expect(paused?).to be(false)
+    end
+
+    it 'returns nil without pausing when AWS rejects the query' do
+      client.stub_responses(:geocode, 'ValidationException')
+
+      expect(described_class.geocode('1 Main St', nil, nil, nil)).to be_nil
+      expect(paused?).to be(false)
+      expect(Sentry).to have_received(:capture_exception).with(instance_of(Aws::GeoPlaces::Errors::ValidationException))
+    end
+
+    def paused_after?(duration)
+      travel(duration) { paused? }
+    end
+
+    def expect_unavailable
+      expect { described_class.geocode('1 Main St', nil, nil, nil) }.to raise_error(described_class::GeocodingUnavailable)
+    end
+
+    ['AccessDeniedException', 'InternalServerException'].each do |error|
+      it "reports geocoding as unavailable and pauses it for an hour on #{error}" do
+        client.stub_responses(:geocode, error)
+
+        expect_unavailable
+        expect(paused_after?(59.minutes)).to be(true)
+        expect(paused_after?(61.minutes)).to be(false)
+      end
+    end
+
+    it 'pauses for only two minutes when throttled' do
+      client.stub_responses(:geocode, 'ThrottlingException')
+
+      expect_unavailable
+      expect(paused?).to be(true)
+      expect(paused_after?(3.minutes)).to be(false)
+    end
+
+    {
+      'AWS cannot be reached' => -> { Seahorse::Client::NetworkingError.new(Errno::ECONNREFUSED.new) },
+      'credentials cannot be found' => -> { Aws::Errors::MissingCredentialsError.new },
+      'the web identity token file is missing' => -> { Aws::Errors::MissingWebIdentityTokenFile.new },
+      'credentials cannot be loaded from STS' => -> { Aws::Errors::ServiceError.new(nil, 'Not authorized to perform sts:AssumeRoleWithWebIdentity') },
+    }.each do |failure, build_error|
+      it "reports geocoding as unavailable and pauses it for an hour when #{failure}" do
+        allow(client).to receive(:geocode).and_raise(build_error.call)
+
+        expect_unavailable
+        expect(paused_after?(59.minutes)).to be(true)
+      end
+    end
+
+    it 'skips the request while geocoding is paused' do
+      Rails.cache.write(described_class::GEOCODING_PAUSE_KEY, true, expires_in: 1.hour)
+
+      expect_unavailable
+      expect(client.api_requests).to be_empty
+    end
+  end
+
+  describe '.geo_places_client' do
+    it 'fails fast, since lookups run inside web requests' do
+      allow(described_class).to receive(:geo_places_client).and_call_original
+      described_class.instance_variable_set(:@geo_places_client, nil)
+
+      config = described_class.geo_places_client.config
+
+      expect(config.http_open_timeout).to eq(5)
+      expect(config.http_read_timeout).to eq(10)
+      # max_attempts has no effect in the legacy retry mode
+      expect(config.retry_mode).to eq('standard')
+      expect(config.max_attempts).to eq(2)
+    ensure
+      described_class.instance_variable_set(:@geo_places_client, nil)
     end
   end
 
   describe '.lookup' do
-    before do
-      allow(Rails).to receive(:cache).and_return(ActiveSupport::Cache::MemoryStore.new)
-      allow(Sentry).to receive(:capture_exception)
-      allow(described_class).to receive(:send_single_notification)
-      reload_initializer('http://nominatim.test:8080')
-      stub_request(:get, 'http://nominatim.test:8080/search').with(query: hash_including({})).to_raise(Errno::ECONNREFUSED)
+    it 'saves a new place from the result' do
+      client.stub_responses(:geocode, pricing_bucket: 'Stored', result_items: [street_item])
+
+      place = described_class.lookup(query: '1 Main St, Boston, MA 02101')
+
+      expect(place).to be_persisted
+      expect(place.lat).to eq(42.3601)
+      expect(place.lon).to eq(-71.0589)
+      expect(place.city).to eq('Boston')
+      expect(place.state).to eq('Massachusetts')
+      expect(place.zipcode).to eq('02101')
     end
 
-    it 'returns nil, pauses lookups and reports the error to Sentry once when the self-hosted server refuses the connection' do
-      expect(described_class.lookup(query: '1 Main St', city: 'Boston', state: 'MA', postalcode: '02101')).to be_nil
+    it 'finds places saved before Amazon Location was used' do
+      saved = described_class.create!(location: '///02101/us', lat: 42.3, lon: -71.1, lat_lon: { lat: 42.3, lon: -71.1 })
 
-      expect(Rails.cache.read(['Nominatim', 'API PAUSE'])).to be(true)
-      expect(Sentry).to have_received(:capture_exception).with(instance_of(Errno::ECONNREFUSED)).once
-      expect(Sentry).to have_received(:capture_exception).once
-      expect(described_class).not_to have_received(:send_single_notification)
+      expect(described_class.lookup(postalcode: '02101')).to eq(saved)
+      expect(client.api_requests).to be_empty
     end
 
-    it 'returns nil and reports the error to Sentry once when the lookup raises an error Geocoder does not handle' do
-      # Kernel#sleep returns the whole seconds slept
-      allow(described_class).to receive(:sleep).and_return(1)
-      stub_request(:get, 'http://nominatim.test:8080/search').with(query: hash_including({})).to_raise(OpenSSL::SSL::SSLError)
+    it 'pads a short zip code before looking it up' do
+      client.stub_responses(:geocode, pricing_bucket: 'Stored', result_items: [zip_item])
 
-      expect(described_class.lookup(query: '1 Main St', city: 'Boston', state: 'MA', postalcode: '02101')).to be_nil
+      described_class.lookup(postalcode: '2101')
 
-      expect(Sentry).to have_received(:capture_exception).with(instance_of(OpenSSL::SSL::SSLError)).once
-      expect(Sentry).to have_received(:capture_exception).once
-      expect(described_class).not_to have_received(:send_single_notification)
-      expect(Rails.cache.read(['Nominatim', 'API PAUSE'])).to be_nil
+      expect(client.api_requests.last[:params][:query_text]).to eq('02101')
+    end
+
+    it 'uses the saved place without calling AWS again' do
+      client.stub_responses(:geocode, pricing_bucket: 'Stored', result_items: [zip_item])
+      described_class.lookup(postalcode: '02101')
+      described_class.instance_variable_set(:@places, nil)
+
+      described_class.lookup(postalcode: '02101')
+
+      expect(client.api_requests.size).to eq(1)
+    end
+
+    it 'returns nil and saves nothing when there is no match' do
+      client.stub_responses(:geocode, pricing_bucket: 'Stored', result_items: [])
+
+      expect(described_class.lookup(postalcode: '00000')).to be_nil
+      expect(described_class.count).to eq(0)
+    end
+
+    {
+      'has no match' => { pricing_bucket: 'Stored', result_items: [] },
+      'is rejected by AWS' => 'ValidationException',
+    }.each do |outcome, response|
+      it "waits a day before asking again about an address that #{outcome}" do
+        client.stub_responses(:geocode, response)
+
+        2.times { expect(described_class.lookup(query: 'Nowhere')).to be_nil }
+        expect(client.api_requests.size).to eq(1)
+
+        travel(25.hours) { described_class.lookup(query: 'Nowhere') }
+        expect(client.api_requests.size).to eq(2)
+      end
+    end
+
+    it 'asks again after an AWS failure, which is not a missing match' do
+      client.stub_responses(:geocode, 'AccessDeniedException')
+      expect { described_class.lookup(postalcode: '02101') }.to raise_error(described_class::GeocodingUnavailable)
+
+      client.stub_responses(:geocode, pricing_bucket: 'Stored', result_items: [zip_item])
+      travel(61.minutes) { expect(described_class.lookup(postalcode: '02101')).to be_persisted }
+    end
+
+    it 'reports geocoding as unavailable and saves nothing when AWS fails' do
+      client.stub_responses(:geocode, 'AccessDeniedException')
+
+      expect { described_class.lookup(postalcode: '02101') }.to raise_error(described_class::GeocodingUnavailable)
+      expect(described_class.count).to eq(0)
+    end
+
+    it 'still returns saved places while geocoding is paused' do
+      client.stub_responses(:geocode, pricing_bucket: 'Stored', result_items: [zip_item])
+      saved = described_class.lookup(postalcode: '02101')
+      described_class.instance_variable_set(:@places, nil)
+      Rails.cache.write(described_class::GEOCODING_PAUSE_KEY, true, expires_in: 1.hour)
+
+      expect(described_class.lookup(postalcode: '02101')).to eq(saved)
+    end
+  end
+
+  describe 'the client address map' do
+    {
+      'an enrollment' => -> { build(:hud_enrollment, last_permanent_zip: '02101') },
+      'an HMIS client' => -> { GrdaWarehouse::HmisClient.new(processed_fields: { 'hud_last_permanent_zip' => '02101' }) },
+    }.each do |description, build_record|
+      it "gets a pin for #{description}, even when the result has no map view" do
+        client.stub_responses(:geocode, pricing_bucket: 'Stored', result_items: [zip_item.except(:map_view)])
+
+        expect(instance_exec(&build_record).address_lat_lon).to include(lat: 42.3601, lon: -71.0589)
+      end
+
+      it "gets no pin for #{description} with only a ZIP when the result is something else" do
+        client.stub_responses(:geocode, pricing_bucket: 'Stored', result_items: [street_item])
+
+        expect(instance_exec(&build_record).address_lat_lon).to be_nil
+      end
+
+      it "gets no pin for #{description} when geocoding is unavailable" do
+        client.stub_responses(:geocode, 'AccessDeniedException')
+
+        expect(instance_exec(&build_record).address_lat_lon).to be_nil
+      end
     end
   end
 end

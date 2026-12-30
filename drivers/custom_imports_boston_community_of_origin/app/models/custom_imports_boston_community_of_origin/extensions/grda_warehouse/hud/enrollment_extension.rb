@@ -54,6 +54,9 @@ module CustomImportsBostonCommunityOfOrigin::GrdaWarehouse::Hud
               collected_by: enrollment&.project&.name,
               enrollment_id: enrollment.id,
             )
+          rescue ::GrdaWarehouse::Place::GeocodingUnavailable
+            # Leave this enrollment for the next run rather than saving it without coordinates
+            next
           end
         ensure # Always save any locations that we got
           ClientLocationHistory::Location.import!(locations)
