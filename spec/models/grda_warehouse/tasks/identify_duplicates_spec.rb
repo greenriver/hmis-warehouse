@@ -805,6 +805,11 @@ RSpec.describe GrdaWarehouse::Tasks::IdentifyDuplicates, type: :model do
       @config.update(enable_auto_deduplication: false)
     end
 
+    after(:all) do
+      # The config row is committed, and would leave de-duplication disabled for later specs
+      GrdaWarehouse::Utility.clear!
+    end
+
     it 'does not recognize an obvious match' do
       processor = GrdaWarehouse::Tasks::IdentifyDuplicates.new(run_post_processing: false)
       processor.run!

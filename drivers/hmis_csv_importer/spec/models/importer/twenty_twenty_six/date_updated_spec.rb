@@ -9,6 +9,11 @@
 require 'rails_helper'
 
 RSpec.describe 'HUD DateUpdated Tests', type: :model do
+  after(:all) do
+    HmisCsvImporter::Utility.clear!
+    GrdaWarehouse::Utility.clear!
+  end
+
   describe 'initial load' do
     before(:all) do
       HmisCsvImporter::Utility.clear!

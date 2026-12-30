@@ -9,6 +9,11 @@
 require 'rails_helper'
 
 RSpec.describe 'HUD ExportDate Tests', type: :model do
+  after(:all) do
+    HmisCsvImporter::Utility.clear!
+    GrdaWarehouse::Utility.clear!
+  end
+
   # NOTE: date_updated_spec.rb tests test that data isn't changed when imported and the second Export was created before the first.
   # This tests that data is updated regardless of DateUpdated if the ExportDate is newer or the same
   describe 'initial load' do

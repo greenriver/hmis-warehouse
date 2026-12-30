@@ -173,6 +173,16 @@ RSpec.configure do |config|
   # RequestStore::Middleware, so state written there (e.g. PaperTrail's before_action setting
   # PaperTrail.request.enabled = false) would otherwise leak into every later example.
   config.before(:each) { RequestStore.clear! }
+
+  # User.system_user memoizes unless Rails.env.test?. An example that stubs Rails.env would
+  # otherwise cache a user that is rolled back with the example. Each class has its own memo.
+  config.before(:each) do
+    [User, Hmis::User].each { |klass| klass.instance_variable_set(:@system_user, nil) }
+  end
+
+  # Specs change WebMock's global connection settings. Restore the suite default from spec_helper
+  # so they don't leak into later specs.
+  config.before(:each) { WebMock.allow_net_connect! }
 end
 
 # Drivers

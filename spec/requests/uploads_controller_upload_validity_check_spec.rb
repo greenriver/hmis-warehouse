@@ -131,11 +131,11 @@ RSpec.describe UploadsController, type: :request do
       path = File.join(tmp_dir, 'broken.zip')
       File.binwrite(path, 'this is not a zip file')
 
-      post_create(file: Rack::Test::UploadedFile.new(path, 'application/zip'))
+      expect { post_create(file: Rack::Test::UploadedFile.new(path, 'application/zip')) }.
+        to not_change(GrdaWarehouse::Upload, :count).
+        and not_change(ActiveStorage::Blob, :count)
 
       expect(response.body).to include('could not be read as a zip archive')
-      expect(GrdaWarehouse::Upload.count).to eq(0)
-      expect(ActiveStorage::Blob.count).to eq(0)
     end
 
     it 'refuses when imports are disabled for the data source' do
@@ -162,11 +162,13 @@ RSpec.describe UploadsController, type: :request do
     end
 
     it 'does not create an Upload when Export.csv is missing' do
-      post_create(file: zip_upload(contents: "PersonalID\n1\n", entry: 'Client.csv'))
+      file = zip_upload(contents: "PersonalID\n1\n", entry: 'Client.csv')
+
+      expect { post_create(file: file) }.
+        to not_change(GrdaWarehouse::Upload, :count).
+        and not_change(ActiveStorage::Blob, :count)
 
       expect(response.body).to include('does not contain an Export.csv')
-      expect(GrdaWarehouse::Upload.count).to eq(0)
-      expect(ActiveStorage::Blob.count).to eq(0)
     end
 
     # #confirm acts on this row rather than on posted values or a second read.

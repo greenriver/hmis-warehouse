@@ -9,6 +9,11 @@
 require 'rails_helper'
 
 RSpec.describe 'Ensure Households', type: :model do
+  after(:all) do
+    HmisCsvImporter::Utility.clear!
+    GrdaWarehouse::Utility.clear!
+  end
+
   describe 'without cleanup' do
     before(:all) do
       travel_to Time.local(2018, 1, 1) do
