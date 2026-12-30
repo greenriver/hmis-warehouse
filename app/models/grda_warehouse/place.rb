@@ -17,8 +17,7 @@ module GrdaWarehouse
     pii_attr :lat, as: :geo_street, level: 1
     pii_attr :lon, as: :geo_street, level: 1
 
-    # Addresses are geocoded with Amazon Location Service (Places v2), a HIPAA-eligible AWS service.
-    # See https://github.com/greenriver/devops-requests/issues/3507
+    # Addresses are geocoded with Amazon Location Service (Places v2)
     GEOCODING_REGION = 'us-east-1'
     GEOCODING_PAUSE_KEY = ['Geocoding', 'API PAUSE'].freeze
     # The US and its territories, which have their own ISO 3166 codes and their own CoCs
@@ -50,17 +49,26 @@ module GrdaWarehouse
       [place.try(:[], 'lat'), place.try(:[], 'lon')]
     end
 
-    # Returns nil when there is no match. Raises GeocodingUnavailable when the place isn't saved yet
-    # and AWS can't be asked.
+    # Returns nil when there is no match, and remembers that for a day. Raises GeocodingUnavailable
+    # when the place isn't saved yet and AWS can't be asked.
     def self.lookup(query: nil, city: nil, state: nil, postalcode: nil)
       # Saved places already have keys ending in /us
       key = "#{query}/#{city}/#{state}/#{postalcode}/us"
 
       @places ||= {}
       @places[key] ||= Place.find_by(location: key) || begin
+        # Hashed to keep addresses out of cache keys
+        no_match_key = ['Geocoding', 'NO MATCH', Digest::SHA256.hexdigest(key)]
+        return if Rails.cache.exist?(no_match_key)
+
         # we see a ton of missing zeros at the beginning of zipcodes, store what we have, but lookup the correct value
         attributes = geocode(query, city, state, postalcode&.rjust(5, '0'))
-        Place.create!(location: key, **attributes) if attributes
+        if attributes
+          Place.create!(location: key, **attributes)
+        else
+          Rails.cache.write(no_match_key, true, expires_in: 1.day)
+          nil
+        end
       end
     end
 
@@ -90,7 +98,11 @@ module GrdaWarehouse
         intended_use: 'Storage',
       )
       item = response.result_items.first
-      attributes_from(item) if item&.position.present?
+      return unless item&.position.present?
+      # ZIPs can be free text, so don't accept a street or another ZIP that happens to match
+      return if [query, city, state].all?(&:blank?) && !zip_match?(item, postalcode)
+
+      attributes_from(item)
     rescue Aws::GeoPlaces::Errors::ValidationException => e
       # AWS rejected this query; other addresses can still be looked up
       Sentry.capture_exception(e)
@@ -110,6 +122,11 @@ module GrdaWarehouse
       raise GeocodingUnavailable
     end
     private_class_method :pause_geocoding!
+
+    def self.zip_match?(item, postalcode)
+      item.place_type == 'PostalCode' && item.address&.postal_code&.first(5) == postalcode.first(5)
+    end
+    private_class_method :zip_match?
 
     # Converts an Amazon Location result to the formats earlier rows of the places table were stored in
     def self.attributes_from(item)

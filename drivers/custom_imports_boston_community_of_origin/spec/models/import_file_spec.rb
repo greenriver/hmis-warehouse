@@ -76,7 +76,7 @@ RSpec.describe CustomImportsBostonCommunityOfOrigin::ImportFile, type: :model do
         geo_places_client.stub_responses(
           :geocode,
           pricing_bucket: 'Stored',
-          result_items: [{ place_id: 'brattleboro', place_type: 'PostalCode', title: '05301, Brattleboro, VT, United States', position: [-72.5, 42.9], map_view: [-72.6, 42.8, -72.4, 43.0] }],
+          result_items: [{ place_id: 'brattleboro', place_type: 'PostalCode', title: '05301, Brattleboro, VT, United States', position: [-72.5, 42.9], map_view: [-72.6, 42.8, -72.4, 43.0], address: { postal_code: '05301' } }],
         )
         GrdaWarehouse::Hud::Enrollment.maintain_location_histories
 

@@ -21,6 +21,8 @@ RSpec.describe GrdaWarehouse::Place, type: :model do
     }
   end
 
+  let(:zip_item) { street_item.merge(place_id: 'zip', place_type: 'PostalCode', title: '02101, Boston, MA, United States') }
+
   around do |example|
     example.run
   ensure
@@ -103,7 +105,27 @@ RSpec.describe GrdaWarehouse::Place, type: :model do
         item = street_item.merge(address: { country: { code_3: code, name: name } })
         client.stub_responses(:geocode, pricing_bucket: 'Stored', result_items: [item])
 
-        expect(described_class.geocode(nil, nil, nil, '96910')).to include(state: state)
+        expect(described_class.geocode(nil, name, nil, nil)).to include(state: state)
+      end
+    end
+
+    describe 'with only a ZIP' do
+      it 'accepts that ZIP, ignoring any +4' do
+        client.stub_responses(:geocode, pricing_bucket: 'Stored', result_items: [zip_item])
+
+        expect(described_class.geocode(nil, nil, nil, '02101-1234')).to include(zipcode: '02101')
+      end
+
+      it 'treats a different ZIP as no match' do
+        client.stub_responses(:geocode, pricing_bucket: 'Stored', result_items: [zip_item])
+
+        expect(described_class.geocode(nil, nil, nil, '99999')).to be_nil
+      end
+
+      it 'treats a result that is not a ZIP as no match' do
+        client.stub_responses(:geocode, pricing_bucket: 'Stored', result_items: [street_item])
+
+        expect(described_class.geocode(nil, nil, nil, '02101')).to be_nil
       end
     end
 
@@ -209,7 +231,7 @@ RSpec.describe GrdaWarehouse::Place, type: :model do
     end
 
     it 'pads a short zip code before looking it up' do
-      client.stub_responses(:geocode, pricing_bucket: 'Stored', result_items: [street_item])
+      client.stub_responses(:geocode, pricing_bucket: 'Stored', result_items: [zip_item])
 
       described_class.lookup(postalcode: '2101')
 
@@ -217,7 +239,7 @@ RSpec.describe GrdaWarehouse::Place, type: :model do
     end
 
     it 'uses the saved place without calling AWS again' do
-      client.stub_responses(:geocode, pricing_bucket: 'Stored', result_items: [street_item])
+      client.stub_responses(:geocode, pricing_bucket: 'Stored', result_items: [zip_item])
       described_class.lookup(postalcode: '02101')
       described_class.instance_variable_set(:@places, nil)
 
@@ -233,6 +255,29 @@ RSpec.describe GrdaWarehouse::Place, type: :model do
       expect(described_class.count).to eq(0)
     end
 
+    {
+      'has no match' => { pricing_bucket: 'Stored', result_items: [] },
+      'is rejected by AWS' => 'ValidationException',
+    }.each do |outcome, response|
+      it "waits a day before asking again about an address that #{outcome}" do
+        client.stub_responses(:geocode, response)
+
+        2.times { expect(described_class.lookup(query: 'Nowhere')).to be_nil }
+        expect(client.api_requests.size).to eq(1)
+
+        travel(25.hours) { described_class.lookup(query: 'Nowhere') }
+        expect(client.api_requests.size).to eq(2)
+      end
+    end
+
+    it 'asks again after an AWS failure, which is not a missing match' do
+      client.stub_responses(:geocode, 'AccessDeniedException')
+      expect { described_class.lookup(postalcode: '02101') }.to raise_error(described_class::GeocodingUnavailable)
+
+      client.stub_responses(:geocode, pricing_bucket: 'Stored', result_items: [zip_item])
+      travel(61.minutes) { expect(described_class.lookup(postalcode: '02101')).to be_persisted }
+    end
+
     it 'reports geocoding as unavailable and saves nothing when AWS fails' do
       client.stub_responses(:geocode, 'AccessDeniedException')
 
@@ -241,7 +286,7 @@ RSpec.describe GrdaWarehouse::Place, type: :model do
     end
 
     it 'still returns saved places while geocoding is paused' do
-      client.stub_responses(:geocode, pricing_bucket: 'Stored', result_items: [street_item])
+      client.stub_responses(:geocode, pricing_bucket: 'Stored', result_items: [zip_item])
       saved = described_class.lookup(postalcode: '02101')
       described_class.instance_variable_set(:@places, nil)
       Rails.cache.write(described_class::GEOCODING_PAUSE_KEY, true, expires_in: 1.hour)
@@ -256,7 +301,7 @@ RSpec.describe GrdaWarehouse::Place, type: :model do
       'an HMIS client' => -> { GrdaWarehouse::HmisClient.new(processed_fields: { 'hud_last_permanent_zip' => '02101' }) },
     }.each do |description, build_record|
       it "gets a pin for #{description}, even when the result has no map view" do
-        client.stub_responses(:geocode, pricing_bucket: 'Stored', result_items: [street_item.except(:map_view)])
+        client.stub_responses(:geocode, pricing_bucket: 'Stored', result_items: [zip_item.except(:map_view)])
 
         expect(instance_exec(&build_record).address_lat_lon).to include(lat: 42.3601, lon: -71.0589)
       end
