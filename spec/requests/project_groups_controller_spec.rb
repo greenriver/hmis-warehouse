@@ -393,6 +393,125 @@ RSpec.describe ProjectGroupsController, type: :request do
           expect_only_viewable_selections(GrdaWarehouse::ProjectGroup.find_by!(name: 'New Restricted Group'))
         end
       end
+
+      context 'when submitting CoC codes' do
+        before do
+          { visible_project => 'XX-500', hidden_project => 'XX-501' }.each do |project, code|
+            create(:hud_project_coc, data_source_id: project.data_source_id, ProjectID: project.ProjectID, CoCCode: code)
+          end
+        end
+
+        def coc_filters(**overrides)
+          { filters: { notes: '', included_coc_codes: ['XX-500', 'XX-501'], excluded_coc_codes: [''], users: [''], editor_ids: [restricted_user.id.to_s] }.merge(overrides) }
+        end
+
+        it 'drops an included CoC the editor is not offered and keeps a saved exclusion' do
+          assigned_group.update!(options: assigned_group.options.merge('excluded_coc_codes' => ['XX-501']))
+
+          patch project_group_path(assigned_group), params: coc_filters(name: 'Assigned Group')
+
+          group = GrdaWarehouse::ProjectGroup.find(assigned_group.id)
+          expect(group.included_coc_codes).to eq(['XX-500'])
+          expect(group.excluded_coc_codes).to eq(['XX-501'])
+          expect(group.projects).to contain_exactly(visible_project)
+        end
+
+        it 'drops a submitted exclusion the editor is not offered' do
+          patch project_group_path(assigned_group), params: coc_filters(name: 'Assigned Group', excluded_coc_codes: ['XX-501'])
+
+          expect(GrdaWarehouse::ProjectGroup.find(assigned_group.id).excluded_coc_codes).to be_empty
+        end
+
+        it 'does not warn about a hidden project that an included CoC keeps in the group' do
+          create(:hud_project_coc, data_source_id: hidden_project.data_source_id, ProjectID: hidden_project.ProjectID, CoCCode: 'XX-500')
+          assigned_group.update!(options: { included_coc_codes: ['XX-500'] })
+          assigned_group.maintain_projects!
+          expect(assigned_group.projects).to contain_exactly(visible_project, hidden_project)
+
+          get edit_project_group_path(assigned_group)
+          expect(response.body).not_to include('There Are Projects in This Project Group That You Cannot Access')
+
+          patch project_group_path(assigned_group), params: coc_filters(name: 'Assigned Group', included_coc_codes: ['XX-500'])
+          group = GrdaWarehouse::ProjectGroup.find(assigned_group.id)
+          expect(group.projects).to contain_exactly(visible_project, hidden_project)
+        end
+
+        it 'does not warn about a hidden project that a project type keeps in the group' do
+          assigned_group.update!(options: { project_type_numbers: [hidden_project.ProjectType] })
+          assigned_group.maintain_projects!
+          expect(assigned_group.projects).to include(hidden_project)
+
+          get edit_project_group_path(assigned_group)
+          expect(response.body).not_to include('There Are Projects in This Project Group That You Cannot Access')
+
+          patch project_group_path(assigned_group), params: coc_filters(name: 'Assigned Group', included_coc_codes: [''], project_type_numbers: [hidden_project.ProjectType.to_s])
+          expect(GrdaWarehouse::ProjectGroup.find(assigned_group.id).projects).to include(hidden_project)
+        end
+
+        it 'counts the projects in the group that the editor cannot view' do
+          get edit_project_group_path(assigned_group)
+
+          # hidden_project and confidential_project
+          expect(Nokogiri::HTML(response.body).text).to include("You can't view 2 of these projects.")
+        end
+
+        it 'still counts the projects the editor cannot view after a failed save' do
+          patch project_group_path(assigned_group), params: coc_filters(name: '')
+
+          text = Nokogiri::HTML(response.body).text
+          expect(text).to include("Name can't be blank")
+          expect(text).to include("You can't view 2 of these projects.")
+        end
+
+        it 'shows no count when the editor can view every project in the group' do
+          assigned_group.update!(options: { project_ids: [visible_project.id] })
+          assigned_group.maintain_projects!
+
+          get edit_project_group_path(assigned_group)
+
+          text = Nokogiri::HTML(response.body).text
+          expect(text).to include('Included Projects (1)')
+          expect(text).not_to include("You can't view")
+        end
+
+        it 'warns when a save would remove a hidden project' do
+          get edit_project_group_path(assigned_group)
+
+          expect(response.body).to include('There Are Projects in This Project Group That You Cannot Access')
+        end
+
+        it 'warns about a hidden data source pick when a project type covers all of its projects' do
+          assigned_group.update!(options: { project_type_numbers: [hidden_project.ProjectType], data_source_ids: [other_data_source.id] })
+          assigned_group.maintain_projects!
+
+          get edit_project_group_path(assigned_group)
+          expect(response.body).to include('There Are Projects in This Project Group That You Cannot Access')
+
+          patch project_group_path(assigned_group), params: coc_filters(name: '', project_type_numbers: [hidden_project.ProjectType.to_s])
+          text = Nokogiri::HTML(response.body).text
+          expect(text).to include("Name can't be blank")
+          expect(text).to include('There Are Projects in This Project Group That You Cannot Access')
+        end
+
+        it 'does not warn about a picked project that was deleted' do
+          assigned_group.update!(options: { project_ids: [visible_project.id, hidden_project.id] })
+          assigned_group.maintain_projects!
+          hidden_project.destroy!
+
+          get edit_project_group_path(assigned_group)
+
+          expect(response).to have_http_status(:ok)
+          expect(response.body).not_to include('There Are Projects in This Project Group That You Cannot Access')
+        end
+
+        it 'drops an included CoC the editor is not offered on create' do
+          post project_groups_path, params: coc_filters(name: 'New CoC Group')
+
+          group = GrdaWarehouse::ProjectGroup.find_by!(name: 'New CoC Group')
+          expect(group.included_coc_codes).to eq(['XX-500'])
+          expect(group.projects).to contain_exactly(visible_project)
+        end
+      end
     end
 
     context 'with legacy permissions' do
@@ -429,6 +548,445 @@ RSpec.describe ProjectGroupsController, type: :request do
       end
 
       it_behaves_like 'a restricted editor'
+    end
+  end
+
+  describe 'CoC selections' do
+    before do
+      # rails_helper loads the XX-5xx lookups
+      { project1 => 'XX-500', project2 => 'XX-500', project3 => 'XX-501' }.each do |project, code|
+        create(:hud_project_coc, data_source_id: data_source.id, ProjectID: project.ProjectID, CoCCode: code)
+      end
+      # XX-502 has only a project the editor can't see
+      hidden = create(:hud_project, data_source: create(:grda_warehouse_data_source))
+      create(:hud_project_coc, data_source_id: hidden.data_source_id, ProjectID: hidden.ProjectID, CoCCode: 'XX-502')
+    end
+
+    def filters(**overrides)
+      { filters: { name: 'CoC Group', notes: '', users: [''], editor_ids: [user.id.to_s] }.merge(overrides) }
+    end
+
+    it 'creates a group from a CoC without an excluded project' do
+      post project_groups_path, params: filters(included_coc_codes: ['', 'XX-500'], excluded_project_ids: [project2.id.to_s])
+
+      group = GrdaWarehouse::ProjectGroup.find_by!(name: 'CoC Group')
+      expect(group.included_coc_codes).to eq(['XX-500'])
+      expect(group.projects).to contain_exactly(project1)
+    end
+
+    it 'saves an excluded CoC' do
+      patch project_group_path(project_group), params: filters(data_source_ids: [data_source.id.to_s], excluded_coc_codes: ['XX-500'])
+
+      group = GrdaWarehouse::ProjectGroup.find(project_group.id)
+      expect(group.excluded_coc_codes).to eq(['XX-500'])
+      expect(group.projects).to contain_exactly(project3, project4)
+    end
+
+    it 'removes the CoC when the field is cleared' do
+      project_group.update!(options: { included_coc_codes: ['XX-500'] })
+      project_group.maintain_projects!
+
+      patch project_group_path(project_group), params: filters(included_coc_codes: [''], project_ids: [project3.id.to_s])
+
+      group = GrdaWarehouse::ProjectGroup.find(project_group.id)
+      expect(group.included_coc_codes).to be_empty
+      expect(group.projects).to contain_exactly(project3)
+    end
+
+    it 'drops a saved included CoC the editor is not offered' do
+      project_group.update!(options: { included_coc_codes: ['XX-501', 'XX-502'] })
+
+      patch project_group_path(project_group), params: filters(included_coc_codes: ['XX-501'])
+
+      group = GrdaWarehouse::ProjectGroup.find(project_group.id)
+      expect(group.included_coc_codes).to eq(['XX-501'])
+      expect(group.projects).to contain_exactly(project3)
+    end
+
+    it 'keeps a saved CoC exclusion the editor is not offered' do
+      project_group.update!(options: { excluded_coc_codes: ['XX-501', 'XX-502'] })
+
+      patch project_group_path(project_group), params: filters(excluded_coc_codes: [''])
+
+      expect(GrdaWarehouse::ProjectGroup.find(project_group.id).excluded_coc_codes).to eq(['XX-502'])
+    end
+
+    it 'offers only CoCs with a project the editor can view, with saved codes selected' do
+      project_group.update!(options: { included_coc_codes: ['XX-500'], excluded_coc_codes: ['XX-501'] })
+
+      get edit_project_group_path(project_group)
+
+      doc = Nokogiri::HTML(response.body)
+      ['included_coc_codes', 'excluded_coc_codes'].each do |field|
+        options = doc.css("select[name='filters[#{field}][]'] option").map { |o| o['value'] }.compact_blank
+        expect(options).to contain_exactly('XX-500', 'XX-501')
+      end
+      { 'included_coc_codes' => ['XX-500'], 'excluded_coc_codes' => ['XX-501'] }.each do |field, codes|
+        selected = doc.css("select[name='filters[#{field}][]'] option[selected]").map { |o| o['value'] }
+        expect(selected).to eq(codes)
+      end
+    end
+
+    it 'tells the editor to exclude a project by name to always leave it out' do
+      get new_project_group_path
+
+      expect(Nokogiri::HTML(response.body).text).to include('To always leave a project out, exclude it by name.')
+    end
+
+    it 'does not offer an inactive CoC' do
+      GrdaWarehouse::Lookups::CocCode.where(coc_code: 'XX-501').update_all(active: false)
+
+      get edit_project_group_path(project_group)
+
+      options = Nokogiri::HTML(response.body).css("select[name='filters[included_coc_codes][]'] option").map { |o| o['value'] }
+      expect(options.compact_blank).to eq(['XX-500'])
+    end
+
+    it 'lists the saved CoC exclusions the form does not offer' do
+      GrdaWarehouse::Lookups::CocCode.where(coc_code: 'XX-501').update_all(active: false)
+      project_group.update!(options: { excluded_coc_codes: ['XX-500', 'XX-501', 'XX-502'] })
+
+      get edit_project_group_path(project_group)
+
+      select = Nokogiri::HTML(response.body).at_css("select[name='filters[excluded_coc_codes][]']")
+      hint = select.ancestors('.form-group').first.css('.form-text').text
+      expect(hint).to include('XX-501', 'XX-502')
+      expect(hint).not_to include('XX-500')
+    end
+
+    it 'does not offer or save a CoC assigned to the editor that has no project they can view' do
+      user.access_group.update!(coc_codes: ['XX-502'])
+      user.coc_codes(force_calculation: true)
+      # guards the setup: the report picker's scope does return the assigned code
+      expect(GrdaWarehouse::Lookups::CocCode.viewable_by(user).pluck(:coc_code)).to include('XX-502')
+
+      get edit_project_group_path(project_group)
+      options = Nokogiri::HTML(response.body).css("select[name='filters[included_coc_codes][]'] option").map { |o| o['value'] }
+      expect(options.compact_blank).to contain_exactly('XX-500', 'XX-501')
+
+      patch project_group_path(project_group), params: filters(included_coc_codes: ['XX-501', 'XX-502'])
+      expect(GrdaWarehouse::ProjectGroup.find(project_group.id).included_coc_codes).to eq(['XX-501'])
+    end
+
+    it 'names the saved CoCs that saving would remove' do
+      project_group.update!(options: { included_coc_codes: ['XX-500', 'XX-502'], excluded_coc_codes: ['XX-509'] })
+
+      get edit_project_group_path(project_group)
+
+      warning = Nokogiri::HTML(response.body).css('.alert-danger').text
+      expect(warning).to include('CoC Codes Will Be Removed', 'XX-502')
+      expect(warning).not_to include('XX-500')
+      expect(warning).not_to include('XX-509')
+    end
+
+    it 'keeps newly chosen excluded project types selected after a failed save' do
+      project_group.update!(options: { data_source_ids: [data_source.id], excluded_project_type_numbers: [1] })
+
+      patch project_group_path(project_group), params: filters(name: '', excluded_project_type_numbers: ['', '2', '3'])
+
+      page = Nokogiri::HTML(response.body)
+      expect(page.text).to include("Name can't be blank")
+      selected = page.css('#filters_excluded_project_type_numbers option[selected]').map { |option| option['value'] }
+      expect(selected).to contain_exactly('2', '3')
+      expect(GrdaWarehouse::ProjectGroup.find(project_group.id).filter.excluded_project_type_numbers).to eq([1])
+    end
+
+    it 'shows the create form with the error and saves nothing when the name is blank' do
+      expect do
+        post project_groups_path, params: filters(name: '', included_coc_codes: ['XX-500'])
+      end.not_to change(GrdaWarehouse::ProjectGroup, :count)
+
+      page = Nokogiri::HTML(response.body)
+      expect(page.text).to include("Name can't be blank")
+      selected = page.css("select[name='filters[included_coc_codes][]'] option[selected]").map { |option| option['value'] }
+      expect(selected).to eq(['XX-500'])
+    end
+
+    context 'when finding the projects in a CoC fails' do
+      before do
+        allow(GrdaWarehouse::Hud::ProjectCoc).to receive(:in_coc).and_raise(ArgumentError, 'lookup failed')
+      end
+
+      it 'raises the error and does not create the group' do
+        expect do
+          expect do
+            post project_groups_path, params: filters(included_coc_codes: ['XX-500'])
+          end.to raise_error(ArgumentError, 'lookup failed')
+        end.not_to change(GrdaWarehouse::ProjectGroup, :count)
+      end
+
+      it 'raises the error and does not save changes to the group' do
+        expect do
+          patch project_group_path(project_group), params: filters(name: 'New Name', included_coc_codes: ['XX-500'])
+        end.to raise_error(ArgumentError, 'lookup failed')
+
+        saved_group = GrdaWarehouse::ProjectGroup.find(project_group.id)
+        expect(saved_group.name).to eq('Test Group')
+        expect(saved_group.included_coc_codes).to be_empty
+      end
+
+      it 'does not create an editor user group for the group it did not create' do
+        expect do
+          expect do
+            post project_groups_path, params: filters(included_coc_codes: ['XX-500'])
+          end.to raise_error(ArgumentError, 'lookup failed')
+        end.not_to change(UserGroup, :count)
+      end
+
+      it 'keeps the editors of the group' do
+        new_editor = create(:user)
+        project_group.replace_access([user], scope: :editor)
+
+        expect do
+          patch project_group_path(project_group), params: filters(included_coc_codes: ['XX-500'], editor_ids: [new_editor.id.to_s])
+        end.to raise_error(ArgumentError, 'lookup failed')
+
+        saved_group = GrdaWarehouse::ProjectGroup.find(project_group.id)
+        expect(saved_group.editable_access_control.user_ids).to contain_exactly(user.id)
+      end
+    end
+
+    it 'records which projects a save added or removed, and the user' do
+      before = project_group.projects.pluck(:id).sort
+
+      PaperTrailHelper.with_paper_trail do
+        patch project_group_path(project_group), params: filters(included_coc_codes: ['XX-500'])
+      end
+
+      version = project_group.versions.reload.find { |v| v.changeset.key?('member_project_ids') }
+      after = GrdaWarehouse::ProjectGroup.find(project_group.id).projects.pluck(:id).sort
+      expect(after).not_to eq(before)
+      expect(version.changeset['member_project_ids']).to eq([before, after])
+      expect(version).to have_attributes(whodunnit: user.id.to_s, user_id: user.id)
+    end
+
+    it 'still names the CoCs that saving would remove after a failed save' do
+      project_group.update!(options: { included_coc_codes: ['XX-500', 'XX-502'] })
+
+      patch project_group_path(project_group), params: filters(name: '', included_coc_codes: ['XX-500'])
+
+      warning = Nokogiri::HTML(response.body).css('.alert-danger').text
+      expect(warning).to include('XX-502')
+      expect(warning).not_to include('XX-500')
+      expect(GrdaWarehouse::ProjectGroup.find(project_group.id).included_coc_codes).to eq(['XX-500', 'XX-502'])
+    end
+
+    it 'shows no CoC warning when every saved CoC is offered' do
+      project_group.update!(options: { included_coc_codes: ['XX-500'] })
+
+      get edit_project_group_path(project_group)
+
+      expect(response.body).not_to include('CoC Codes Will Be Removed')
+    end
+
+    it 'shows the CoC selections in the list' do
+      project_group.update!(options: { included_coc_codes: ['XX-500'], excluded_coc_codes: ['XX-501'] })
+
+      get project_groups_path
+
+      text = Nokogiri::HTML(response.body).css('td.reports').text
+      expect(text).to match(/CoC Codes\s*XX-500/)
+      expect(text).to match(/Excluded CoC Codes\s*XX-501/)
+    end
+  end
+
+  describe 'after a failed save' do
+    let!(:saved_editor) { create(:user) }
+    let!(:chosen_editor) { create(:user) }
+
+    def page
+      Nokogiri::HTML(response.body)
+    end
+
+    def selected_values(field)
+      page.css("select[name='filters[#{field}][]'] option[selected]").map { |option| option['value'] }
+    end
+
+    def blank_name_filters
+      { filters: { name: '', notes: '', users: ['', chosen_editor.access_group.id.to_s], editor_ids: ['', chosen_editor.id.to_s] } }
+    end
+
+    it 'keeps the access chosen for a new group selected' do
+      post project_groups_path, params: blank_name_filters
+
+      expect(page.text).to include("Name can't be blank")
+      expect(selected_values(:users)).to contain_exactly(chosen_editor.access_group.id.to_s)
+      expect(selected_values(:editor_ids)).to contain_exactly(chosen_editor.id.to_s)
+    end
+
+    it 'keeps newly chosen access to an existing group selected without saving it' do
+      project_group.replace_access([saved_editor], scope: :editor)
+      project_group.update_access([saved_editor.access_group.id])
+
+      patch project_group_path(project_group), params: blank_name_filters
+
+      expect(page.text).to include("Name can't be blank")
+      expect(selected_values(:users)).to contain_exactly(chosen_editor.access_group.id.to_s)
+      expect(selected_values(:editor_ids)).to contain_exactly(chosen_editor.id.to_s)
+      saved_group = GrdaWarehouse::ProjectGroup.find(project_group.id)
+      expect(saved_group.access_group_ids).to contain_exactly(saved_editor.access_group.id)
+      expect(saved_group.editable_access_control.user_ids).to contain_exactly(saved_editor.id)
+    end
+
+    it 'shows a create error only on the form it belongs to' do
+      post project_groups_path, params: blank_name_filters
+      expect(page.text).to include("Name can't be blank")
+
+      get project_groups_path
+
+      expect(page.text).to include('Test Group')
+      expect(page.text).not_to include("Name can't be blank")
+    end
+
+    it 'shows an update error only on the form it belongs to' do
+      patch project_group_path(project_group), params: blank_name_filters
+      expect(page.text).to include("Name can't be blank")
+
+      get project_groups_path
+
+      expect(page.text).to include('Test Group')
+      expect(page.text).not_to include("Name can't be blank")
+    end
+  end
+
+  describe 'saved selections the pickers do not offer' do
+    let(:warning) { 'There Are Projects in This Project Group That You Cannot Access' }
+    let!(:untyped_project) { create(:hud_project, project_name: 'Untyped', data_source: data_source, OrganizationID: organization1.OrganizationID, ProjectType: nil) }
+
+    def offered_project_ids
+      post api_projects_path, params: { permission: :can_view_projects }
+      expect(response).to have_http_status(:ok)
+      Nokogiri::HTML(response.body).css('option').map { |option| option['value'].to_i }
+    end
+
+    def save_group(**filters)
+      patch project_group_path(project_group), params: { filters: { name: 'Test Group', notes: '', users: [''], editor_ids: [user.id.to_s] }.merge(filters) }
+      GrdaWarehouse::ProjectGroup.find(project_group.id)
+    end
+
+    it 'warns that a save drops a picked project with no project type' do
+      project_group.update!(options: { project_ids: [project1.id, untyped_project.id] })
+      offered = offered_project_ids
+      expect(offered).to include(project1.id)
+      expect(offered).not_to include(untyped_project.id)
+
+      get edit_project_group_path(project_group)
+
+      expect(response.body).to include(warning)
+    end
+
+    it 'warns that a save drops a confidential project from an editor who can report on it but not see its name' do
+      user.legacy_roles << create(:role, can_report_on_confidential_projects: true)
+      user.clear_memery_cache!
+      project2.update!(confidential: true)
+      project_group.update!(options: { project_ids: [project1.id, project2.id] })
+      expect(GrdaWarehouse::Hud::Project.viewable_by(User.find(user.id))).to include(project2)
+      offered = offered_project_ids
+      expect(offered).to include(project1.id)
+      expect(offered).not_to include(project2.id)
+
+      get edit_project_group_path(project_group)
+
+      expect(response.body).to include(warning)
+    end
+
+    it 'does not warn about a confidential project the picker offers' do
+      user.legacy_roles << create(:role, can_report_on_confidential_projects: true, can_view_confidential_project_names: true)
+      user.clear_memery_cache!
+      project2.update!(confidential: true)
+      project_group.update!(options: { project_ids: [project1.id, project2.id] })
+      expect(offered_project_ids).to include(project1.id, project2.id)
+
+      get edit_project_group_path(project_group)
+
+      expect(response).to have_http_status(:ok)
+      expect(response.body).not_to include(warning)
+    end
+
+    it 'warns that a save drops a picked project whose organization was deleted' do
+      user.legacy_roles << create(:role, can_report_on_confidential_projects: true, can_view_confidential_project_names: true)
+      user.clear_memery_cache!
+      project_group.update!(options: { project_ids: [project1.id, project3.id] })
+      organization2.destroy!
+      expect(GrdaWarehouse::Hud::Project.viewable_by(User.find(user.id))).to include(project3)
+      offered = offered_project_ids
+      expect(offered).to include(project1.id)
+      expect(offered).not_to include(project3.id)
+
+      get edit_project_group_path(project_group)
+
+      expect(response.body).to include(warning)
+    end
+
+    it 'warns that a save drops a confidential organization' do
+      organization2.update!(confidential: true)
+      project_group.update!(options: { organization_ids: [organization1.id, organization2.id] })
+
+      get edit_project_group_path(project_group)
+
+      page = Nokogiri::HTML(response.body)
+      offered = page.css("select[name='filters[organization_ids][]'] option").map { |option| option['value'].to_i }
+      expect(offered).to include(organization1.id)
+      expect(offered).not_to include(organization2.id)
+      expect(page.text).to include(warning)
+    end
+
+    it 'keeps the saved exclusion of a project with no project type' do
+      project_group.update!(options: { organization_ids: [organization1.id], excluded_project_ids: [untyped_project.id] })
+
+      group = save_group(organization_ids: [organization1.id.to_s], excluded_project_ids: [''])
+
+      expect(group.excluded_project_ids).to contain_exactly(untyped_project.id)
+      expect(group.projects).to contain_exactly(project1, project2)
+    end
+
+    describe 'the notice about kept project exclusions' do
+      def kept_exclusions_notice
+        select = Nokogiri::HTML(response.body).at_css("select[name='filters[excluded_project_ids][]']")
+        select.ancestors('.form-group').first.css('.form-text').text
+      end
+
+      it 'counts the saved exclusions the picker does not offer, without deleted projects' do
+        project_group.update!(options: { excluded_project_ids: [project1.id, project2.id, untyped_project.id] })
+        project2.destroy!
+
+        get edit_project_group_path(project_group)
+
+        expect(kept_exclusions_notice).to eq("Also excluded, and kept when you save: 1 project that this form can't offer you.")
+      end
+
+      it 'is still shown after a failed save' do
+        project_group.update!(options: { excluded_project_ids: [untyped_project.id] })
+
+        save_group(name: '', excluded_project_ids: [project1.id.to_s])
+
+        expect(Nokogiri::HTML(response.body).text).to include("Name can't be blank")
+        expect(kept_exclusions_notice).to include('1 project that')
+      end
+
+      it 'is not shown when the picker offers every saved exclusion' do
+        project_group.update!(options: { excluded_project_ids: [project1.id] })
+
+        get edit_project_group_path(project_group)
+
+        expect(kept_exclusions_notice).to be_empty
+      end
+    end
+  end
+
+  describe 'GET #download' do
+    it 'lists the included CoC codes and keeps the date columns readable as dates' do
+      create(:project_group, name: 'CoC Group', notes: 'Group notes', options: { included_coc_codes: ['XX-500'] })
+
+      get download_project_groups_path(format: :xlsx)
+
+      sheet = Roo::Excelx.new(StringIO.new(response.body)).sheet(0)
+      headers = sheet.row(1)
+      expect(headers[headers.index('Data Sources') + 1]).to eq('CoC Codes')
+      row = (2..sheet.last_row).map { |i| headers.zip(sheet.row(i)).to_h }.find { |r| r['Name'] == 'CoC Group' }
+      expect(row['CoC Codes']).to eq('XX-500')
+      expect(row['Notes']).to eq('Group notes')
+      expect(row.values_at('Created', 'Last Updated')).to all(be_a(Date))
     end
   end
 
@@ -469,6 +1027,19 @@ RSpec.describe ProjectGroupsController, type: :request do
         doc.at_css("select[name=\"filters[#{field}][]\"]")['data-collection-path']
       end
       expect(paths).to all(include('permission=can_view_projects'))
+    end
+
+    it 'offers and saves CoC codes by can_view_projects' do
+      create(:hud_project_coc, data_source_id: data_source.id, ProjectID: project1.ProjectID, CoCCode: 'XX-500')
+
+      get new_project_group_path
+      options = Nokogiri::HTML(response.body).css('select[name="filters[included_coc_codes][]"] option').map { |o| o['value'] }
+      expect(options.compact_blank).to eq(['XX-500'])
+
+      post project_groups_path, params: { filters: { name: 'ACL CoC Group', notes: '', included_coc_codes: ['XX-500'], users: [''], editor_ids: [''] } }
+      group = GrdaWarehouse::ProjectGroup.find_by!(name: 'ACL CoC Group')
+      expect(group.included_coc_codes).to eq(['XX-500'])
+      expect(group.projects).to contain_exactly(project1)
     end
   end
 end

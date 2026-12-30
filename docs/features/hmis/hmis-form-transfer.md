@@ -68,6 +68,7 @@ A record that would fail validation, or that conflicts with local data in a way 
 | Organization, project, funder, ProjectCoC, inventory | HUD ID | Updated if it is the same record; otherwise the copy gets a new HUD ID (see below). |
 | Form rule | all of its attributes | Left alone. |
 | Project config | type and scope (project, organization, or project type) | Updated. Skipped when it has no scope, or when a `receives_direct_referrals_from` project isn't found locally. |
+| Project group | name | Updated, and its project list is rebuilt from the imported criteria. Skipped when it fails validation, such as a blank name. |
 | CE setting | key | Updated. A key outside `hmis_ce/` is skipped, because the export never writes one. A blank or `false` value is skipped, because `AppConfigProperty` requires a present value. |
 | Referral status, decline reason | key | Updated. |
 | Workflow template | identifier and version | Left alone, because referrals point at the template's database id. Skipped when a soft-deleted local copy or another data source holds that version, or when it fails validation. |

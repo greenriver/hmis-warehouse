@@ -11,6 +11,8 @@ class ProjectGroupsController < ApplicationController
   before_action :require_can_import_project_groups!, only: [:maintenance, :import]
   before_action :set_project_group, only: [:edit, :update, :destroy]
   before_action :set_access, only: [:edit, :update]
+  before_action :set_hidden_picks_dropped_on_save, only: [:edit, :update]
+  before_action :set_coc_codes_dropped_on_save, only: [:edit, :update]
 
   def index
     @project_groups = project_group_scope
@@ -18,15 +20,63 @@ class ProjectGroupsController < ApplicationController
     @pagy, @project_groups = pagy(@project_groups)
   end
 
-  private def any_invisible_projects?
-    # Alert if there are projects in the project group that the user can't access, for now, let them proceed,
-    # but note that there will be data loss
-    previously_selected_project_ids = @project_group.projects.pluck(:id)
-    viewable_project_ids = GrdaWarehouse::Hud::Project.viewable_by(current_user).pluck(:id)
+  # Runs before `update` assigns the new options, so the page shown after a failed save still warns
+  private def set_hidden_picks_dropped_on_save
+    saved = @project_group.filter
+    kept = @project_group.filter
+    limit_selections_to_offered(kept)
 
-    (previously_selected_project_ids - viewable_project_ids).any?
+    @hidden_picks_dropped_on_save = {
+      project_ids: GrdaWarehouse::Hud::Project,
+      organization_ids: GrdaWarehouse::Hud::Organization,
+      data_source_ids: GrdaWarehouse::DataSource,
+    }.any? do |key, model|
+      dropped_ids = clean_ids(saved.public_send(key)) - kept.public_send(key)
+      # Saved options can still list deleted records, which aren't hidden from the editor
+      model.where(id: dropped_ids).exists?
+    end
   end
-  helper_method :any_invisible_projects?
+
+  private def hidden_project_ids
+    @hidden_project_ids ||= begin
+      project_ids = @project_group.projects.pluck(:id)
+      project_ids - viewable_ids(GrdaWarehouse::Hud::Project.viewable_by(current_user), project_ids)
+    end
+  end
+  helper_method :hidden_project_ids
+
+  # Narrower than `CocCode.viewable_by`, which also returns codes assigned to the user's
+  # collections, whether or not the user can view a project in them
+  private def offered_coc_codes
+    @offered_coc_codes ||= begin
+      viewable_projects = GrdaWarehouse::Hud::Project.viewable_by(current_user, permission: :can_view_projects)
+      codes = GrdaWarehouse::Hud::ProjectCoc.joins(:project).merge(viewable_projects).distinct.pluck(:CoCCode)
+      GrdaWarehouse::Lookups::CocCode.active.where(coc_code: codes).order(:coc_code).to_a
+    end
+  end
+  helper_method :offered_coc_codes
+
+  # Runs before `update` assigns the new options, so the page shown after a failed save still
+  # names the codes
+  private def set_coc_codes_dropped_on_save
+    @coc_codes_dropped_on_save = @project_group.included_coc_codes - offered_coc_codes.map(&:coc_code)
+  end
+
+  private def excluded_coc_codes_kept_on_save
+    @project_group.excluded_coc_codes - offered_coc_codes.map(&:coc_code)
+  end
+  helper_method :excluded_coc_codes_kept_on_save
+
+  private def excluded_project_ids_kept_on_save
+    saved_ids = clean_ids(@project_group.filter.excluded_project_ids)
+    saved_ids - viewable_ids(offered_projects, saved_ids)
+  end
+
+  # Saved options can still list deleted projects, which have no effect on the group
+  private def excluded_projects_kept_on_save_count
+    GrdaWarehouse::Hud::Project.where(id: excluded_project_ids_kept_on_save).count
+  end
+  helper_method :excluded_projects_kept_on_save_count
 
   def new
     @project_group = project_group_source.new
@@ -38,17 +88,17 @@ class ProjectGroupsController < ApplicationController
       @project_group = project_group_source.new
       project_group_source.transaction do
         @project_group.assign_attributes(name: group_params[:name], notes: group_params[:notes])
-        filter = ::Filters::HudFilterBase.new(user_id: current_user.id, project_type_numbers: []).update(filter_params.merge(coc_codes: []))
+        filter = ::Filters::ProjectGroupFilter.new(user_id: current_user.id, project_type_numbers: []).update(filter_params.merge(coc_codes: []))
         filter.coc_codes = []
-        limit_selections_to_viewable(filter)
+        limit_selections_to_offered(filter)
         @project_group.options = filter.to_h
         @project_group.save!
+        @project_group.maintain_projects!
         editors = user_params[:editor_ids]&.reject(&:blank?)&.map(&:to_i)
         # If the user can't edit all project groups, make sure we add the user so they can access it later
         editors << current_user.id
 
         @project_group.replace_access(User.find(editors), scope: :editor)
-        @project_group.maintain_projects!
         Collection.maintain_system_groups(group: :project_groups)
 
         # TODO: START_ACL remove when ACL transition complete
@@ -58,11 +108,11 @@ class ProjectGroupsController < ApplicationController
         AccessGroup.maintain_system_groups(group: :project_groups)
         # END_ACL
       end
-    rescue StandardError => e
-      flash[:error] = e.message
+    rescue ActiveRecord::RecordInvalid => e
+      flash.now[:error] = e.message
+      set_group_access
+      select_submitted_access
       render action: :new
-      raise e if Rails.env.test?
-
       return
     end
 
@@ -77,11 +127,12 @@ class ProjectGroupsController < ApplicationController
     begin
       project_group_source.transaction do
         @project_group.assign_attributes(name: group_params[:name], notes: group_params[:notes])
-        filter = ::Filters::HudFilterBase.new(user_id: current_user.id, project_type_numbers: []).update(filter_params)
+        filter = ::Filters::ProjectGroupFilter.new(user_id: current_user.id, project_type_numbers: []).update(filter_params)
         filter.coc_codes = []
-        limit_selections_to_viewable(filter)
+        limit_selections_to_offered(filter)
         @project_group.options = filter.to_h
         @project_group.save!
+        @project_group.maintain_projects!
         # START_ACL remove when ACL transition complete
         users = user_params[:users]&.reject(&:empty?)
         @project_group.update_access(users.map(&:to_i)) if users.present?
@@ -90,10 +141,10 @@ class ProjectGroupsController < ApplicationController
           user_ids = user_params[:editor_ids]&.reject(&:empty?)&.map(&:to_i)
           @project_group.replace_access(User.where(id: user_ids).to_a, scope: :editor) if user_ids.present?
         end
-        @project_group.maintain_projects!
       end
-    rescue StandardError => e
-      flash[:error] = e.message
+    rescue ActiveRecord::RecordInvalid => e
+      flash.now[:error] = e.message
+      select_submitted_access
       render action: :edit
       return
     end
@@ -177,25 +228,45 @@ class ProjectGroupsController < ApplicationController
 
   # Saved options are resolved against every project (`Filters::SystemProjectHudFilter`), so a
   # save keeps only what the form's pickers offer this editor:
-  # - Projects, organizations, and data sources: only ones the editor can see. The edit page
+  # - Projects, organizations, and data sources: only ones offered to the editor. The edit page
   #   warns that saving drops the rest.
-  # - Excluded projects: the editor's visible picks, plus the group's saved exclusions the editor
-  #   can't see, since dropping an exclusion would add its project back.
+  # - Excluded projects: the editor's offered picks, plus the group's saved exclusions the editor
+  #   isn't offered, since dropping an exclusion would add its project back. The form counts those.
+  # - Included CoC codes: only ones offered to the editor. The edit page names the ones a save drops.
+  # - Excluded CoC codes: kept like excluded projects, including saved ones the editor isn't offered,
+  #   which the edit page lists.
   # - Project groups: cleared. The form has no project group picker.
-  # Project types aren't limited, so a type selection can still add projects the editor can't see.
-  private def limit_selections_to_viewable(filter)
-    viewable_projects = GrdaWarehouse::Hud::Project.viewable_by(current_user)
-    viewable_organizations = GrdaWarehouse::Hud::Organization.viewable_by(current_user)
-    viewable_data_sources = GrdaWarehouse::DataSource.viewable_by(current_user)
-
-    saved_excluded_ids = clean_ids(@project_group.filter.excluded_project_ids)
-    hidden_saved_excluded_ids = saved_excluded_ids - viewable_ids(viewable_projects, saved_excluded_ids)
-
-    filter.project_ids = viewable_ids(viewable_projects, filter.project_ids)
-    filter.excluded_project_ids = viewable_ids(viewable_projects, filter.excluded_project_ids) | hidden_saved_excluded_ids
-    filter.organization_ids = viewable_ids(viewable_organizations, filter.organization_ids)
-    filter.data_source_ids = viewable_ids(viewable_data_sources, filter.data_source_ids)
+  # Project types aren't limited. A project type or an included CoC covers every matching
+  # non-confidential project.
+  private def limit_selections_to_offered(filter)
+    filter.project_ids = viewable_ids(offered_projects, filter.project_ids)
+    filter.excluded_project_ids = viewable_ids(offered_projects, filter.excluded_project_ids) | excluded_project_ids_kept_on_save
+    filter.organization_ids = clean_ids(filter.organization_ids) & offered_organization_ids
+    filter.data_source_ids = clean_ids(filter.data_source_ids) & offered_data_source_ids
     filter.project_group_ids = []
+
+    offered_codes = offered_coc_codes.map(&:coc_code)
+    filter.included_coc_codes = filter.included_coc_codes & offered_codes
+    filter.excluded_coc_codes = (filter.excluded_coc_codes & offered_codes) | excluded_coc_codes_kept_on_save
+  end
+
+  # Must match the projects `Api::ProjectsController` returns to the form's project pickers
+  private def offered_projects
+    scope = GrdaWarehouse::Hud::Project.viewable_by(current_user, permission: :can_view_projects)
+    scope = scope.non_confidential unless current_user.can_view_confidential_project_names?
+    scope.joins(:data_source, :organization).with_project_type(HudHelper.util.project_types.keys)
+  end
+
+  private def offered_organization_ids
+    @offered_organization_ids ||= @project_group.filter.
+      organization_options_for_select(user: current_user, permission: :can_view_projects).
+      values.flatten(1).map(&:last)
+  end
+
+  private def offered_data_source_ids
+    @offered_data_source_ids ||= @project_group.filter.
+      data_source_options_for_select(user: current_user, permission: :can_view_projects).
+      map(&:last)
   end
 
   private def viewable_ids(viewable_scope, submitted_ids)
@@ -210,7 +281,7 @@ class ProjectGroupsController < ApplicationController
   end
 
   def filter_params
-    params.require(:filters).permit(::Filters::HudFilterBase.new(user_id: current_user.id).known_params)
+    params.require(:filters).permit(::Filters::ProjectGroupFilter.new(user_id: current_user.id).known_params)
   end
 
   def group_params
@@ -243,6 +314,11 @@ class ProjectGroupsController < ApplicationController
     @groups = @project_group.access_groups
     @group_ids = @project_group.access_group_ids
     # END_ACL
+  end
+
+  private def select_submitted_access
+    @group_ids = clean_ids(user_params[:users]) if user_params.key?(:users)
+    @editor_ids = clean_ids(user_params[:editor_ids]) if user_params.key?(:editor_ids)
   end
 
   def project_group_source
