@@ -681,7 +681,6 @@ Rails.application.routes.draw do
       resource :audit, only: :show, controller: 'user_group_audits' do
         get :export, on: :member
       end
-      resources :users, only: [:create, :destroy], controller: 'user_groups/users'
     end
     resources :user_trainings, only: [:edit, :update]
     resources :agencies

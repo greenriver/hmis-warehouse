@@ -10,7 +10,7 @@
 # Entries link to each other by relative file path, such as `../clients/duplicate-clients.md`, and to
 # warehouse pages by absolute path, such as `/admin/roles`.
 module Kb::EntryLink
-  EXTERNAL_LINK = /\A(https?:\/\/|ftp:\/\/|mailto:)/i
+  EXTERNAL_LINK = /\A(https?:\/\/|mailto:)/i
   # A plain path with no host, query or extension. Leaves out the knowledge base's own pages, which are
   # linked to by file path.
   WAREHOUSE_PAGE_PATH = /\A(?!\/kb(\/|\z))(\/[a-z0-9_-]+)+\z/

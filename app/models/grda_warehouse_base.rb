@@ -148,8 +148,9 @@ class GrdaWarehouseBase < ActiveRecord::Base
 
   MAX_PK = 2_147_483_648 # PK is a 4 byte signed INT (2 ** ((4 * 8) - 1))
 
-  # Determine whether the given search term is possibly a Primary Key (it's numeric and less than 4 bytes)
+  # Determine whether the given search term is possibly a Primary Key: only digits, no leading zero, and less than 4 bytes.
+  # A number with a leading zero can be a HUD ID, a scan card code or an external ID.
   def self.possibly_pk?(search_term) # could add optional arg for 4 byte vs 8 byte, if needed later
-    search_term =~ /\A\d+\z/ && search_term.to_i < MAX_PK
+    search_term.match?(/\A[1-9]\d*\z/) && search_term.to_i < MAX_PK
   end
 end

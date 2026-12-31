@@ -170,6 +170,13 @@ RSpec.describe SandboxMode::Scrubber do
       expect(hmis.reload.base_url).to be_nil
     end
 
+    it 'clears external ID link templates and reports the types' do
+      type = create(:external_id_type, url_template: 'https://partner.example/c/{value}')
+
+      expect(result['external_id_types']).to eq(1)
+      expect(type.reload.url_template).to be_nil
+    end
+
     it 'replaces public report S3 credentials and bucket, and training logins, with decryptable placeholders' do
       settings = PublicReports::Setting.create!(s3_bucket: 'live-bucket', s3_access_key_id: 'live-key', s3_secret: 'live-secret')
       lms = Talentlms::Config.new(subdomain: 'partner', api_key: 'live').tap { |config| config.save!(validate: false) }
@@ -215,6 +222,17 @@ RSpec.describe SandboxMode::Scrubber do
       expect(AppConfigProperty.find_by(key: 'external_forms/presign_url').value).to eq('https://sandbox.invalid/')
       expect(AppConfigProperty.find_by(key: 'external_forms/recaptcha_key')).to be_nil
       expect(other.reload.value).to eq('kept')
+    end
+
+    it 'deletes setting history, including for a property that no longer exists, and keeps other history' do
+      property = create(:app_config_property)
+      [property.id, 0].each { |id| GrPaperTrail::Version.create!(item_type: 'AppConfigProperty', item_id: id, event: 'update', object: 'live value') }
+      other = GrPaperTrail::Version.create!(item_type: 'Role', item_id: 0, event: 'update')
+      setting_history = GrPaperTrail::Version.where(item_type: 'AppConfigProperty')
+
+      expect(result['app_config_property_versions']).to eq(2)
+      expect(setting_history.count).to eq(0)
+      expect(GrPaperTrail::Version.where(id: other.id)).to exist
     end
 
     it 'keeps identity providers active but stops them managing users, including soft-deleted ones' do
