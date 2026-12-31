@@ -129,7 +129,7 @@ Use `[!NOTE]` for something easy to miss, and `[!WARNING]` for something that ca
 | `/admin/roles` | A warehouse page, by a plain path with no record ID, query or `#`. Only in entries for `warehouse` alone |
 | `https://…`, `http://…`, `mailto:…` | An external address, which isn't checked |
 
-Not every reader can open every warehouse page, so say what permission is needed. HMIS users may not have a warehouse login, so an entry for both apps gives menu directions instead, or is split into two entries.
+Not every reader can open every warehouse page, so say what permission is needed. HMIS users may not have a warehouse login, so an entry for both apps doesn't link to warehouse pages or describe them. [Writing KB Entries](../writing-kb-entries.md#entries-shared-by-both-apps) covers where that material goes.
 
 #### Glossary links
 

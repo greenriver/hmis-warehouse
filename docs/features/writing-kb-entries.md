@@ -38,11 +38,11 @@ Each entry is one type:
 | | Workflow | Concept |
 |---|---|---|
 | Answers | "How do I do this?" | "What is this, and how does it affect me?" |
-| Examples | `kb/imports-and-exports/imports/upload-hmis-csv.md` | `kb/glossary/coordinated-entry.md`, `kb/glossary/enrollment.md` |
+| Examples | `kb/imports-and-exports/imports/upload-hmis-csv.md` | `kb/glossary/coordinated-entry.md` |
 | Summary | The reader's task or situation, in their words, and what the feature does about it | The definition |
 | Body opens with | What the reader needs first: permissions, and anything that must already exist | What the definition leaves out |
-| Rest of the body | A section per task, in the order the reader meets them: open, create, change, delete. Numbered steps, one action each | Criteria as a list, kinds or parts as a table, then where the reader meets it in the app |
-| Leaves out | Full definitions. Explain a term in a few words if the step needs it, and link to the concept | Steps. Link to the workflow |
+| Rest of the body | A section per task, in the order the reader meets them: open, create, change, delete. Numbered steps, one action each | Criteria as a list, kinds or parts as a table. If the entry is for one app only, then where the reader meets it there |
+| Leaves out | Full definitions. Explain a term in a few words if the step needs it, and link to the concept | Steps. If the entry is for one app only, link to the workflow |
 | Truth comes from | The screens and the code behind them | HUD for HUD's terms, the code for ours |
 
 A workflow entry can have a short concept section when the reader can't do the task well without it, such as
@@ -51,17 +51,47 @@ and keep it to what changes how they act or read the screen. If other entries ne
 make it its own entry. An entry can also be all concept, such as how a report counts clients. Don't
 invent steps for it.
 
+## Entries shared by both apps
+
+An entry that lists both portals says only what is true for every reader, whichever app they use. An
+installation can have the warehouse without Open Path HMIS, and an HMIS user may not know that there is a
+warehouse, or which one an entry means. "In HMIS" and "in the warehouse" are clear only in an entry written
+for that app's users.
+
+Leave out of a shared entry:
+
+- screens, labels, permissions and steps from either app, and sections such as "Where you see it in HMIS"
+- how a particular report or field in the app calculates the term
+- links to entries that are for one app only
+
+HUD's definitions and HUD's own reporting rules can stay, because they don't depend on the app.
+
+Put what you leave out in one of these:
+
+1. **An existing entry for that app**, if one covers the screen or report. This is the first choice.
+2. **A new entry for that app**, if the material doesn't belong to one screen or report. Give it the
+   [topic](warehouse/kb.md#topics) of the pages it helps with. HMIS and the warehouse can use the same topic, and
+   each app suggests only the entries for its own portal.
+
+Either one links to the shared entry for the definition.
+
+To check a shared entry, search it for "in HMIS", "in the warehouse" and bold UI labels.
+
+The exception is a term that is about the apps themselves, such as HMIS or client IDs. Say what each app is
+when the entry first mentions it.
+
 ## How much to cover
 
-Medium detail is the default.
+**A workflow** covers the usual path from start to finish. The task decides the number of steps, so don't
+merge or drop steps to be short, or pad to be long. Name what varies with a setting, permission or custom
+form, without walking through each variation. Explain a field's responses only where choosing wrongly is
+easy, and link to the concept for the rest.
 
-- **Low:** the usual path, and who can do it.
-- **Medium:** also name what varies with a setting, permission or custom form, without walking through it.
-- **High:** also cover the main alternate paths and edge cases, each in its own section.
+**A concept** covers the definition, its criteria and exceptions, and what readers are likely to confuse it
+with. A glossary entry is short: if a section answers a different question from "what is this?", it
+probably belongs in another entry.
 
-The task decides the number of steps. Don't merge or drop steps to be short, or pad to be long. In a
-workflow entry, explain a field's responses only where choosing wrongly is easy, and link to the concept
-for the rest. What you do say about a HUD rule must still be complete.
+What you do say about a HUD rule must be complete in either type.
 
 ## Title and slug
 
@@ -92,7 +122,7 @@ covers the folder, which is also part of the slug.
    meant for human habitation", "at least 12 months". Rearranging a sentence is fine. Swapping in a
    simpler word changes the rule.
 3. Keep every condition and exception, or say that the list is partial.
-4. If HUD's documents disagree, raise it in the PR. Don't choose silently.
+4. If HUD's documents disagree, leave the point out and raise it in the PR. Don't choose silently.
 
 **Our terms**, such as data source, warehouse client and project group. HUD doesn't define these, so
 say what the thing is in our system, from the code.
@@ -143,6 +173,7 @@ These come from real review comments:
 | It chooses the area's HMIS, and reports to HUD. | Too simple to be right | The CoC designates an HMIS Lead, the organization that operates its HMIS on its behalf. |
 | Night-by-night suits large shelters where people come and go. | Advice | *(removed)* |
 | To enroll the person at the same time, start from the project instead. *(first sentence)* | Instead of what? | To add a client and enroll them at the same time, start from the project. |
+| **HUD Chronic** is in the enrollment details on the **Enrollment Overview** page. *(in a glossary entry for both apps)* | Only HMIS users have this screen | *(moved to an entry for `hmis`)* |
 
 ## Screenshots
 

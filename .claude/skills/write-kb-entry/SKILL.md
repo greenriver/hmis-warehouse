@@ -16,17 +16,26 @@ This skill covers how to do the work and report it. To add glossary links across
 
 When asked only to review, follow the same steps, but report new wording for each problem instead of
 editing, and suggest screenshots or new entries instead of making them. Check the wording you propose as
-you would the original. Propose a full rewrite only if asked, or if most of the entry changes.
+you would the original.
 
-## 1. Settle the reader, type, detail and name
+When changing an existing entry, edit only what is wrong, incomplete or against the guide. Leave accurate text
+alone, including wording you would have written differently, because it may come from an earlier review.
+Rewrite the whole entry only if asked.
 
-Name the entry's reader and type from the guide. The user can ask for low, medium or high detail; use
-medium if they don't say.
+## 1. Settle the reader, type and name
+
+Search `kb/` for entries that already cover the subject. If one does, tell the user before you write another.
+
+Name the entry's reader and type from the guide.
 
 Check the title and the whole slug, including the folder, against "Title and slug" in the guide and "Where
 an entry goes" in `kb.md`. Do this for existing entries too. Don't rename or move an existing file without
 asking. Propose the new name in your report, say whether the entry is already on `main`, and list what refers
 to the old slug, in `kb/` and in the code.
+
+If the entry lists both portals, follow "Entries shared by both apps" in the guide. When you find material that
+belongs to one app, don't add it. Propose where it goes. If it's already in the entry, leave it there until the
+user agrees to the move.
 
 Before writing an HMIS workflow, look for the same task on https://help.openpathhmis.com. If there's
 an article, start from what it covers and check each step against the current app. Don't copy it
@@ -67,24 +76,26 @@ entry gives for it:
 |---|---|---|
 | Four or more occasions in three years, totaling at least 12 months | HUD, LSA specifications §5.5 | matches |
 | The HUD Chronic report uses the client's whole history | `HudChronicDefinition#months_12_homeless?` | wrong: it uses only enrollments open on the chosen date. Applied |
-| Labels on the data source page: **HUD CSV imports**, **Upload HUD HMIS CSV** | `app/views/data_sources/_imports_card.haml` | matches |
+| Data source page, from **Data**, then **Data Sources**: **HUD CSV imports**, **Upload HUD HMIS CSV** | `app/models/menu/menu.rb`, `app/views/data_sources/_imports_card.haml` | matches |
 
 Verdicts:
 
 - `matches`
 - `wrong` or `incomplete` (a condition or exception is missing). Give the new wording, and say whether you applied it
-- `conflict`: HUD's documents disagree with each other
+- `conflict`: HUD's documents disagree with each other. Leave the point out until the user decides, and quote both
 - `unverified`: say where you looked
 
 A claim or label with no row wasn't checked. After the table, give every list below, and write "none" for an
 empty one:
 
+- for an existing entry, each statement you removed or reworded, or propose to, and why
 - wording that breaks the guide's "How to write it", with the new wording
 - suspected bugs, for the user to file as issues: what happens, what should happen, where in the code, and what
   you left out of the entry because of it
-- places where the app differs from HUD, and whether each looks intended or like a bug
+- places where the app differs from HUD and it looks intended. List the rest as suspected bugs
 - departures from review suggestions
 - for a workflow, each screen it crosses, with the screenshot added or suggested, or why it has none. For a
   concept, any screenshot added or suggested, and why
+- for an entry with both portals, anything specific to one app, and the entry it should go in
 - other entries that now look out of date
 - anything you left out because you couldn't confirm it, or that the user needs to decide
