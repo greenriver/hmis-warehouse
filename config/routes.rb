@@ -80,6 +80,12 @@ Rails.application.routes.draw do
 
   # Slugs contain slashes and have no format, so /kb/a/b.json is an unknown slug.
   get 'kb', to: 'kb/entries#index', as: :kb
+  # An image's URL is its path in kb/. This comes first because the entry route matches any path.
+  get 'kb/*path',
+      to: 'kb/entries#image',
+      as: :kb_image,
+      format: false,
+      constraints: ->(request) { Kb::EntryImage.image_path?(request.path) }
   get 'kb/*slug', to: 'kb/entries#show', as: :kb_entry, format: false
 
   resources :maintenance, only: [:index]
