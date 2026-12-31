@@ -76,6 +76,7 @@ entry gives for it:
 |---|---|---|
 | Four or more occasions in three years, totaling at least 12 months | HUD, LSA specifications §5.5 | matches |
 | The HUD Chronic report uses the client's whole history | `HudChronicDefinition#months_12_homeless?` | wrong: it uses only enrollments open on the chosen date. Applied |
+| HUD reports count a household as chronically homeless if any adult, or a head of household who is a minor, is | HUD, HMIS Standard Reporting Terminology Glossary, "Chronic Homelessness Status" | incomplete: the rule depends on the date. At project start, that person must have been present when the household entered, and the household stops counting when they leave. At a point in time, they must be chronically homeless on that date. Applied |
 | Data source page, from **Data**, then **Data Sources**: **HUD CSV imports**, **Upload HUD HMIS CSV** | `app/models/menu/menu.rb`, `app/views/data_sources/_imports_card.haml` | matches |
 
 Verdicts:

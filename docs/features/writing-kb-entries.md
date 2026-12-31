@@ -118,10 +118,11 @@ covers the folder, which is also part of the slug.
 1. Look it up every time, even when you're sure, in HUD's current HMIS Data Standards Manual, Data
    Dictionary, Reporting Glossary or program manual. Read the data element's whole section, not only a
    glossary entry, which often leaves out exceptions. Don't write from memory.
-2. Keep HUD's words for anything that decides who or what counts: "indefinite and impairing", "place not
-   meant for human habitation", "at least 12 months". Rearranging a sentence is fine. Swapping in a
+2. Keep HUD's words for anything that decides who or what counts: "at least 4 separate occasions",
+   "place not meant for human habitation", "at least 12 months". Rearranging a sentence is fine. Swapping in a
    simpler word changes the rule.
-3. Keep every condition and exception, or say that the list is partial.
+3. Keep every condition and exception, or say that the list is partial. If HUD has different rules for
+   different cases, such as at project start and at a point in time, give each one or say which one you mean.
 4. If HUD's documents disagree, leave the point out and raise it in the PR. Don't choose silently.
 
 **Our terms**, such as data source, warehouse client and project group. HUD doesn't define these, so
