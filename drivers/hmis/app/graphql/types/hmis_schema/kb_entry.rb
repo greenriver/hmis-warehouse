@@ -21,7 +21,12 @@ module Types
 
     def body_html
       library = HmisSchema::HasKbEntries.library_for(context)
-      ::Kb::EntryMarkdown.render(object, slugs: library.slugs, portal: ::Kb::Entry::HMIS_PORTAL)
+      ::Kb::EntryMarkdown.render(
+        object,
+        slugs: library.slugs,
+        image_paths: library.image_paths,
+        portal: ::Kb::Entry::HMIS_PORTAL,
+      )
     end
   end
 end

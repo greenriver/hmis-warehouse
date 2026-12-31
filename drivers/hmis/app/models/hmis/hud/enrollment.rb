@@ -203,6 +203,23 @@ class Hmis::Hud::Enrollment < Hmis::Hud::Base
   scope :matching_search_term, ->(search_term) do
     search_term.strip!
 
+    record_matches = find_record_id_matches(search_term)
+    # Search by client
+    return joins(:client).merge(Hmis::Hud::Client.matching_search_term(search_term)) unless record_matches
+
+    # A term can be both a record ID and another client's external ID
+    holder_ids = Hmis::Hud::Client.client_ids_for_external_id(search_term)
+    return record_matches if holder_ids.empty?
+
+    holder_enrollments = Hmis::Hud::Enrollment.joins(:client).where(Hmis::Hud::Client.arel_table[:id].in(holder_ids))
+    # Pluck: a subquery inside the OR makes PostgreSQL scan the whole table
+    record_matches.or(where(id: holder_enrollments.pluck(:id)))
+  end
+
+  # @param search_term [String] stripped search term
+  # @return [ActiveRecord::Relation, nil] enrollments in the current relation matching the term as a
+  #   primary key, EnrollmentID or HouseholdID, tried in that order; nil if none match
+  def self.find_record_id_matches(search_term)
     alpha_numeric = /[[[:alnum:]]-]+/.match(search_term).try(:[], 0) == search_term
 
     # If it's a possible PK, check if it's an Enrollment primary key
@@ -211,35 +228,30 @@ class Hmis::Hud::Enrollment < Hmis::Hud::Base
       return matching_enrollments if matching_enrollments.exists?
     end
 
-    # If alphanumeric, check if it's an EnrollmentID
-    if alpha_numeric
-      matching_enrollments = where(enrollment_id: search_term)
-      return matching_enrollments if matching_enrollments.exists?
-    end
+    # The alpha_numeric guard also keeps LIKE wildcards (% and _) out of the search term
+    return unless alpha_numeric
 
-    # If alphanumeric, check if it's a Household ID.
+    # Check if it's an EnrollmentID
+    matching_enrollments = where(enrollment_id: search_term)
+    return matching_enrollments if matching_enrollments.exists?
+
+    # Check if it's a Household ID.
     # Both sides are already lowercased, so match case-sensitively: LIKE (unlike ILIKE)
-    # can use the lower("HouseholdID") text_pattern_ops index. The alpha_numeric guard
-    # keeps LIKE wildcards (% and _) out of the search term.
-    if alpha_numeric
-      if search_term.size == Hmis::Hud::Household::TRIMMED_HOUSEHOLD_ID_LENGTH
-        household_id_prefix_pattern = "#{search_term.downcase}%"
-        escape_character = nil
-        case_sensitive = true # emits LIKE rather than ILIKE
-        household_matches = where(
-          e_t[:household_id].lower.matches(
-            household_id_prefix_pattern,
-            escape_character,
-            case_sensitive,
-          ),
-        )
-      end
-      household_matches = where(e_t[:household_id].lower.eq(search_term.downcase)) unless household_matches&.exists?
-      return household_matches if household_matches&.exists?
+    # can use the lower("HouseholdID") text_pattern_ops index.
+    if search_term.size == Hmis::Hud::Household::TRIMMED_HOUSEHOLD_ID_LENGTH
+      household_id_prefix_pattern = "#{search_term.downcase}%"
+      escape_character = nil
+      case_sensitive = true # emits LIKE rather than ILIKE
+      household_matches = where(
+        e_t[:household_id].lower.matches(
+          household_id_prefix_pattern,
+          escape_character,
+          case_sensitive,
+        ),
+      )
     end
-
-    # Search by client
-    joins(:client).merge(Hmis::Hud::Client.matching_search_term(search_term))
+    household_matches = where(e_t[:household_id].lower.eq(search_term.downcase)) unless household_matches&.exists?
+    household_matches if household_matches.exists?
   end
 
   scope :heads_of_households, -> do

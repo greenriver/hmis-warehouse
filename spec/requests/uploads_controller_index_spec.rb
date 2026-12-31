@@ -44,6 +44,7 @@ RSpec.describe UploadsController, type: :request do
       resuming = create_upload_with_import(importer_status: 'resuming')
       failed = create_upload_with_import(importer_status: 'completed', loader_status: 'failed')
       completed = create_upload_with_import(importer_status: 'completed')
+      stopped = create_upload_with_import(importer_status: 'cancelled')
 
       get data_source_uploads_path(data_source)
 
@@ -51,6 +52,7 @@ RSpec.describe UploadsController, type: :request do
       expect(import_link_text(paused)).to eq('Paused for review')
       expect(import_link_text(resuming)).to eq('Resuming...')
       expect(import_link_text(failed)).to eq('failed')
+      expect(import_link_text(stopped)).to eq('Stopped')
       expect(import_link_text(completed)).to match(/\Aless than a minute -\s*\d{1,2}:\d{2} [ap]m to\s+\d{1,2}:\d{2} [ap]m\z/)
     end
   end

@@ -192,9 +192,22 @@ RSpec.describe Kb::ContentValidator, type: :model do
     end
 
     it 'reports files the lookup would ignore' do
-      write('a/b.MD', 'x')
+      ['a/b.MD', 'a/c.PNG', 'a/d.svg'].each { |path| write(path, 'x') }
 
-      expect(errors).to eq(['kb/a/b.MD: only .md files are supported'])
+      problem = 'only .md files and images (.gif, .jpeg, .jpg, .png, .webp, in lowercase) are supported'
+      expect(errors).to eq(["kb/a/b.MD: #{problem}", "kb/a/c.PNG: #{problem}", "kb/a/d.svg: #{problem}"])
+    end
+
+    it 'reports bad names of images and their folders' do
+      write('a/images/form-1.png', 'x')
+      write('a/My_Images/Screenshot (1).png', 'x')
+
+      expect(errors).to eq(
+        [
+          'kb/a/My_Images/Screenshot (1).png: name `My_Images` can use only lowercase letters, numbers and hyphens',
+          'kb/a/My_Images/Screenshot (1).png: name `Screenshot (1)` can use only lowercase letters, numbers and hyphens',
+        ],
+      )
     end
 
     it 'reports an entry that shares its path with a category' do
@@ -419,9 +432,51 @@ RSpec.describe Kb::ContentValidator, type: :model do
     it 'ignores link syntax shown as code' do
       expect(link_errors('Write `[x](y)`.')).to eq([])
     end
+  end
 
-    it 'rejects images' do
-      expect(link_errors('![x](/kb/a/b.png)')).to eq(['kb/a/b.md: image `/kb/a/b.png`: images are not supported'])
+  describe 'images' do
+    before do
+      write('a/images/form.png', 'x')
+      write('c/photo.jpg', 'x')
+    end
+
+    it 'accepts files in kb/ by relative path, including in a list' do
+      write_entry('a/b.md', body: "![The form](images/form.png)\n\n1. Step\n\n   ![A photo](../c/photo.jpg)")
+
+      expect(errors).to eq([])
+    end
+
+    [
+      'images/missing.png',
+      'images/form.PNG',
+      '/kb/a/images/form.png',
+      '../../kb/a/images/form.png',
+      'https://example.com/form.png',
+      'b.md',
+    ].each do |target|
+      it "rejects #{target}" do
+        write_entry('a/b.md', body: "![x](#{target})")
+
+        expect(errors).to eq(["kb/a/b.md: image `#{target}`: no image in kb/ has this path (use a path relative to the entry)"])
+      end
+    end
+
+    it 'rejects an image with no description' do
+      write_entry('a/b.md', body: '![](images/form.png)')
+
+      expect(errors).to eq(["kb/a/b.md: image `images/form.png`: needs a description in the brackets, for readers who can't see it"])
+    end
+
+    it 'rejects an image with no path' do
+      write_entry('a/b.md', body: '![x]()')
+
+      expect(errors).to eq(['kb/a/b.md: image has no path'])
+    end
+
+    it 'ignores image syntax shown as code' do
+      write_entry('a/b.md', body: 'Write `![x](y.png)`.')
+
+      expect(errors).to eq([])
     end
   end
 

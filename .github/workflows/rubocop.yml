@@ -45,8 +45,16 @@ jobs:
           num=`echo $files | wc -w`
           echo $files
           if [ $num -gt 0 ]; then bundle exec rubocop --config ./.rubocop.yml $files; else echo "No changed ruby files"; fi
+      - id: yarn-install
+        name: Install JavaScript packages
+        run: yarn install --frozen-lockfile
+
       - id: eslint
         name: Run ESLint
-        run: |
-          yarn install --frozen-lockfile
-          yarn lint --quiet
+        run: yarn lint --quiet
+
+      - id: js-test
+        name: Run JavaScript tests
+        # Runs after an ESLint failure too, but needs the installed packages
+        if: ${{ !cancelled() && steps.yarn-install.outcome == 'success' }}
+        run: yarn test

@@ -53,6 +53,12 @@ RSpec.describe 'Knowledge base queries', type: :request do
     File.write(path, "#{fields.deep_stringify_keys.to_yaml}---\n")
   end
 
+  def write_image(path, content)
+    full_path = File.join(@root, path)
+    FileUtils.mkdir_p(File.dirname(full_path))
+    File.binwrite(full_path, content)
+  end
+
   def run_query(query, **variables)
     response, result = post_graphql(**variables) { query }
     expect(response).to have_http_status(:ok), result.inspect
@@ -90,6 +96,12 @@ RSpec.describe 'Knowledge base queries', type: :request do
   it 'requires login' do
     expect_unauthenticated_api_request { post_graphql { categories_query } }
     expect_unauthenticated_api_request { post_graphql(slug: 'clients/photos') { entry_query } }
+  end
+
+  it 'requires login for an image' do
+    write_image('clients/images/form.png', 'image data')
+
+    expect_unauthenticated_api_request { get('/hmis/kb_images/clients/images/form.png') }
   end
 
   context 'when logged in without any permissions' do
@@ -211,6 +223,46 @@ RSpec.describe 'Knowledge base queries', type: :request do
       it 'is null for an unknown slug or a category' do
         expect(entry('clients/unknown')).to be_nil
         expect(entry('clients')).to be_nil
+      end
+    end
+
+    describe 'images' do
+      let(:image_data) { "\x89PNG\r\n".b }
+
+      before do
+        # The image's controller finds the HMIS by the request's host, and a login is only for one host
+        host! GraphqlHelpers::HMIS_HOSTNAME
+        hmis_login(user)
+        write_image('clients/images/form.png', image_data)
+      end
+
+      it 'are served from the URL in the body of an entry' do
+        write_entry('clients/forms', title: 'Forms', body: '![The form](images/form.png)')
+
+        image = Nokogiri::HTML.fragment(entry('clients/forms')['bodyHtml']).at_css('img')
+        expect(image['src']).to eq('/hmis/kb_images/clients/images/form.png')
+        get image['src']
+
+        expect(response).to have_http_status(:ok)
+        expect(response.media_type).to eq('image/png')
+        expect(response.headers['Content-Disposition']).to start_with('inline')
+        expect(response.body.b).to eq(image_data)
+      end
+
+      ['clients/images/missing.png', 'clients/photos.md', '..%2F..%2Fpublic/logo.png'].each do |path|
+        it "are not found for #{path}" do
+          get "/hmis/kb_images/#{path}"
+
+          expect(response).to have_http_status(:not_found)
+        end
+      end
+
+      it 'are refused before the HMIS goes live' do
+        ds1.update!(hmis_go_live_at: 1.day.from_now)
+
+        get '/hmis/kb_images/clients/images/form.png'
+
+        expect(response).to have_http_status(:forbidden)
       end
     end
 
