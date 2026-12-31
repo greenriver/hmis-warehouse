@@ -6,16 +6,24 @@ KB entries cover the warehouse and HMIS.
 
 ## Who the reader is
 
-The entry's `portals` say who reads it:
+Every reader has a task to finish. What differs is the task:
 
-| Portal | Reader | Usually wants to |
+| Reader | Typical tasks | `portals` |
 |---|---|---|
-| `hmis` | Staff who enter client data: case managers, outreach and shelter workers, intake staff. Also local HMIS administrators | Finish a task, or know what a field is asking |
-| `warehouse` | People who run reports, check data quality or manage access: CoC and agency administrators, analysts | Know what a number means, or set something up |
-| both | Either. Most HMIS users don't use the warehouse | Know what a term means |
+| HMIS users: case managers, outreach and shelter workers, intake staff | Collect data about a client: find or add them, complete an intake, record a service, exit them | `hmis` |
+| Warehouse users: HMIS Leads, CoC and agency staff | Run a report on a project or CoC, check the data behind it, work from a cohort | `warehouse` |
+| Administrators of either app | Add users, configure roles and access, set up forms and services, merge duplicate clients | The app whose pages the entry describes. See below |
 
-An entry about the HMIS admin pages is for `warehouse`, even though its readers are HMIS administrators,
-because the warehouse serves those pages.
+HMIS administration is split between the two apps. An entry about the pages under **HMIS Admin** in the
+warehouse menu, such as roles and access controls, is for `warehouse`. An entry about the admin pages
+inside HMIS, such as forms and services, is for `hmis`.
+
+One person can be more than one of these. Write for the reader doing the task the entry covers. An entry
+that helps with tasks in both apps, such as most glossary terms, lists both portals. Most HMIS users don't
+use the warehouse, so don't assume that they know it.
+
+A question such as what a field is asking or what a number means comes up during a task. Answer it so that
+the reader can carry on: which response to choose, or whether the report counts the clients they expect.
 
 These readers are professionals in homeless services. They know their work, but not the software. They
 want to find the right screen, do the task and get back to work. Being precise helps them more than
@@ -150,4 +158,5 @@ with it in the step, not only in the picture.
 ## Related
 
 - [Knowledge Base](warehouse/kb.md): the format of an entry, and how the apps read and list entries
+- [Introduction and Goals](../architecture/01-introduction.md#13-stakeholders): everyone the platform serves, including those who don't read the KB
 - [Writing Feature Docs](writing-feature-docs.md): the guide for docs in `docs/features/`, whose readers work in the code

@@ -84,7 +84,7 @@ An `index.md` gives its folder a title and summary for the help pages, as in `kb
 | Field | Required | Purpose |
 |---|---|---|
 | `title` | Yes | Heading shown on the page, in lists and in popovers |
-| `summary` | Yes | Plain-text answer to "what is this?", shown under the title, in lists and in popovers. Don't repeat it at the start of the body |
+| `summary` | Yes | Plain text shown under the title, in lists and in popovers. Don't repeat it at the start of the body. [Writing KB Entries](../writing-kb-entries.md#workflow-or-concept) covers what it says |
 | `portals` | Yes | The apps whose readers the entry is for: `warehouse`, `hmis`, or both |
 | `requires_features` | No | Features the installation must have turned on, all of them, by their names in `Kb::InstallationFeatures::CHECKS`. `access_controls` is on when any active user uses access controls |
 | `topics` | No | Help topics the entry covers. See [Topics](#topics) |
@@ -92,7 +92,7 @@ An `index.md` gives its folder a title and summary for the help pages, as in `kb
 
 Quote any value that contains a colon and a space, or a space and a `#`. YAML reads an unquoted `#` after a space as the start of a comment.
 
-`portals` is separate from `requires_features` because an installation can run both apps, and most HMIS users don't use the warehouse. A warehouse article isn't relevant to them even when its features are on. An article about the HMIS admin pages is for `warehouse`, because the warehouse serves those pages.
+`portals` is separate from `requires_features` because an installation can run both apps, and most HMIS users don't use the warehouse. A warehouse article isn't relevant to them even when its features are on. [Writing KB Entries](../writing-kb-entries.md#who-the-reader-is) covers which to choose, including for the HMIS admin pages.
 
 A PR that changes a file in `sources` gets a comment naming the entry, from the same check that covers `sources` in `docs/`. [Writing Feature Docs](../writing-feature-docs.md#sources-frontmatter) explains which files to list.
 
