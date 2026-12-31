@@ -43,7 +43,7 @@ Configurations are accessed by querying the `AppConfigProperty` table. Usage pat
 - Scoping keys with prefixes (e.g., `feature_name/property_name`).
 - Reading the value as stored. The `value` column is `jsonb`, so a number or boolean comes back typed and consumers don't cast. In the admin form, `"5"` is a string and `5` is an integer.
 
-There is no read cache and no paper trail on this table. Each `find_by` is a query, so a configuration class that loads its prefix once (such as `Hmis::Ce::Configuration` or `SoftDeleteRetentionConfiguration`) is fine per request or job but wrong for a long-lived object.
+Changes are versioned with paper trail. There is no read cache: each `find_by` is a query, so a configuration class that loads its prefix once (such as `Hmis::Ce::Configuration` or `SoftDeleteRetentionConfiguration`) is fine per request or job but wrong for a long-lived object.
 
 Use this store for settings that have no natural model and don't justify a `GrdaWarehouse::Config` column. Don't read `ENV` for a per-installation setting.
 

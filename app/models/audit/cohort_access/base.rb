@@ -103,7 +103,7 @@ module Audit
               event.version.event.titleize,
               event.effect.to_s.titleize,
               Array(event.display_item&.changes).join('; '),
-            ]
+            ].map { |cell| SpreadsheetSafe.text(cell) }
           end
         end
       end

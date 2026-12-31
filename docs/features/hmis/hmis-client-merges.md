@@ -95,6 +95,7 @@ The following table lists all record types that are updated during a merge, alon
 | **Client Locations** | `client_id` | |
 | **MCI IDs** (External IDs) | `source_id` | Deduplicated by value |
 | **MCI Unique IDs** (External IDs) | `source_id` | Max 1 per client, extras destroyed |
+| **Other External IDs** | `source_id` | Max 1 per remote credential; an extra is deleted with the merged client, and undo does not restore it |
 | **Referral Household Members** | `client_id` | Legacy - deduplicated |
 | **Disabilities** | `PersonalID` |  |
 | **Employment Education** | `PersonalID` | |
@@ -158,4 +159,4 @@ However, note that **destination clients are not necessarily deleted** because:
 - **Known gap: lock timeout.** Linking waits only briefly for the duplicate-identification lock. While a full `IdentifyDuplicates` run holds it, a merge that must carry a restriction to an unlinked client rolls back; retry after the run finishes.
 - **Undo does not move the restriction back.** The retained destination stays restricted, and the restored client is unrestricted in the warehouse if duplicate identification places it under a different destination.
 - **Undo keeps the audit.** It destroys the `ClientMergeHistory` row so the clients no longer appear linked in search, but keeps the `ClientMergeAudit`.
-- **Moving a new kind of client-owned record.** Record its prior foreign key in `pre_merge_mappings` and add the key to `ClientMergeAudit::PRE_MERGE_MAPPING_EXPECTED_FIELDS` and a restore step in the undo job, or undo silently skips those records.
+- **Moving a new kind of client-owned record.** Record its prior foreign key in `pre_merge_mappings` and add a restore step in the undo job, or undo silently skips those records.

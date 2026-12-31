@@ -11,11 +11,15 @@ module Importers::HmisAutoMigrate
   class Base
     include NotifierConfig
 
+    attr_accessor :active_job
+
     def import!
       # pre_process should do any cleanup of the zip file contents
       # and present a clean zip file in the @upload variable
       pre_process
       return if @stale
+
+      @upload.update!(delayed_job_id: active_job.provider_job_id) if active_job&.provider_job_id.present?
 
       expand_upload
 
@@ -34,6 +38,10 @@ module Importers::HmisAutoMigrate
       @upload.update(percent_complete: 100, completed_at: Time.current)
 
       import_log
+    rescue ApplicationJob::JobCancelled
+      Rails.logger.info("Import of data source #{@data_source_id} stopped by request (upload #{@upload&.id}, job #{active_job&.provider_job_id})")
+      @import_log&.update!(completed_at: Time.current)
+      raise
     rescue Exception => e
       Rails.logger.info(e.message)
       @notifier.ping(e.message, { exception: e })
@@ -58,6 +66,7 @@ module Importers::HmisAutoMigrate
         upload_id: upload.id,
         data_source_id: data_source_id,
       )
+      @import_log = log
       loader = @loader_class.new(
         file_path: file_path,
         data_source_id: data_source_id,
@@ -70,6 +79,7 @@ module Importers::HmisAutoMigrate
         source_id_override: @source_id_override || false,
       )
 
+      loader.active_job = active_job
       loader.import!(log)
 
       log

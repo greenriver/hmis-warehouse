@@ -533,6 +533,37 @@ RSpec.describe Hmis::Hud::Enrollment, type: :model do
     end
   end
 
+  describe 'matching_search_term by numeric ID' do
+    let!(:enrollment) { create(:hmis_hud_enrollment, data_source: ds1, project: p1) }
+    let!(:other_enrollment) { create(:hmis_hud_enrollment, data_source: ds1, project: p1) }
+    let(:zero_padded_id) { "0#{enrollment.id}" }
+
+    # matching_search_term calls strip! on its argument, so pass mutable strings
+    def search(term)
+      Hmis::Hud::Enrollment.matching_search_term(term.dup)
+    end
+
+    it 'finds an enrollment by record ID' do
+      expect(search(enrollment.id.to_s)).to contain_exactly(enrollment)
+    end
+
+    it 'does not find an enrollment by a record ID with a leading zero' do
+      expect(search(zero_padded_id)).to eq([])
+    end
+
+    it 'finds only the holder of an EnrollmentID with a leading zero' do
+      other_enrollment.update!(enrollment_id: zero_padded_id)
+
+      expect(search(zero_padded_id)).to contain_exactly(other_enrollment)
+    end
+
+    it 'finds only the holder of a HouseholdID with a leading zero' do
+      other_enrollment.update!(household_id: zero_padded_id)
+
+      expect(search(zero_padded_id)).to contain_exactly(other_enrollment)
+    end
+  end
+
   describe 'matching_search_term by HouseholdID' do
     let!(:mixed_case_household_id) { 'AbCdEf0123456789XyZ' }
     let!(:matching_enrollment) do
@@ -561,6 +592,59 @@ RSpec.describe Hmis::Hud::Enrollment, type: :model do
       sql = search('ABCDEF').to_sql
       expect(sql).to include(%(LOWER("Enrollment"."HouseholdID") LIKE 'abcdef%'))
       expect(sql).not_to include('ILIKE')
+    end
+  end
+
+  describe 'matching_search_term when a record ID is also an external ID' do
+    let!(:id_type) { create(:external_id_type, data_source: ds1, namespace: 'legacy_a') }
+    let!(:p2) { create(:hmis_hud_project, data_source: ds1, organization: o1) }
+    let!(:record) { create(:hmis_hud_enrollment, data_source: ds1, project: p1) }
+    let!(:bystander) { create(:hmis_hud_enrollment, data_source: ds1, project: p1) }
+    let(:holder) { create(:hmis_hud_client, data_source: ds1) }
+
+    def holder_enrollment(value, project: p1)
+      create(:legacy_external_id, source: holder, value: value)
+      create(:hmis_hud_enrollment, data_source: ds1, project: project, client: holder)
+    end
+
+    # matching_search_term calls strip! on its argument, so pass mutable strings
+    def search(term, scope: Hmis::Hud::Enrollment)
+      scope.matching_search_term(term.dup)
+    end
+
+    it 'returns the record ID match and the external ID holder for a primary key' do
+      held = holder_enrollment(record.id.to_s)
+
+      expect(search(record.id.to_s)).to contain_exactly(record, held)
+    end
+
+    it 'returns the EnrollmentID match and the external ID holder' do
+      record.update!(enrollment_id: 'AB123')
+      held = holder_enrollment('AB123')
+
+      expect(search('AB123')).to contain_exactly(record, held)
+    end
+
+    it 'returns the HouseholdID match and the external ID holder' do
+      record.update!(household_id: 'HH12345')
+      held = holder_enrollment('HH12345')
+
+      expect(search('HH12345')).to contain_exactly(record, held)
+    end
+
+    it 'returns the record ID match and the holder of an MCI ID equal to the primary key' do
+      create(:mci_external_id, source: holder, value: record.id.to_s, remote_credential: create(:ac_hmis_mci_credential))
+      held = create(:hmis_hud_enrollment, data_source: ds1, project: p1, client: holder)
+
+      expect(search(record.id.to_s)).to contain_exactly(record, held)
+    end
+
+    it 'omits an external ID holder outside the starting scope' do
+      holder_enrollment(record.id.to_s, project: p2)
+
+      results = search(record.id.to_s, scope: Hmis::Hud::Enrollment.where(project_pk: p1.id))
+
+      expect(results).to contain_exactly(record)
     end
   end
 end
