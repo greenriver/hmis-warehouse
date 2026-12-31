@@ -261,9 +261,41 @@ RSpec.describe Hmis::Ce::Referral, type: :model do
         expect(scope.pluck(:id)).to eq([referral1.id])
       end
 
+      it 'returns nothing for the ID with a leading zero' do
+        scope = Hmis::Ce::Referral.matching_search_term("0#{referral1.id}")
+        expect(scope.pluck(:id)).to eq([])
+      end
+
       it 'returns nothing if ID does not match' do
         scope = Hmis::Ce::Referral.matching_search_term('999999')
         expect(scope.pluck(:id)).to eq([])
+      end
+    end
+
+    context 'when a referral ID is also an external ID' do
+      let!(:id_type) { create(:external_id_type, data_source: data_source, namespace: 'legacy_a') }
+      before { create(:legacy_external_id, source: client2, value: referral1.id.to_s) }
+
+      it 'returns the referral and the referrals of the client holding the ID' do
+        scope = Hmis::Ce::Referral.matching_search_term(referral1.id.to_s)
+
+        expect(scope.pluck(:id)).to contain_exactly(referral1.id, referral2.id)
+      end
+
+      it 'returns the referrals of the client holding the referral ID as an MCI ID' do
+        create(:mci_external_id, source: client3, value: referral1.id.to_s, remote_credential: create(:ac_hmis_mci_credential))
+
+        scope = Hmis::Ce::Referral.where(id: [referral1.id, referral3.id]).matching_search_term(referral1.id.to_s)
+
+        expect(scope.pluck(:id)).to contain_exactly(referral1.id, referral3.id)
+      end
+
+      it 'omits a referral of the holder outside the starting scope' do
+        starting_scope = Hmis::Ce::Referral.where(id: [referral1.id, referral3.id])
+
+        scope = starting_scope.matching_search_term(referral1.id.to_s)
+
+        expect(scope.pluck(:id)).to eq([referral1.id])
       end
     end
 

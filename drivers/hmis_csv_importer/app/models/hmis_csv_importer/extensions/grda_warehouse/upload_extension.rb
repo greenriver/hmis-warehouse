@@ -29,6 +29,8 @@ module HmisCsvImporter::GrdaWarehouse
       end
 
       def import_time(details: false)
+        return 'Stopped' if import_log&.stopped?
+
         if delayed_job.present?
           return "Failed with: #{delayed_job.last_error.split("\n").first}" if delayed_job.last_error.present? && details
           return 'failed' if delayed_job.failed_at.present? || delayed_job.last_error.present?

@@ -13,6 +13,7 @@ class GrdaWarehouse::AuthPolicies::DataSourcePolicy < GrdaWarehouse::AuthPolicie
     [:can_delete_data_sources, :can_delete?],
     [:can_edit_projects, :can_edit_projects?],
     [:can_upload_hud_zips, :can_resume_imports?],
+    [:can_upload_hud_zips, :can_stop_imports?],
   ].each do |permission, method_name|
     method_name ||= :"#{permission}?"
     define_method(method_name) do

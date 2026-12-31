@@ -37,5 +37,46 @@ RSpec.describe UserGroupMember, type: :model do
 
       expect(changes).to eq(["Removed user \"#{user.name}\" from group"])
     end
+
+    describe 'a member who is removed and added back' do
+      let(:history) { Audit::Versions.new(user_group, excluded_fields: ['updated_at'], referenced_models: [{ class: UserGroupMember, association: :user_group_members }]) }
+
+      def descriptions
+        history.wrap_display_versions(history.version_array).select { |item| item.item_type == 'UserGroupMember' }.sort_by { |item| item.version.id }.flat_map(&:changes)
+      end
+
+      it 'is described as added back' do
+        user_group.add(user)
+        user_group.remove(user)
+        user_group.add(user)
+
+        expect(descriptions).to eq(
+          [
+            "Added user \"#{user.name}\" to group",
+            "Removed user \"#{user.name}\" from group",
+            "Added user \"#{user.name}\" back to group",
+          ],
+        )
+      end
+
+      it 'names a user who has since been deleted' do
+        name = user.name
+        user_group.add(user)
+        user_group.remove(user)
+        user_group.add(user)
+        user.update_column(:deleted_at, Time.current)
+
+        expect(descriptions.last).to eq("Added user \"#{name}\" back to group")
+      end
+
+      it 'is still described with the user after the member is removed again' do
+        user_group.add(user)
+        user_group.remove(user)
+        user_group.add(user)
+        user_group.remove(user)
+
+        expect(descriptions.last(2)).to eq(["Added user \"#{user.name}\" back to group", "Removed user \"#{user.name}\" from group"])
+      end
+    end
   end
 end

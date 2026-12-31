@@ -22,7 +22,7 @@ class User < ApplicationRecord
   EXPIRY_MINUTES = 5
 
   has_many :user_group_members, dependent: :destroy, inverse_of: :user
-  has_many :user_groups, through: :user_group_members
+  has_many :user_groups, through: :user_group_members, dependent: :destroy
   has_many :access_controls, through: :user_groups
   has_many :collections, through: :access_controls
   has_many :roles, through: :access_controls

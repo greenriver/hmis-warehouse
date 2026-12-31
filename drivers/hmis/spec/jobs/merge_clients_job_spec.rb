@@ -649,6 +649,92 @@ RSpec.describe Hmis::MergeClientsJob, type: :model do
       let(:mci_cred) { create(:ac_hmis_mci_credential) }
       let(:mci_unique_id_cred) { create(:ac_hmis_warehouse_credential) }
 
+      context 'with configured and other non-MCI external IDs' do
+        def ids_of(client)
+          HmisExternalApis::ExternalId.where(source: client).pluck(:id)
+        end
+
+        def merge
+          Hmis::MergeClientsJob.perform_now(client_ids: client_ids, actor_id: actor.id)
+        end
+
+        context 'with legacy IDs on both clients' do
+          let!(:record1) { create :legacy_external_id, source: client1 }
+          let!(:other1) { create :legacy_external_id, source: client1, namespace: 'legacy_b' }
+          let!(:record2) { create :legacy_external_id, source: client2 }
+          let!(:other2) { create :legacy_external_id, source: client2, namespace: 'legacy_b' }
+
+          it 'leaves the retained client with all of them' do
+            expect { merge }.not_to change(HmisExternalApis::ExternalId, :count)
+
+            expect(ids_of(client1)).to contain_exactly(record1.id, other1.id, record2.id, other2.id)
+          end
+
+          it 'writes one paper trail version per moved row' do
+            PaperTrailHelper.with_paper_trail do
+              expect { merge }.to change { record2.versions.where(event: 'update').count }.by(1).
+                and change { other2.versions.where(event: 'update').count }.by(1).
+                and(not_change { record1.versions.count })
+            end
+          end
+
+          it_behaves_like 'merge that saves mappings', 'external_ids', 'source_id', 'id'
+        end
+
+        it 'moves rows with an unconfigured or null namespace' do
+          unconfigured = create(:legacy_external_id, source: client2, namespace: 'some_other_system')
+          without_namespace = create(:external_id, source: client2)
+          expect(without_namespace.namespace).to be_nil
+          project = create(:hmis_hud_project, id: client2.id, data_source: data_source)
+          project_row = create(:external_id, source: project, namespace: HmisExternalApis::AcHmis::Mper::SYSTEM_ID, remote_credential: mci_cred)
+
+          merge
+
+          expect(ids_of(client1)).to contain_exactly(unconfigured.id, without_namespace.id)
+          expect(ids_of(project)).to eq([project_row.id])
+        end
+
+        context 'when rows share a remote credential that one client can hold only once' do
+          let(:credential) { create(:ac_hmis_warehouse_credential) }
+
+          it 'deletes a row whose remote credential the retained client already has, logs it and moves the rest' do
+            kept = create(:legacy_external_id, source: client1, namespace: 'system_a', remote_credential: credential)
+            conflicting = create(:legacy_external_id, source: client2, namespace: 'system_b', remote_credential: credential)
+            movable = create(:legacy_external_id, source: client2)
+            allow(Rails.logger).to receive(:warn).and_call_original
+
+            merge
+
+            expect(client2.reload.deleted?).to be true
+            expect(ids_of(client1)).to contain_exactly(kept.id, movable.id)
+            expect(Hmis::ClientMergeAudit.sole.mappings_for('external_ids').keys).to eq([movable.id])
+            expect(Rails.logger).to have_received(:warn).with(a_string_including("external ID #{conflicting.id}"))
+            expect(HmisExternalApis::ExternalId.where(id: conflicting.id)).not_to exist
+          end
+
+          it 'moves only one of two such rows from merged clients' do
+            client3 = create(:hmis_hud_client_complete, data_source: data_source)
+            first = create(:legacy_external_id, source: client2, remote_credential: credential)
+            second = create(:legacy_external_id, source: client3, remote_credential: credential)
+
+            Hmis::MergeClientsJob.perform_now(client_ids: [*client_ids, client3.id], actor_id: actor.id)
+
+            expect(ids_of(client1)).to eq([first.id])
+            expect(Hmis::ClientMergeAudit.sole.mappings_for('external_ids').keys).to eq([first.id])
+            expect(HmisExternalApis::ExternalId.where(id: second.id)).not_to exist
+          end
+
+          it 'moves a row whose credential the retained client holds only on an MCI ID' do
+            mci = create(:mci_external_id, source: client1, remote_credential: credential, namespace: HmisExternalApis::AcHmis::Mci::SYSTEM_ID)
+            row = create(:legacy_external_id, source: client2, remote_credential: credential)
+
+            merge
+
+            expect(ids_of(client1)).to contain_exactly(mci.id, row.id)
+          end
+        end
+      end
+
       context 'with duplicate mci_ids' do
         let(:mci_id_value) { 'test-123' }
         let!(:external_id_client_1) { create :mci_external_id, source: client1, remote_credential: mci_cred, value: mci_id_value }
