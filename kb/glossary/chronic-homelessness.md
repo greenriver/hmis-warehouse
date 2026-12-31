@@ -22,4 +22,7 @@ A person who has been in an institution for fewer than 90 days is still chronica
 
 A family is chronically homeless if its head of household meets all of the criteria, even if the family's members changed while the head of household was homeless. The head of household must be an adult, unless the family has no adults.
 
-HUD's reporting rules are broader. HUD reports can count a whole household as chronically homeless if any adult, or a head of household who is a minor, is chronically homeless.
+HUD's reporting rules are broader. HUD reports can count a whole household as chronically homeless if any adult, or a head of household who is a minor, is chronically homeless. The rule depends on the date the report uses:
+
+- **At project start**, as in the Annual Performance Report (APR): that person must have been in the household when it entered the project, and is assessed as of their entry. Someone who joins later doesn't change the household's status. If the person who qualified the household leaves, the household stops counting as chronically homeless.
+- **At a point in time**: that person must be chronically homeless on the date. For street outreach, emergency shelter and safe haven, time in the project up to that date counts toward time homeless. Other project types use the status at project start.
