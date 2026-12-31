@@ -1,18 +1,27 @@
 ---
 title: Coordinated entry (CE)
-summary: A community's shared process for assessing people who need housing help, deciding who has the greatest need, and referring them to housing and services.
+summary: A Continuum of Care's process for how people experiencing or at risk of homelessness access help, are assessed and prioritized, and are referred to housing and services.
 portals:
   - warehouse
   - hmis
 ---
 
-The aim is for everyone to have fair access to the help available. Each [Continuum of Care](continuum-of-care.md) designs its own process. HUD also calls it centralized or coordinated assessment.
+Coordinated entry is meant to give everyone experiencing a housing crisis fair and equal access to the community's housing and homeless assistance. HUD also calls it a centralized or coordinated assessment system. Each [Continuum of Care](continuum-of-care.md) (CoC) designs its own.
 
-It usually involves:
+HUD describes four core components:
 
-- an access point, which is a place, phone line or website where people ask for help
-- an assessment of their needs
-- a priority list
-- referrals to projects with openings
+| Component | What happens |
+|---|---|
+| **Access** | A person or family contacts an access point, which can be a physical or virtual place |
+| **Assessment** | Staff assess the household's needs. HUD has two levels: a Crisis Needs Assessment and a Housing Needs Assessment. Each CoC chooses its own questions |
+| **Prioritization** | The household may be placed on the community's prioritization list for housing resources |
+| **Referral** | The household is referred to housing or services, such as an opening in a permanent supportive housing project |
 
-Coordinated entry is also a [project type](project-type.md). Assessments, and events such as referrals, can be recorded in an enrollment in a coordinated entry project or in other projects, depending on how the CoC sets it up. An enrollment in a coordinated entry project doesn't mean the client has a bed or a home, so reports often treat it separately from shelter and housing.
+## How it is recorded
+
+Coordinated entry data belongs to an enrollment, and is collected about the head of household:
+
+- A **coordinated entry assessment** records the date, location, level and result of an assessment, and whether the household was placed on the prioritization list.
+- A **coordinated entry event** records a referral or other key step, and its result once known.
+
+Coordinated Entry is also a HUD [project type](project-type.md). Depending on how the CoC designed its system, assessments and events are recorded in a project of that type, in projects of other types, or both.

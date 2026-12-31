@@ -172,6 +172,17 @@ RSpec.describe Hmis::GraphqlController, type: :request do
       end.to make_database_queries(count: 10..35)
     end
 
+    it 'reads external IDs in a fixed number of queries when each client has one' do
+      create(:external_id_type, data_source: ds1, namespace: 'legacy_a')
+      clients.each { |client| create(:legacy_external_id, source: client, value: "A#{client.id}") }
+
+      expect do
+        _, result = post_graphql(**variables) { query }
+        listed = result.dig('data', 'clientSearch', 'nodes').map { |node| node['externalIds'].last['identifier'] }
+        expect(listed).to match_array(clients.map { |client| "A#{client.id}" })
+      end.to make_database_queries(matching: /FROM "external_ids"/, count: 3)
+    end
+
     it 'is responsive' do
       expect do
         _, result = post_graphql(**variables) { query }

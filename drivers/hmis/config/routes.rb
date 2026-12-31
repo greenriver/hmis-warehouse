@@ -95,7 +95,6 @@ OpenPath::Application.routes.draw do
         resource :audit, only: :show, controller: 'user_group_audits' do
           get :export, on: :member
         end
-        resources :users, only: [:create, :destroy], controller: 'user_groups/users'
       end
       resources :access_controls do
         resource :audit, only: :show, controller: 'access_control_audits' do

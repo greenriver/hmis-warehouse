@@ -15,5 +15,6 @@ module Types
     value 'PERSONAL_ID', value: :personal_id, description: 'Personal ID'
     value 'WAREHOUSE_ID', value: :warehouse_id, description: 'Warehouse ID'
     value 'MCI_ID', value: :mci_id, description: 'MCI ID'
+    value 'EXTERNAL_ID', value: :external_id, description: 'Configured external ID'
   end
 end

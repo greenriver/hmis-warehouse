@@ -17,8 +17,9 @@ module Types
 
     # Object is a hash with keys matching the field names
 
+    # Configured types include the namespace, since two of them can hold the same value
     def id
-      [object[:type], object[:identifier]].join(':')
+      [object[:type], *object[:namespace], object[:identifier]].join(':')
     end
     alias activity_log_object_identity id
   end

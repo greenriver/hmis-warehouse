@@ -20,6 +20,10 @@ class Kb::EntrySearch
   # From 0 to 1. Lower values forgive more typos but match more unrelated entries.
   MIN_SIMILARITY = 0.4
 
+  # A shorter query can pass MIN_SIMILARITY by sharing only its first two letters with a title word, as
+  # "food" does with "for".
+  MIN_SIMILAR_QUERY_LENGTH = 5
+
   # The target of a markdown link, after its text
   LINK_TARGET = /(?<=\])\([^)]*\)/
 
@@ -72,14 +76,16 @@ class Kb::EntrySearch
     @entries = entries
   end
 
-  # Best match first. Falls back to similar spellings only when no entry contains the words.
+  # Best match first. Falls back to similar spellings only when no entry contains the words and the whole
+  # query is at least MIN_SIMILAR_QUERY_LENGTH characters.
   def results(query)
     # Postgres text can't contain null bytes
     query = separate_words(query.to_s.delete("\0")).strip
     return [] if query.blank? || @entries.empty?
 
-    slugs = matching_slugs(FULL_TEXT_SQL, query: query).presence ||
-      matching_slugs(SIMILAR_SQL, query: query, min_similarity: MIN_SIMILARITY)
+    slugs = matching_slugs(FULL_TEXT_SQL, query: query)
+    try_similar = slugs.empty? && query.length >= MIN_SIMILAR_QUERY_LENGTH
+    slugs = matching_slugs(SIMILAR_SQL, query: query, min_similarity: MIN_SIMILARITY) if try_similar
 
     entries_by_slug = @entries.index_by(&:slug)
     entries_by_slug.values_at(*slugs)

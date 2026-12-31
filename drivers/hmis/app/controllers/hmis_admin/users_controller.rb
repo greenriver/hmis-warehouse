@@ -21,8 +21,11 @@ class HmisAdmin::UsersController < ApplicationController
   end
 
   def update
-    @user.update(user_params)
-    copy_user_groups
+    Hmis::User.transaction do
+      raise ActiveRecord::Rollback unless @user.update(user_params)
+
+      copy_user_groups
+    end
     respond_with(@user, location: edit_hmis_admin_user_path(@user))
   end
 

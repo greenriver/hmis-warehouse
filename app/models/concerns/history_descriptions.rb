@@ -12,7 +12,7 @@ module HistoryDescriptions
 
   class_methods do
     def describe_changes(version, changes, excluded_fields = [])
-      model_name_string = model_name.to_s.underscore.humanize.downcase
+      model_name_string = model_name.element.humanize.downcase
       case version.event
       when 'create'
         ["Created #{model_name_string}"]

@@ -7,12 +7,14 @@
 # frozen_string_literal: true
 
 class Hmis::Hud::ClientExternalIdentifierCollection
-  attr_accessor :client, :ac_hmis_mci_ids, :warehouse_client_source
+  attr_accessor :client, :ac_hmis_mci_ids, :warehouse_client_source, :external_ids, :external_id_types
 
-  def initialize(client:, ac_hmis_mci_ids:, warehouse_client_source: nil)
+  def initialize(client:, ac_hmis_mci_ids:, warehouse_client_source: nil, external_ids: [], external_id_types: [])
     self.client = client
     self.ac_hmis_mci_ids = ac_hmis_mci_ids
     self.warehouse_client_source = warehouse_client_source
+    self.external_ids = external_ids
+    self.external_id_types = external_id_types
   end
 
   def hmis_identifiers
@@ -57,6 +59,22 @@ class Hmis::Hud::ClientExternalIdentifierCollection
           label: 'MCI ID',
         },
       ]
+    end
+  end
+
+  # Entries for the configured ID types, in configured order
+  def configured_identifiers
+    ids_by_namespace = external_ids.sort_by(&:id).group_by(&:namespace)
+    external_id_types.flat_map do |type|
+      ids_by_namespace.fetch(type.namespace, []).map do |external_id|
+        {
+          type: :external_id,
+          namespace: type.namespace,
+          identifier: external_id.value,
+          url: type.url_for(external_id.value),
+          label: type.label,
+        }
+      end
     end
   end
 
