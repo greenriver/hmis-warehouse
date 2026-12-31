@@ -32,10 +32,10 @@ RSpec.describe Kb::EntryLink, type: :model do
   end
 
   it 'recognizes external links' do
-    ['https://example.com', 'HTTP://example.com', 'ftp://example.com', 'mailto:a@example.com'].each do |target|
+    ['https://example.com', 'HTTP://example.com', 'mailto:a@example.com'].each do |target|
       expect(described_class.external?(target)).to be(true), target
     end
-    ['/admin/roles', '../a/b.md', '//example.com', 'javascript:alert(1)'].each do |target|
+    ['/admin/roles', '../a/b.md', '//example.com', 'ftp://example.com', 'javascript:alert(1)'].each do |target|
       expect(described_class.external?(target)).to be(false), target
     end
   end

@@ -265,6 +265,14 @@ RSpec.describe Kb::Library, type: :model do
       expect(search('duplciate')).to eq(['a/title'])
     end
 
+    it 'does not look for similar spellings of a short query, but still finds exact matches' do
+      write_entry('a/exit', title: 'Record an exit')
+      write_entry('a/search', title: 'Search for a client')
+
+      expect(search('food')).to eq([])
+      expect(search('exit')).to eq(['a/exit'])
+    end
+
     it 'does not add similar spellings to exact matches' do
       write_entry('a/exact', body: 'About clinics.')
       write_entry('a/similar', title: 'Clients')
@@ -314,6 +322,81 @@ RSpec.describe Kb::Library, type: :model do
       expect(search('note')).to eq(['a/words'])
       expect(search('warning')).to eq(['a/words'])
       expect(search('careful')).to eq(['a/callouts'])
+    end
+  end
+
+  describe 'keeping parsed files between instances' do
+    before do
+      stub_const('Kb::Library::DEFAULT_ROOT', @root)
+      write_index('a', title: 'Reports')
+      write_entry('a/b', title: 'Before')
+      allow(Kb::EntryFile).to receive(:read).and_call_original
+    end
+
+    # Clears the files a spec cached, and restores any that were cached before it
+    around do |example|
+      cached_files = described_class.instance_variable_get(:@files)
+      described_class.instance_variable_set(:@files, nil)
+      example.run
+    ensure
+      described_class.instance_variable_set(:@files, cached_files)
+    end
+
+    def stub_reloading(enabled)
+      allow(Rails.application.config).to receive(:reloading_enabled?).and_return(enabled)
+    end
+
+    # Uses both entries and index.md files, and returns the entry's title
+    def use_new_instance(**options)
+      library = described_class.new(portal: 'warehouse', **options)
+      expect(library.categories.map(&:name)).to eq(['Reports'])
+      library.all.first.title
+    end
+
+    def expect_reads_per_file(count)
+      ['a/b.md', 'a/index.md'].each do |path|
+        expect(Kb::EntryFile).to have_received(:read).with(@root, path).exactly(count).times
+      end
+    end
+
+    it 'reads the default root once when code reloading is off' do
+      stub_reloading(false)
+
+      expect(use_new_instance).to eq('Before')
+      write_entry('a/b', title: 'After')
+      expect(use_new_instance).to eq('Before')
+      expect_reads_per_file(1)
+    end
+
+    it 'reads the default root once per instance when code reloading is on' do
+      stub_reloading(true)
+
+      expect(use_new_instance).to eq('Before')
+      write_entry('a/b', title: 'After')
+      expect(use_new_instance).to eq('After')
+      expect_reads_per_file(2)
+    end
+
+    it 'always reads another root again' do
+      stub_reloading(false)
+      stub_const('Kb::Library::DEFAULT_ROOT', File.join(@root, 'other'))
+
+      expect(use_new_instance(root: @root)).to eq('Before')
+      write_entry('a/b', title: 'After')
+      expect(use_new_instance(root: @root)).to eq('After')
+      expect_reads_per_file(2)
+    end
+
+    it 'notices a feature changing after the files were cached' do
+      stub_reloading(false)
+      write_entry('a/cas', requires_features: ['cas'])
+
+      allow(GrdaWarehouse::Config).to receive(:cas_enabled?).and_return(false)
+      expect(slugs(described_class.new(portal: 'warehouse').listed)).to eq(['a/b'])
+
+      allow(GrdaWarehouse::Config).to receive(:cas_enabled?).and_return(true)
+      expect(slugs(described_class.new(portal: 'warehouse').listed)).to eq(['a/b', 'a/cas'])
+      expect_reads_per_file(1)
     end
   end
 
