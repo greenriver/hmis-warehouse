@@ -102,6 +102,31 @@ RSpec.describe IdentifyExternalClientsJob, type: :job do
       expect(Sentry).not_to have_received(:capture_exception_with_info)
     end
 
+    {
+      'Windows-1252' => ->(content) { content.encode('Windows-1252') },
+      'UTF-16LE with a BOM' => ->(content) { "\uFEFF#{content}".encode('UTF-16LE') },
+    }.each do |description, encoder|
+      it "reports and keeps a #{description} file, then processes the next file" do
+        csv_content = "first_name,last_name,ssn4,dob,#{external_id_field}\nJosé,Smith,1111,1990-01-01,456"
+        # Mimic AwsS3#get_as_io, which returns raw bytes labeled as UTF-8
+        bad_content = encoder.call(csv_content).force_encoding('UTF-8')
+        allow(s3).to receive(:list_objects).and_return([double(key: 'bad.csv'), double(key: 'good.csv')])
+        allow(s3).to receive(:get_as_io).with(key: 'bad.csv').and_return(StringIO.new(bad_content))
+        allow(s3).to receive(:get_as_io).with(key: 'good.csv').and_return(StringIO.new(csv_content))
+        allow(s3).to receive(:store)
+        allow(s3).to receive(:delete)
+        allow(Sentry).to receive(:capture_exception_with_info)
+
+        described_class.perform_now(s3: s3, inbox_path: inbox_path, outbox_path: outbox_path, external_id_field: external_id_field)
+
+        expect(Sentry).to have_received(:capture_exception_with_info).
+          with(having_attributes(message: 'file is not valid UTF-8'), info: { s3_path: 'bad.csv' }).once
+        expect(s3).to have_received(:store).with(hash_including(name: 'outbox/good-results.csv')).once
+        expect(s3).to have_received(:delete).with(key: 'good.csv').once
+        expect(s3).not_to have_received(:delete).with(key: 'bad.csv')
+      end
+    end
+
     it 'logs an error for malformed CSV files' do
       malformed_csv_content = "first_name,last_name,ssn4,dob,#{external_id_field}\nJohn,Doe,\"1234,1990-01-01,1" # Unclosed quoted field
       allow(s3).to receive(:list_objects).and_return([double(key: 'test.csv')])

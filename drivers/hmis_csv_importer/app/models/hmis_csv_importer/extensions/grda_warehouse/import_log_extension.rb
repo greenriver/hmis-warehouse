@@ -14,10 +14,57 @@ module HmisCsvImporter::GrdaWarehouse
       belongs_to :importer_log, class_name: 'HmisCsvImporter::Importer::ImporterLog', optional: true
       belongs_to :loader_log, class_name: 'HmisCsvImporter::Loader::LoaderLog', optional: true
 
+      def stopped?
+        # Compares status strings because retired-version logs share this extension without the predicates.
+        (has_attribute?('importer_log_id') && importer_log&.status.to_s == 'cancelled') ||
+          (has_attribute?('loader_log_id') && loader_log&.status.to_s == 'cancelled') ||
+          false
+      end
+
+      # The upload's job row, only when it is one of the import jobs.
+      def import_job
+        job = upload&.delayed_job
+        job if job.present? && JobDetail.new(job).stoppable_import?
+      end
+
+      def running_import_job
+        job = import_job
+        job if job.present? && job.failed_at.nil?
+      end
+
+      # Ingest has started, so the import can no longer be stopped.
+      def past_stop_cutoff?
+        cutoff_importer_log&.status.to_s.in?(['importing', 'complete']) == true
+      end
+
+      def stoppable_job
+        job = running_import_job
+        return unless job&.cancellable?
+        return if past_stop_cutoff?
+        return if cutoff_importer_log&.status.to_s.in?(['paused', 'cancelled'])
+        return if has_attribute?('loader_log_id') && loader_log&.status.to_s.in?(['failed', 'cancelled'])
+
+        job
+      end
+
+      # The importer log is linked to the import log only when the import ends, so a running import
+      # is read through the loader log, which links to it as soon as the importer starts.
+      private def cutoff_importer_log
+        return importer_log if has_attribute?('importer_log_id') && importer_log.present?
+        return unless has_attribute?('loader_log_id')
+
+        loader_log.try(:importer_log)
+      end
+
+      def stop_requested?
+        running_import_job&.cancellation_requested_at.present?
+      end
+
       def import_time(details: false)
         return unless persisted?
 
         if completed_at.present?
+          return 'Stopped' if stopped?
           return 'Paused for review' if has_attribute?('importer_log_id') && importer_log&.paused?
           return 'failed' if has_attribute?('loader_log_id') && loader_log&.status.to_s == 'failed'
 
