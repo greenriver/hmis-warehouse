@@ -4,6 +4,7 @@ sources:
   - app/controllers/kb/entries_controller.rb
   - app/models/kb/callout.rb
   - app/models/kb/content_validator.rb
+  - app/models/kb/entry_image.rb
   - app/models/kb/entry_link.rb
   - app/models/kb/entry_search.rb
   - app/models/kb/installation_features.rb
@@ -131,6 +132,21 @@ Not every reader can open every warehouse page, so say what permission is needed
 #### Glossary links
 
 Link a glossary term at its first helpful use in the body text, once per entry, and only when the definition helps with that page. Don't link it in a heading, a UI label or a routine use of "HMIS", which usually means Open Path HMIS.
+
+### Images
+
+An image is a file in `kb/`, in the same PR as the entry that shows it. The entry refers to it by a path relative to its own file, so it also shows when browsing the repo:
+
+```markdown
+![The exit form with the destination field open](images/exit-form.png)
+```
+
+- Name the file and its folders with only lowercase letters, numbers and hyphens, as for entries. Rename a screenshot such as `Screenshot (1).png`, because spaces and parentheses can break the image's path or put part of it in search.
+- `Kb::EntryImage::CONTENT_TYPES` lists the supported types. Extensions must be lowercase. SVG is left out because it can contain scripts, which run when the file is opened directly.
+- The text in brackets describes the image for readers who can't see it. Search finds it, but not the file's path.
+- The repo is public, so a screenshot must never show real client data or anything customer-specific.
+
+`Kb::EntryImage` and `Kb::Library#find_image` only locate images. Neither app displays them yet, and `Kb::ContentValidator` doesn't accept them.
 
 ## Which entries each app lists
 
