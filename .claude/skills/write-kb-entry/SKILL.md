@@ -18,10 +18,15 @@ When asked only to review, follow the same steps, but report new wording for eac
 editing, and suggest screenshots or new entries instead of making them. Check the wording you propose as
 you would the original. Propose a full rewrite only if asked, or if most of the entry changes.
 
-## 1. Settle the reader, type and detail
+## 1. Settle the reader, type, detail and name
 
 Name the entry's reader and type from the guide. The user can ask for low, medium or high detail; use
 medium if they don't say.
+
+Check the title and the whole slug, including the folder, against "Title and slug" in the guide and "Where
+an entry goes" in `kb.md`. Do this for existing entries too. Don't rename or move an existing file without
+asking. Propose the new name in your report, say whether the entry is already on `main`, and list what refers
+to the old slug, in `kb/` and in the code.
 
 Before writing an HMIS workflow, look for the same task on https://help.openpathhmis.com. If there's
 an article, start from what it covers and check each step against the current app. Don't copy it
@@ -53,7 +58,8 @@ claim against its source again.
 
 Run `rspec spec/models/kb`, which checks format and links. Don't commit.
 
-Report for each entry its path, reader and type, then one row for every definition, criterion, number,
+Report for each entry its path, reader and type. Give its title and its slug a verdict each, `keep` or `rename`,
+with the reason and any new name. Then give one row for every definition, criterion, number,
 permission and statement about app behavior. Add one row per screen for the UI labels and menu path the
 entry gives for it:
 

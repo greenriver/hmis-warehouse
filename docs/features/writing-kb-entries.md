@@ -63,6 +63,24 @@ The task decides the number of steps. Don't merge or drop steps to be short, or 
 workflow entry, explain a field's responses only where choosing wrongly is easy, and link to the concept
 for the rest. What you do say about a HUD rule must still be complete.
 
+## Title and slug
+
+The slug is the entry's address, and there are no aliases, so renaming a published entry breaks links to it.
+Choose the name with care before the entry is published. "Where an entry goes" in [Knowledge Base](warehouse/kb.md#where-an-entry-goes)
+covers the folder, which is also part of the slug.
+
+- **Specific enough to stand alone.** Titles show in search results and the Support menu without their folder
+  or summary. "Change a relationship" doesn't say which relationship. "Change a relationship to the head of
+  household" does.
+- **Covers what the entry covers.** Not narrower or broader than its contents.
+- **Slug and title agree.** Use the title's main words in the slug, so that either one suggests the other. The
+  slug can drop small words.
+- **Named for the task or term, not the screen.** Menus and button labels change. The exception is an entry
+  about one report, which uses the report's name.
+- **Distinct from other entries.** Read the titles and slugs near it. If both apps have the same task, name the
+  app: "Search for a client in HMIS".
+- **Likely to last.** Leave out years, versions and words such as "new", unless they are what the entry is about.
+
 ## Where each claim comes from
 
 **HUD terms.** If HUD defines the term, HUD's definition is the entry's definition.
