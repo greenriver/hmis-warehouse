@@ -1,6 +1,6 @@
 # Screenshots
 
-Take a screenshot only after deciding it passes the test in "When to add a screenshot" in `docs/features/writing-kb-entries.md`. This file covers how to take one that looks like production and stays easy to retake. "Images" in `docs/features/warehouse/kb.md` has the rules for image files.
+"Screenshots" in `docs/features/writing-kb-entries.md` says which screens to show. This file covers how to take one that looks like production and stays easy to retake. "Images" in `docs/features/warehouse/kb.md` has the rules for image files.
 
 ## What a good screenshot looks like
 

@@ -8,7 +8,7 @@ description: Use when writing, rewriting or reviewing a knowledge base (KB) entr
 Read both of these in full before you start:
 
 - `docs/features/writing-kb-entries.md` owns what an entry says and how: the reader, workflow and concept
-  entries, sources, voice, and when a screenshot is worth it.
+  entries, sources, voice, and where screenshots belong.
 - `docs/features/warehouse/kb.md` owns the format: folders, frontmatter, links, callouts and images.
 
 This skill covers how to do the work and report it. To add glossary links across entries, use
@@ -37,11 +37,14 @@ your report.
 - **HMIS labels:** look in `../hmis-frontend` if it's checked out.
 - **Review suggestions:** check these the same way. If one conflicts with HUD or the code, write what's
   correct and tell the user where you departed from it and why.
+- **Bugs:** when the code looks wrong, keep it out of the entry and put it in your report so the user can file
+  an issue. Don't fix the code or file the issue yourself.
 
 ## 3. Write it
 
-Follow "How to write it" in the guide, including its before and after examples. If the entry passes the
-guide's test for a screenshot, follow [references/screenshots.md](references/screenshots.md) to take it.
+Follow "How to write it" in the guide, including its before and after examples. For a
+workflow, list the screens it crosses and use "Screenshots" in the guide to decide which ones to show. To take
+them, follow [references/screenshots.md](references/screenshots.md).
 
 ## 4. Check and report
 
@@ -71,8 +74,11 @@ A claim or label with no row wasn't checked. After the table, give every list be
 empty one:
 
 - wording that breaks the guide's "How to write it", with the new wording
-- places where the app differs from HUD
+- suspected bugs, for the user to file as issues: what happens, what should happen, where in the code, and what
+  you left out of the entry because of it
+- places where the app differs from HUD, and whether each looks intended or like a bug
 - departures from review suggestions
-- screenshots added or suggested, and why each is needed
+- for a workflow, each screen it crosses, with the screenshot added or suggested, or why it has none. For a
+  concept, any screenshot added or suggested, and why
 - other entries that now look out of date
 - anything you left out because you couldn't confirm it, or that the user needs to decide

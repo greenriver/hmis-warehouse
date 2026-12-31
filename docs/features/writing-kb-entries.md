@@ -74,6 +74,11 @@ say what the thing is in our system, from the code.
 **What the app does.** Check it in the code, and keep it apart from the definition. "HUD defines X as
 …" and "This report counts X by …" are separate statements, because the app can differ from HUD.
 
+**Bugs stay out of entries.** A limit is behavior that is intended or accepted, and the entry can explain it.
+A bug is behavior someone would fix, and it belongs in an issue. Don't describe the bug or a workaround, and
+don't describe the intended behavior as if it worked. Leave out the affected detail, and tell the person
+responsible for the entry so they can file an issue. If you can't tell whether something is a bug, ask.
+
 **Screens.** A reader who can't find a button the entry names stops trusting the rest.
 
 - Take every label from the source: HAML views and form definitions here, and the `hmis-frontend` repo
@@ -113,15 +118,34 @@ These come from real review comments:
 | Night-by-night suits large shelters where people come and go. | Advice | *(removed)* |
 | To enroll the person at the same time, start from the project instead. *(first sentence)* | Instead of what? | To add a client and enroll them at the same time, start from the project. |
 
-## When to add a screenshot
+## Screenshots
 
-Someone has to retake every screenshot when the screen changes, so the default is none. Add one only for:
+A screenshot shows the reader that they're on the right screen, and where to look on it. Whether an entry
+needs them depends on what it covers:
 
-- a control that's hard to describe or find, such as an unlabeled icon
-- a layout the reader must recognize because the text refers to its parts
-- a result, when it isn't obvious that the task worked
+| Entry | Screenshots |
+|---|---|
+| Workflow that crosses several screens, or explains an interface | Expected. One for each screen where the reader has to find something or make a choice |
+| Short workflow on one screen | Only if a control or the result is hard to describe |
+| Concept | Usually none. Add one if the entry explains something the reader sees in the app, such as a chart |
 
-The text must still work without the image, for readers who can't see it.
+In a workflow, add one when:
+
+- a step opens a new page, form or dialog that the reader has to work in
+- a control is hard to describe or find, such as an unlabeled icon
+- the text explains the parts of a screen
+- it isn't obvious from the text what the result looks like
+
+Skip one when:
+
+- the step stays on a screen already shown, and nothing changes that the reader must notice
+- the step already says all there is to see, such as a dialog with only a confirm button
+
+Put each one right after the step it supports, cropped to the part that step is about. Someone has to retake
+it when that part of the screen changes, so a tight crop also lasts longer.
+
+The text must still work without the image, for readers who can't see it. Name the control and what to do
+with it in the step, not only in the picture.
 
 ## Related
 
