@@ -148,8 +148,6 @@ An image is a file in `kb/`, in the same PR as the entry that shows it. The entr
 - The text in brackets describes the image for readers who can't see it. Search finds it, but not the file's path.
 - The repo is public, so a screenshot must never show real client data or anything customer-specific.
 
-`Kb::EntryImage` and `Kb::Library#find_image` only locate images. Neither app displays them yet, and `Kb::ContentValidator` doesn't accept them.
-
 ## Which entries each app lists
 
 `Kb::Visibility` decides whether an app lists an entry when browsing, searching, looking up topics and suggesting help. An entry is listed when both are true:
