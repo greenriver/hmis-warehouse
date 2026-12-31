@@ -6,7 +6,6 @@ sources:
   - app/models/kb/content_validator.rb
   - app/models/kb/entry_link.rb
   - app/models/kb/entry_search.rb
-  - app/models/kb/glossary_report.rb
   - app/models/kb/installation_features.rb
   - app/models/kb/library.rb
   - app/models/kb/visibility.rb
@@ -20,7 +19,7 @@ sources:
 
 Knowledge base (KB) entries are user help, written as markdown files in `kb/` and read through `Kb::Library`. The warehouse shows them at `/kb`, and the HMIS GraphQL API serves them to `hmis-frontend`. The HMIS screens live in that repo and aren't covered here.
 
-Entries live in the repo so that help changes in the same PR as the code it describes. [ADR 0010](../../adr/0010-in-app-knowledge-base.md) records that decision, which is still proposed.
+Entries live in the repo so that help changes in the same PR as the code it describes. [ADR 0010](../../adr/0010-in-app-knowledge-base.md) records that decision.
 
 The repo is public. Entries must not contain confidential or customer-specific information.
 
@@ -84,7 +83,7 @@ An `index.md` gives its folder a title and summary for the help pages, as in `kb
 | `title` | Yes | Heading shown on the page, in lists and in popovers |
 | `summary` | Yes | Plain-text answer to "what is this?", shown under the title, in lists and in popovers. Don't repeat it at the start of the body |
 | `portals` | Yes | The apps whose readers the entry is for: `warehouse`, `hmis`, or both |
-| `requires_features` | No | Features the installation must have turned on, all of them: `hmis`, `hmis_ce`, `access_controls` (any active user uses access controls), `cas` |
+| `requires_features` | No | Features the installation must have turned on, all of them, by their names in `Kb::InstallationFeatures::CHECKS`. `access_controls` is on when any active user uses access controls |
 | `topics` | No | Help topics the entry covers. See [Topics](#topics) |
 | `sources` | No | Warehouse code files the entry describes, as paths from the repo root |
 
@@ -133,8 +132,6 @@ Not every reader can open every warehouse page, so say what permission is needed
 
 Link a glossary term at its first helpful use in the body text, once per entry, and only when the definition helps with that page. Don't link it in a heading, a UI label or a routine use of "HMIS", which usually means Open Path HMIS.
 
-`rails kb:glossary_report` suggests where links or definitions may be missing. It matches the wording of glossary titles, not variants such as "chronically homeless". The report is advisory: many of its suggestions need no change, and CI doesn't check them.
-
 ## Which entries each app lists
 
 `Kb::Visibility` decides whether an app lists an entry when browsing, searching, looking up topics and suggesting help. An entry is listed when both are true:
@@ -179,10 +176,10 @@ end
 
 The Support menu shows either the old help or the KB, never both. The `AppConfigProperty` key `kb/help_link_enabled` decides which:
 
-- **Off (the default):** the menu links to `helps` records (`GrdaWarehouse::Help`), as before, and doesn't mention the KB.
+- **Off (the default):** the menu links to `helps` records (`GrdaWarehouse::Help`) and doesn't mention the KB.
 - **On (the JSON boolean `true`):** the menu has a Knowledge Base link on every page and a Suggested group for the page's topics. It ignores `helps` records.
 
-The flag controls only the menu. The `/kb` pages open by direct link either way.
+The flag controls only the Support menu. Either way, the `/kb` pages open by direct link, and the "Getting Started" links in the warehouse and HMIS admin "Access" menus open KB entries.
 
 Before turning the flag on for an installation, check each page with a stock `helps` link, listed in `GrdaWarehouse::Help.active_defaults`. Each needs either a topic with an entry, or a decision that it doesn't need one. Otherwise the page loses its link to specific help, and its menu offers only `/kb`.
 
