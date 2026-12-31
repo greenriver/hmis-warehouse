@@ -20,6 +20,7 @@ OpenPath::Application.routes.draw do
     resources :loaded, only: [:show]
     resources :imported, only: [:show]
     resources :importer_restarts, only: [:update]
+    resources :import_stops, only: [:update]
     resources :data_sources do
       resources :import_overrides, only: [:index, :new, :create, :destroy] do
         member do

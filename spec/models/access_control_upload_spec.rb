@@ -88,5 +88,42 @@ RSpec.describe AccessControlUpload, type: :model do
         expect(versions.pluck(:user_id).uniq).to eq([access_control_upload.user_id])
       end
     end
+
+    describe 'an existing group named in the workbook' do
+      let(:workbook_group) { access_control_upload.user_groups.values.first }
+      let(:group) { create(:user_group, name: workbook_group[:name]) }
+      let(:extra_member) { create(:user) }
+
+      before do
+        GrdaWarehouse::WarehouseReports::ReportDefinition.maintain_report_definitions
+        access_control_upload.pre_process!
+        group.add(extra_member)
+      end
+
+      it 'soft-deletes and versions the membership of a user the workbook leaves out' do
+        membership = group.user_group_members.find_by!(user_id: extra_member.id)
+
+        PaperTrailHelper.with_paper_trail { access_control_upload.import! }
+
+        expect(group.reload.users.pluck(:email)).to match_array(workbook_group[:users].uniq)
+        expect(UserGroupMember.with_deleted.find_by(id: membership.id)&.deleted_at).to be_present
+        destroyed = GrPaperTrail::Version.where(item_type: UserGroupMember.sti_name, item_id: membership.id, event: 'destroy')
+        expect(destroyed.pluck(:whodunnit)).to eq([access_control_upload.user_id.to_s])
+      end
+
+      it 'clears cached permissions after the import is committed' do
+        connection = ApplicationRecord.connection
+        transactions_at_clear = []
+        allow(User).to receive(:clear_cached_permissions).and_wrap_original do |clear|
+          transactions_at_clear << connection.open_transactions
+          clear.call
+        end
+        transactions_before_import = connection.open_transactions
+
+        access_control_upload.import!
+
+        expect(transactions_at_clear.last).to eq(transactions_before_import)
+      end
+    end
   end
 end
