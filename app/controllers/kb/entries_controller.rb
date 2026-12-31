@@ -39,7 +39,21 @@ class Kb::EntriesController < ApplicationControllerV2
     @body_html = Kb::EntryMarkdown.render(
       @entry,
       slugs: library.slugs,
+      image_paths: library.image_paths,
       portal: Kb::Entry::WAREHOUSE_PORTAL,
+    )
+  end
+
+  # Serves an image from kb/. ApplicationController leaves actions with this name out of the activity log.
+  def image
+    library = Kb::Library.new(portal: Kb::Entry::WAREHOUSE_PORTAL)
+    image_file = library.find_image(params[:path])
+    raise ActiveRecord::RecordNotFound unless image_file
+
+    send_file(
+      image_file,
+      type: Kb::EntryImage.content_type(params[:path]),
+      disposition: 'inline',
     )
   end
 end

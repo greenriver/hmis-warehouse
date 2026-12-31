@@ -11,7 +11,12 @@ require 'rails_helper'
 RSpec.describe Kb::EntryMarkdown do
   def render(body, portals: ['warehouse'], portal: 'warehouse')
     entry = Kb::Entry.new(slug: 'a/b', title: 'A title', summary: 'A summary', body: body, portals: portals)
-    described_class.render(entry, slugs: ['a/b', 'a/c', 'd/e/f'], portal: portal)
+    described_class.render(
+      entry,
+      slugs: ['a/b', 'a/c', 'd/e/f'],
+      image_paths: ['a/images/form.png', 'd/photo.jpg'],
+      portal: portal,
+    )
   end
 
   def links(html)
@@ -102,7 +107,7 @@ RSpec.describe Kb::EntryMarkdown do
   it 'needs to know which app the reader is in' do
     entry = Kb::Entry.new(slug: 'a/b', title: 'A title', summary: 'A summary', body: 'Text')
 
-    expect { described_class.render(entry, slugs: []) }.to raise_error(ArgumentError, /portal/)
+    expect { described_class.render(entry, slugs: [], image_paths: []) }.to raise_error(ArgumentError, /portal/)
   end
 
   it 'escapes raw HTML, including inside link text and targets' do
@@ -120,6 +125,49 @@ RSpec.describe Kb::EntryMarkdown do
     expect(table.css('thead th').map(&:text)).to eq(['Name', 'Link'])
     expect(table.css('tbody td').map(&:text)).to eq(['<b>x</b>', 'C'])
     expect(links(html)).to eq([['/kb/a/c', 'C']])
+  end
+
+  describe 'images' do
+    def images(html)
+      Nokogiri::HTML.fragment(html).css('img')
+    end
+
+    it 'points relative paths at the URLs of images in kb/' do
+      html = render("![The form](images/form.png \"A title\")\n\n1. Step\n\n   ![A photo](../d/photo.jpg)")
+
+      expect(images(html).map { |image| [image['src'], image['alt'], image['title']] }).to eq(
+        [
+          ['/kb/a/images/form.png', 'The form', 'A title'],
+          ['/kb/d/photo.jpg', 'A photo', nil],
+        ],
+      )
+    end
+
+    it 'escapes the description and title' do
+      html = render(%q{![x" onerror="alert(1) <b>](images/form.png 'y" onload="alert(1)')})
+      image = images(html).sole
+
+      expect(image.attributes.keys).to contain_exactly('src', 'alt', 'title')
+      expect(image['alt']).to eq('x" onerror="alert(1) <b>')
+      expect(image['title']).to eq('y" onload="alert(1)')
+    end
+
+    [
+      'images/missing.png',
+      '../../kb/a/images/form.png',
+      '/kb/a/images/form.png',
+      'https://example.com/form.png',
+      '//example.com/form.png',
+      'javascript:alert(1)',
+      'data:image/png;base64,x',
+    ].each do |target|
+      it "does not show an image from #{target}" do
+        html = render("![x](#{target})")
+
+        expect(images(html)).to be_empty
+        expect(Nokogiri::HTML.fragment(html).text).to include("[x](#{target})")
+      end
+    end
   end
 
   describe 'callouts' do
