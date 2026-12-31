@@ -26,6 +26,8 @@ The repo is public. Entries must not contain confidential or customer-specific i
 
 ## Writing an entry
 
+This section covers the format. [Writing KB Entries](../writing-kb-entries.md) covers what an entry says: its reader, type, sources and voice.
+
 Start from an existing entry, such as `kb/enrollments/assessments/exit-assessment.md`. An entry's slug is its path inside `kb/` without `.md`, so that one is `enrollments/assessments/exit-assessment`. Folders are categories.
 
 `spec/models/kb/content_spec.rb` runs `Kb::ContentValidator` on every file in `kb/` and lists each problem with its file.
@@ -204,4 +206,5 @@ Before turning the flag on for an installation, check each page with a stock `he
 - [HMIS GraphQL](../hmis/hmis-graphql.md): the API that serves entries to HMIS, and its checked-in schema
 - [ADR 0010](../../adr/0010-in-app-knowledge-base.md): why help lives in the repo, and the alternatives considered
 - [App Config Property](app-config-property.md): the key-value store that holds the Support menu flag
+- [Writing KB Entries](../writing-kb-entries.md): what an entry says and how
 - [Writing Feature Docs](../writing-feature-docs.md): the `sources` rules shared with `docs/`

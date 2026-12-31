@@ -1,0 +1,129 @@
+# Writing KB Entries
+
+What a knowledge base (KB) entry in `kb/` says and how it says it. It applies to engineers and to AI agents, when writing an entry or reviewing one. [Knowledge Base](warehouse/kb.md) covers the format: folders, frontmatter, links, callouts and images.
+
+KB entries cover the warehouse and HMIS.
+
+## Who the reader is
+
+The entry's `portals` say who reads it:
+
+| Portal | Reader | Usually wants to |
+|---|---|---|
+| `hmis` | Staff who enter client data: case managers, outreach and shelter workers, intake staff. Also local HMIS administrators | Finish a task, or know what a field is asking |
+| `warehouse` | People who run reports, check data quality or manage access: CoC and agency administrators, analysts | Know what a number means, or set something up |
+| both | Either. Most HMIS users don't use the warehouse | Know what a term means |
+
+An entry about the HMIS admin pages is for `warehouse`, even though its readers are HMIS administrators,
+because the warehouse serves those pages.
+
+These readers are professionals in homeless services. They know their work, but not the software. They
+want to find the right screen, do the task and get back to work. Being precise helps them more than
+being simple: use the field's terms, and define the ones that need it.
+
+Entries are public and serve every installation. Leave out customer names, local policy and real data.
+
+## Workflow or concept
+
+Each entry is one type:
+
+| | Workflow | Concept |
+|---|---|---|
+| Answers | "How do I do this?" | "What is this, and how does it affect me?" |
+| Examples | `kb/imports-and-exports/imports/upload-hmis-csv.md` | `kb/glossary/coordinated-entry.md`, `kb/glossary/enrollment.md` |
+| Summary | The reader's task or situation, in their words, and what the feature does about it | The definition |
+| Body opens with | What the reader needs first: permissions, and anything that must already exist | What the definition leaves out |
+| Rest of the body | A section per task, in the order the reader meets them: open, create, change, delete. Numbered steps, one action each | Criteria as a list, kinds or parts as a table, then where the reader meets it in the app |
+| Leaves out | Full definitions. Explain a term in a few words if the step needs it, and link to the concept | Steps. Link to the workflow |
+| Truth comes from | The screens and the code behind them | HUD for HUD's terms, the code for ours |
+
+A workflow entry can have a short concept section when the reader can't do the task well without it, such as
+which record is kept in a merge. Name it for the reader's question, put it before the steps it explains,
+and keep it to what changes how they act or read the screen. If other entries need the same explanation,
+make it its own entry. An entry can also be all concept, such as how a report counts clients. Don't
+invent steps for it.
+
+## How much to cover
+
+Medium detail is the default.
+
+- **Low:** the usual path, and who can do it.
+- **Medium:** also name what varies with a setting, permission or custom form, without walking through it.
+- **High:** also cover the main alternate paths and edge cases, each in its own section.
+
+The task decides the number of steps. Don't merge or drop steps to be short, or pad to be long. In a
+workflow entry, explain a field's responses only where choosing wrongly is easy, and link to the concept
+for the rest. What you do say about a HUD rule must still be complete.
+
+## Where each claim comes from
+
+**HUD terms.** If HUD defines the term, HUD's definition is the entry's definition.
+
+1. Look it up every time, even when you're sure, in HUD's current HMIS Data Standards Manual, Data
+   Dictionary, Reporting Glossary or program manual. Read the data element's whole section, not only a
+   glossary entry, which often leaves out exceptions. Don't write from memory.
+2. Keep HUD's words for anything that decides who or what counts: "indefinite and impairing", "place not
+   meant for human habitation", "at least 12 months". Rearranging a sentence is fine. Swapping in a
+   simpler word changes the rule.
+3. Keep every condition and exception, or say that the list is partial.
+4. If HUD's documents disagree, raise it in the PR. Don't choose silently.
+
+**Our terms**, such as data source, warehouse client and project group. HUD doesn't define these, so
+say what the thing is in our system, from the code.
+
+**What the app does.** Check it in the code, and keep it apart from the definition. "HUD defines X as
+…" and "This report counts X by …" are separate statements, because the app can differ from HUD.
+
+**Screens.** A reader who can't find a button the entry names stops trusting the rest.
+
+- Take every label from the source: HAML views and form definitions here, and the `hmis-frontend` repo
+  for HMIS screens. Otherwise check the running app. Never guess a label.
+- HMIS forms vary by installation. Describe the default form in `drivers/hmis/lib/form_data/default/`, and
+  leave out anything only one installation has.
+- Installations can rename many labels, through `_('…')` or `Translation.translate('…')`. Use the default text
+  in the code, not a value from the dev database.
+- Find the permission that guards the action, and the path to the screen from the main menu or another
+  page the reader knows.
+- Leave out anything you can't confirm, and say so in the PR.
+
+## How to write it
+
+- **Define, don't gesture.** In a concept entry, say what kind of thing it is, then what sets it apart.
+- **Make each sentence stand alone.** Watch for "instead", "it", "this" and "here" with nothing before them to
+  point to, above all in the first sentence.
+- **State facts, not advice.** Don't say what suits a project, what's best, or how a community should
+  work. HUD's requirements and its rules for choosing a response are facts: say they are HUD's.
+- **Use one name for one thing**, and the full name before the acronym. Don't vary it for style.
+- **Match the permission to the task**, in the reader's words, not its code name. If one permission covers more than its name says, give both: "You need permission to edit clients, which also lets you add them."
+- **Describe what the reader sees**, not how it's built. No class, table or GraphQL names.
+- **Say what happens next** when a step's result isn't obvious, and what a delete leaves behind.
+- **Copy UI labels exactly**, in bold. Steps start with a verb, and use "select", not "click": "Select **Create Client**."
+- **Use the same shape for the same content.** If one example is a table, so are its siblings.
+- **List the choices** in a concept entry, or where the reader sets something up, when the list is short and fixed. "Such as" hides the one the reader needs.
+- **Plain, present tense, "you" for the reader.** Short sentences are good until they drop a condition. Skip "please" and words such as easily, simply, seamless, powerful and robust.
+- **Headings in sentence case**, named for the task ("Add a case note") or the reader's question ("Who is included").
+
+These come from real review comments:
+
+| Before | Problem | After |
+|---|---|---|
+| A place that the warehouse gets its data from, such as one HMIS. | Gestures at the term | The warehouse's representation of one system that supplies data, such as an HMIS. Each project, client, and enrollment belongs to a single data source. |
+| Homeless here means living in … a place not meant for people to live in | Rewords HUD's criterion | … a place not meant for human habitation |
+| It chooses the area's HMIS, and reports to HUD. | Too simple to be right | The CoC designates an HMIS Lead, the organization that operates its HMIS on its behalf. |
+| Night-by-night suits large shelters where people come and go. | Advice | *(removed)* |
+| To enroll the person at the same time, start from the project instead. *(first sentence)* | Instead of what? | To add a client and enroll them at the same time, start from the project. |
+
+## When to add a screenshot
+
+Someone has to retake every screenshot when the screen changes, so the default is none. Add one only for:
+
+- a control that's hard to describe or find, such as an unlabeled icon
+- a layout the reader must recognize because the text refers to its parts
+- a result, when it isn't obvious that the task worked
+
+The text must still work without the image, for readers who can't see it.
+
+## Related
+
+- [Knowledge Base](warehouse/kb.md): the format of an entry, and how the apps read and list entries
+- [Writing Feature Docs](writing-feature-docs.md): the guide for docs in `docs/features/`, whose readers work in the code

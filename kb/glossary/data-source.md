@@ -13,4 +13,4 @@ Records keep the IDs they had in their data source. Two data sources can use the
 
 A person served by projects in two data sources has a record in each. When the warehouse matches the two records, it links them to one [warehouse client](warehouse-client.md).
 
-If you have access, you can see the list under **Data**, then **Data Sources**. To add data by hand, see [Uploading a HUD HMIS CSV file](../imports-and-exports/imports/upload-hmis-csv.md).
+If you have access, you can see the list under **Data**, then **Data Sources**. To add data by hand, see [Upload a HUD HMIS CSV file](../imports-and-exports/imports/upload-hmis-csv.md).

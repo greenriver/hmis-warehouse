@@ -1,6 +1,6 @@
 ---
-title: Uploading a HUD HMIS CSV file
-summary: How to import a zip of HUD HMIS CSV files into a warehouse data source by hand.
+title: Upload a HUD HMIS CSV file
+summary: Add data from an HMIS to the warehouse by hand, by uploading its HUD HMIS CSV export to a data source.
 portals:
   - warehouse
 topics:
