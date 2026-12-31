@@ -26,13 +26,28 @@ Access controls decide what each person can see and do in the warehouse. Each on
 
 Someone in several user groups gets the access from all of their access controls.
 
+> [!NOTE]
+> Roles, user groups and collections in the warehouse are separate from the ones in HMIS, even when they have the same name.
+
+## Collection types
+
+Each collection has one type, which decides what it can hold:
+
+| Type | What it can hold |
+|---|---|
+| **Projects** | Projects, chosen one at a time or by data source, organization, project group or CoC code |
+| **Project Groups** | [Project groups](../../glossary/project-group.md) that people can see and choose, such as in a report filter. This type doesn't give access to the projects in the group |
+| **Reports** | Reports |
+| **Cohorts** | Cohorts |
+| **Supplemental Data Sets** | Extra client or enrollment data added to the warehouse alongside HMIS data |
+
 ## Set up access
 
 You need permission to edit users, roles and collections. The pages in these steps are also in the menu, under **Warehouse Admin**, then **Access**.
 
 1. In [Roles & Permissions](/admin/roles), create or choose a role with the permissions people need.
 2. In [User Groups](/admin/user_groups), create or choose a group and add the users. Manage their accounts in [Users](/admin/users).
-3. In [Collections](/admin/collections), create or choose a collection. Each collection holds one type of item, such as projects or reports.
+3. In [Collections](/admin/collections), create or choose a collection of the type you need, then add its items.
 4. In [Access Controls](/admin/access_controls), select **Create a new Access Control** and choose the role, collection and user group.
 
 To set up many at once, upload an Excel file on the [access control import page](/admin/acl_imports). It has a sample file to start from. You can review the changes before you complete the import.
@@ -53,12 +68,16 @@ Running reports takes two access controls, because reports and projects go in di
 
 **Access control 1: the reports people can run**
 
-- Role: Report Viewers
-- User group: Users at XX-500
-- Collection: Reports for XX-500
+| Part | Example |
+|---|---|
+| Role | Report Viewers |
+| User group | Users at XX-500 |
+| Collection | Approved Reports |
 
 **Access control 2: the projects those reports can cover**
 
-- Role: Report Viewers
-- User group: Users at XX-500
-- Collection: Projects in XX-500
+| Part | Example |
+|---|---|
+| Role | Report Viewers |
+| User group | Users at XX-500 |
+| Collection | Projects in XX-500 |
