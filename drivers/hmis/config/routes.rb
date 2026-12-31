@@ -65,6 +65,9 @@ OpenPath::Application.routes.draw do
 
       get 'clients/:client_id/files/:id', to: 'client_files#show', as: :client_file
 
+      # Under hmis/ because the frontend serves /kb itself and proxies only hmis/* to the backend
+      get 'kb_images/*path', to: 'kb_images#show', as: :kb_image, format: false
+
       # Fall back to HMIS origin for any other `hmis/*` route.
       # We need this because the frontend proxies ALL requests to hmis/* to the backend.
       # Note: in a development environment, this ends up redirecting to the warehouse.
