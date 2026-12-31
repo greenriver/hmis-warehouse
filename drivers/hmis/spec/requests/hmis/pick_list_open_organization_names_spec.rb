@@ -53,7 +53,7 @@ RSpec.describe 'PickList OPEN_ORGANIZATION_NAMES', type: :request do
     create_access_control(hmis_user, o4)
   end
 
-  it 'returns viewable organizations in the current data source that have open projects' do
+  it 'returns organizations in the current data source that have open projects, including those not viewable by the user' do
     response, result = post_graphql(pick_list_type: 'OPEN_ORGANIZATION_NAMES') { query }
     expect(response.status).to eq(200)
 
@@ -64,8 +64,12 @@ RSpec.describe 'PickList OPEN_ORGANIZATION_NAMES', type: :request do
     # o2: has an open project but is not viewable to the user
     # o3: viewable but only has closed projects
     # o4: viewable but in different data source
-    expect(codes).to contain_exactly("#{o1.organization_name} (#{o1.id})")
+    expect(codes).to contain_exactly(
+      "#{o1.organization_name} (#{o1.id})",
+      "#{o2.organization_name} (#{o2.id})",
+    )
 
-    expect(pick_list.first['label']).to eq(o1.organization_name)
+    labels = pick_list.map { |o| o['label'] }
+    expect(labels).to contain_exactly(o1.organization_name, o2.organization_name)
   end
 end

@@ -715,8 +715,10 @@ module Types
 
     # Added to use for CE Assessment AssessmentLocation picklist for a particular customer.
     # Codes are "Organization Name (ID)" so that stored values are human-readable but still unique.
+    # Note that this DOES include organizations that are not viewable by the user.
     def self.open_organization_names_picklist(user)
-      Hmis::Hud::Organization.viewable_by(user).
+      Hmis::Hud::Organization.
+        where(data_source_id: user.hmis_data_source_id).
         joins(:projects).
         merge(Hmis::Hud::Project.open_on_date).
         distinct.
