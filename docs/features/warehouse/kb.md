@@ -108,7 +108,7 @@ A slug identifies an entry, and a topic identifies what a page is about. Pages f
 
 - A top-level list needs a blank line before it.
 - A nested list is indented four spaces, with no blank line before it.
-- Code fences, raw HTML and images aren't supported.
+- Code fences and raw HTML aren't supported.
 
 A callout sets a short note apart from the text. It uses [GitHub's syntax](https://docs.github.com/en/get-started/writing-on-github/getting-started-with-writing-and-formatting-on-github/basic-writing-and-formatting-syntax#alerts), so it also shows as a callout when browsing the repo:
 
@@ -125,7 +125,7 @@ Use `[!NOTE]` for something easy to miss, and `[!WARNING]` for something that ca
 |---|---|
 | `../clients/duplicate-clients.md` | Another entry, by its file path relative to this one |
 | `/admin/roles` | A warehouse page, by a plain path with no record ID, query or `#`. Only in entries for `warehouse` alone |
-| `https://…`, `http://…`, `ftp://…`, `mailto:…` | An external address, which isn't checked |
+| `https://…`, `http://…`, `mailto:…` | An external address, which isn't checked |
 
 Not every reader can open every warehouse page, so say what permission is needed. HMIS users may not have a warehouse login, so an entry for both apps gives menu directions instead, or is split into two entries.
 
@@ -147,6 +147,8 @@ These are relevance rules, not access control. Any logged-in user of either app 
 ## How entries are read
 
 The help pages, the Support menu and the HMIS API look up entries only through `Kb::Library`. Going through one layer leaves room to override entries by slug for one installation without changing the callers.
+
+Files are parsed once per process, because `kb/` only changes on deploy. Development reads them again on each request, so edits show without a restart. Whether an entry is listed is still checked on every call.
 
 `Kb::EntrySearch` searches with Postgres full-text search and has no index. Each search sends the entries' text to Postgres, so the files stay the only copy and a deploy has nothing to sync.
 
@@ -173,9 +175,14 @@ end
 
 `spec/controllers/concerns/kb/page_topics_spec.rb` fails when a controller names a topic that no entry for `warehouse` covers. It reads string literals from the source, so a topic worked out at runtime needs its own request spec.
 
-## Turning on the Support menu links
+## Replacing the old Warehouse help
 
-Setting the `AppConfigProperty` key `kb/help_link_enabled` to the JSON boolean `true` switches an installation's Support menu to the KB. The menu then has a Knowledge Base link on every page and a Suggested group for the page's topics, and ignores `helps` records (`GrdaWarehouse::Help`). It is off by default. The `/kb` pages work either way.
+The Support menu shows either the old help or the KB, never both. The `AppConfigProperty` key `kb/help_link_enabled` decides which:
+
+- **Off (the default):** the menu links to `helps` records (`GrdaWarehouse::Help`), as before, and doesn't mention the KB.
+- **On (the JSON boolean `true`):** the menu has a Knowledge Base link on every page and a Suggested group for the page's topics. It ignores `helps` records.
+
+The flag controls only the menu. The `/kb` pages open by direct link either way.
 
 Before turning the flag on for an installation, check each page with a stock `helps` link, listed in `GrdaWarehouse::Help.active_defaults`. Each needs either a topic with an entry, or a decision that it doesn't need one. Otherwise the page loses its link to specific help, and its menu offers only `/kb`.
 

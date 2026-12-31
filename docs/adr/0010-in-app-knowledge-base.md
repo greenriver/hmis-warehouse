@@ -3,7 +3,7 @@
 ## Status
 
 - Current Status: Proposed
-- Date of last update: 2026-12-26
+- Date of last update: 2026-12-31
 - Decision-makers: OP team
 
 ## Context
@@ -22,25 +22,15 @@ does not give us:
   their work or searching a separate site. Today a Warehouse Help link opens a
   pop-up or an external page, and HMIS has no Help link at all.
 
-How Warehouse help works today:
+How help works today:
 
-- Each Help link is a `GrdaWarehouse::Help` record matched on controller path and
-  action name. It holds either pop-up content or an external URL.
-- The stock records link to pages in the hmis-warehouse GitHub wiki.
-- Users with `can_edit_help` can edit these records on their own installation.
-- No installation has custom help content today.
-
-How HMIS help works today:
-
-- HMIS has no help pages, Help links, or link to the Warehouse's help. Its menus
-  link to the warehouse only for the home page and account management.
-- What guidance exists is short text next to a control. Some is written into
-  frontend components, such as client search tips and a tooltip defining chronic
-  homelessness. Changing it takes a frontend code change.
-- Form fields can carry helper text. It is part of the form definition, and can be
-  edited in the form builder.
-- None of this has a place for longer explanations, such as how to complete a
-  workflow.
+- Each Warehouse Help link is a database record matched on controller path and
+  action name. The stock records link to pages in the hmis-warehouse GitHub wiki.
+- Installations can edit these records, but none has custom help content today.
+- HMIS has no help pages. It has only short text next to some controls and form
+  fields, with no place for longer explanations, such as how to complete a workflow.
+  Some of that text is written into frontend components, so changing it takes a
+  frontend code change.
 
 Constraints:
 
@@ -65,40 +55,26 @@ Build one help system, the knowledge base (KB), for the Warehouse and HMIS.
 - **Each app presents help in its own interface.**
   - The Warehouse serves entries as pages under `/kb`, open to any logged-in user
     whatever their warehouse permissions.
-  - HMIS gets entries, both short definitions and full text, through its GraphQL
-    API and shows them inside HMIS. HMIS users never need to log in to the
-    warehouse to read help.
+  - HMIS gets entries through its GraphQL API and shows them inside HMIS. HMIS
+    users never need to log in to the warehouse to read help.
 - **`/kb` requires a login for now.** This is an MVP simplification that avoids
   opening public routes through oauth2-proxy. It is not a confidentiality
   requirement, and can be revisited.
-- **Slugs come from file paths.** An entry's slug is its path inside `kb/` without
-  `.md`. Published entries shouldn't move until aliases are supported. We will add
-  that when an entry first needs to move, so that links to its old slug keep
-  working.
-- **Folders are categories, and can be nested**, so that browsing still works as
-  the KB grows. Browsing aids such as index pages are left to the implementation.
-- **Pages connect to help through topics.** A page names one or more topics,
-  most specific first, and entries declare the topics they cover. Several entries
-  may cover one topic.
-- **Entries fit the installation.** An entry can list the features it requires.
-  Where those are off, it is left out of browsing, search, and in-app links. A
-  direct link still opens it, marked as unavailable. This is a relevance filter,
-  not access control.
-- **Entries say which app they are for.** Each entry lists its portals: the
-  Warehouse, HMIS, or both. Each app leaves entries that are only for the other
-  out of browsing, search, and in-app links: most HMIS users are not Warehouse
-  users, and the two are treated as separate applications. A direct link still
-  opens such an entry. This is also a relevance filter, not access control.
-- **Entries can link to Warehouse pages** if they are only for the Warehouse. HMIS
-  then never shows a link that needs a warehouse login. CI checks that each linked
-  page exists.
+- **File paths identify and categorize entries.** An entry's path inside `kb/` is its
+  slug, and its folders are its categories, so there is no separate registry of
+  entries to maintain. We are deferring aliases for old slugs until a published
+  entry first needs to move.
+- **Pages connect to help through topics.** A page names the topics it is about, and
+  entries declare the topics they cover, so neither depends on where the other is.
+- **Entries declare which apps and installation features they are for.** Installations
+  run different features, and most HMIS users are not Warehouse users, so each app
+  leaves the rest out of browsing, search, and in-app links. This is a relevance
+  filter, not access control: a direct link still opens any entry.
 - **Images live in the repo** alongside the entries. They must load for a user
   signed in to either app, without a warehouse login for HMIS users.
-- **Warehouse installations switch over by flag.** A feature flag, off by default,
-  moves the Warehouse Help link from the old help to the KB. Before it is turned on
-  for an installation, each page with a stock Help link needs either a topic with
-  an entry, or a decision that it doesn't need one. HMIS help has no flag and
-  appears when deployed.
+- **The KB replaces the old Warehouse help**, which will be removed. No installation
+  has custom help content, so there is nothing to migrate and no reason to maintain
+  two help systems for the long term.
 - **Customization, if needed, is an overlay.** We are not building
   installation-specific content now, because no installation has any. If the need
   emerges, we plan to support it with database records layered over the `kb/`
@@ -107,7 +83,7 @@ Build one help system, the knowledge base (KB), for the Warehouse and HMIS.
   directly, with the slug identifying the entry to override.
 
 The KB adds to the inline helper text in HMIS and does not replace it. Linking HMIS
-form fields to entries, and removing the old help system, are outside this decision.
+form fields to entries is outside this decision.
 
 ## Consequences
 
@@ -121,24 +97,22 @@ form fields to entries, and removing the old help system, are outside this decis
 - Pages and entries are loosely coupled: an entry can be added or split
   without editing the pages that point to it, provided its topics are kept.
 - CI can catch broken links and invalid entries before release.
+- Help is part of the open source project, so self-hosted installations and anyone
+  exploring the code benefit from it too.
 
 ### Negative
 
 - Fixing a typo takes a PR and a deploy. People who don't work in the repo need
   someone who does.
-- Installations can't customize KB entries unless the overlay is built. Once the
-  flag is on, `helps` records are ignored.
+- Installations lose the ability to edit their own help, along with the `helps`
+  records and the `can_edit_help` permission, unless the overlay is built.
+- Moving a published entry breaks links to it until aliases are supported.
 - Entries and images are publicly readable on GitHub even though `/kb` requires
   a login. They must never contain confidential or customer-specific information.
 - An HMIS frontend change needs a second, linked PR in hmis-warehouse, deployed at
   about the same time.
 - Help has two presentations to build and keep consistent, Warehouse pages and
   HMIS components.
-
-### Neutral
-
-- Two help systems coexist until every installation has switched and the old one
-  is removed.
 
 ## Alternatives Considered
 
@@ -166,5 +140,5 @@ form fields to entries, and removing the old help system, are outside this decis
 
 ## Additional Info
 
-- The entry format, frontmatter fields, and validation rules are left to the
-  implementation. `docs/features/warehouse/kb.md` will cover markdown formatting.
+- [Knowledge Base](../features/warehouse/kb.md): the entry format, authoring rules, and
+  how entries are looked up
