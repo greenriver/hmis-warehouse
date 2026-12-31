@@ -54,6 +54,12 @@ RSpec.describe 'Knowledge base pages', type: :request do
     File.write(path, "#{fields.deep_stringify_keys.to_yaml}---\n")
   end
 
+  def write_file(path, content)
+    full_path = File.join(@root, path)
+    FileUtils.mkdir_p(File.dirname(full_path))
+    File.binwrite(full_path, content)
+  end
+
   def page
     Nokogiri::HTML(response.body)
   end
@@ -67,6 +73,15 @@ RSpec.describe 'Knowledge base pages', type: :request do
       ['/kb', '/kb/reports', '/kb/reports/overview'].each do |path|
         expect_unauthenticated_warehouse_request { get(path) }
       end
+    end
+
+    it 'requires login for an image' do
+      write_file('reports/images/form.png', 'image data')
+
+      get '/kb/reports/images/form.png'
+
+      expect(response).not_to be_successful
+      expect(response.body).not_to include('image data')
     end
 
     it 'returns the user to the page after login', :devise_only do
@@ -160,11 +175,28 @@ RSpec.describe 'Knowledge base pages', type: :request do
       expect(Nokogiri::HTML(response.body).css('.kb-page .alert')).to be_empty
     end
 
+    it 'shows an image in an entry and serves its file, without logging the image as activity' do
+      image_data = "\x89PNG\r\n".b
+      write_file('reports/images/form.png', image_data)
+      write_entry('reports/filters', title: 'Filters', summary: 'Using filters', body: '![The form](images/form.png)')
+
+      get '/kb/reports/filters'
+      image_url = page.at_css('.kb-entry__body img')['src']
+      expect { get(image_url) }.not_to change(ActivityLog, :count)
+
+      expect(response).to have_http_status(:ok)
+      expect(response.media_type).to eq('image/png')
+      expect(response.headers['Content-Disposition']).to start_with('inline')
+      expect(response.body.b).to eq(image_data)
+    end
+
     # One request per example: the test sign-in doesn't outlast a request that raises
     {
       '/kb/unknown' => 'an unknown category',
       '/kb/reports/unknown' => 'an unknown entry',
       '/kb/reports/overview.json' => 'an entry with a format',
+      '/kb/reports/images/missing.png' => 'an unknown image',
+      '/kb/..%2F..%2Fpublic/logo.png' => 'an image outside kb/',
       '/kb/reports/exports' => 'a subfolder',
       '/kb/reports/hud' => 'a subfolder with an index.md',
       '/kb/reports/index' => 'an index.md',

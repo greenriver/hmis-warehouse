@@ -30,6 +30,9 @@ class Kb::ContentValidator
   # `file` is nil when the file can't be parsed, and `error` says why
   ParseResult = Struct.new(:file, :error, keyword_init: true)
 
+  # An image in an entry's body. `target` is the path as written, and `description` is the text in brackets.
+  Image = Struct.new(:target, :description, keyword_init: true)
+
   # Collects the parts of an entry's body to check. SafeUserMarkdown leaves links it considers unsafe as plain
   # text, which includes relative links, so they can't be found in its output.
   class ContentCollector < Redcarpet::Render::HTML
@@ -54,8 +57,8 @@ class Kb::ContentValidator
       quote.to_s
     end
 
-    def image(target, _title, _alt_text)
-      @images << target.to_s
+    def image(target, _title, alt_text)
+      @images << Image.new(target: target.to_s, description: alt_text.to_s)
       ''
     end
 
@@ -100,18 +103,28 @@ class Kb::ContentValidator
   end
 
   def file_errors(path)
-    return ['only .md files are supported'] unless path.end_with?('.md')
+    return name_errors(path) if Kb::EntryImage.image_path?(path)
+    return ["only .md files and images (#{image_extensions}, in lowercase) are supported"] unless path.end_with?('.md')
 
     path_errors(path) + content_errors(path)
   end
 
+  def image_extensions
+    Kb::EntryImage::CONTENT_TYPES.keys.join(', ')
+  end
+
+  # Checks the name of the file, without its extension, and of each folder it is in
+  def name_errors(path)
+    names = path.delete_suffix(File.extname(path)).split('/')
+    bad_names = names.grep_v(NAME_FORMAT)
+    bad_names.map { |bad_name| "name `#{bad_name}` can use only lowercase letters, numbers and hyphens" }
+  end
+
   def path_errors(path)
     slug = path.delete_suffix('.md')
-    *folders, name = slug.split('/')
-    bad_names = [*folders, name].grep_v(NAME_FORMAT)
 
-    errors = bad_names.map { |bad_name| "name `#{bad_name}` can use only lowercase letters, numbers and hyphens" }
-    errors << 'must be in a folder, not directly in kb/' if folders.empty?
+    errors = name_errors(path)
+    errors << 'must be in a folder, not directly in kb/' unless slug.include?('/')
     errors << "has the same path as the category `#{slug}/`" if folder_paths.include?(slug)
     errors
   end
@@ -253,9 +266,9 @@ class Kb::ContentValidator
     markdown = Redcarpet::Markdown.new(collector, SafeUserMarkdown::MARKDOWN_EXTENSIONS)
     html = markdown.render(file.body)
 
-    image_errors = collector.images.map { |target| "image `#{target}`: images are not supported" }
     callout_errors = collector.callouts.compact.filter_map(&:error)
     entry = file.to_entry
+    image_errors = collector.images.flat_map { |image| errors_for_image(image, entry) }
     link_errors = collector.links.filter_map { |target| link_error(target, entry) }
     link_errors +
       image_errors +
@@ -285,6 +298,16 @@ class Kb::ContentValidator
 
   def undefined_reference_errors(html)
     html.scan(UNDEFINED_REFERENCE).map { |link| "link `#{CGI.unescapeHTML(link)}`: its reference is not defined" }
+  end
+
+  def errors_for_image(image, entry)
+    return ['image has no path'] if image.target.blank?
+
+    image_path = Kb::EntryImage.resolve(image.target, from_slug: entry.slug, image_paths: image_paths)
+    errors = []
+    errors << "image `#{image.target}`: no image in #{@root.basename}/ has this path (use a path relative to the entry)" unless image_path
+    errors << "image `#{image.target}`: needs a description in the brackets, for readers who can't see it" if image.description.blank?
+    errors
   end
 
   def link_error(target, entry)
@@ -333,6 +356,11 @@ class Kb::ContentValidator
       entry_paths = parse_results.keys.reject { |path| Kb::EntryFile.index?(path) }
       entry_paths.to_set { |path| path.delete_suffix('.md') }
     end
+  end
+
+  # The paths that entries can show images from
+  def image_paths
+    @image_paths ||= paths.select { |path| Kb::EntryImage.image_path?(path) }.to_set
   end
 
   # The path of every folder that contains a .md file, directly or in a subfolder

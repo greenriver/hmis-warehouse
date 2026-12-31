@@ -6,8 +6,8 @@ portals:
   - hmis
 ---
 
-A CoC brings together service providers, local government and others in its area. It chooses the area's [HMIS](homeless-management-information-system.md), and reports to HUD.
+A CoC is the group organized to carry out the responsibilities in HUD's CoC Program rule. Its members represent organizations across the area, such as homeless assistance and victim service providers, local governments, public housing agencies, school districts, hospitals and law enforcement, along with people who have experienced homelessness. The CoC designates an HMIS Lead, the organization that operates its [HMIS](homeless-management-information-system.md) on its behalf.
 
-HUD gives each CoC a code. Every project is linked to the code of each CoC it works in, and each enrollment to one of them. In warehouse reports, the **CoC Codes** filter uses these links to decide what to include.
+HUD assigns a CoC code to each Continuum of Care. Every project has records indicating the CoC or CoCs where it operates, and each enrollment is assigned one CoC code. In warehouse reports, the **CoC Codes** filter limits which enrollments are included.
 
-CoC is also the name of a HUD program that pays for housing and services. A "CoC-funded" project gets money from that program. A project can be part of a CoC's area without it.
+Projects funded by HUD's CoC Program are often called "CoC-funded". A project can be part of a CoC and participate in the CoC's HMIS without being funded by the CoC Program.

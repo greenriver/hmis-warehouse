@@ -7,7 +7,7 @@
 # frozen_string_literal: true
 
 module HmisCsvFixtures
-  def import_hmis_csv_fixture(
+  def import_hmis_csv_fixture( # rubocop:disable Metrics/ParameterLists
     file_path,
     data_source: nil,
     version: 'AutoMigrate',
@@ -17,7 +17,8 @@ module HmisCsvFixtures
     skip_location_cleanup: false,
     deidentified: nil,
     dry_run: false,
-    stop_version: nil # allow setting the stop version for testing a specific importer version
+    stop_version: nil, # allow setting the stop version for testing a specific importer version
+    active_job: nil
   )
     unless data_source
       data_source = GrdaWarehouse::DataSource.where(
@@ -55,6 +56,7 @@ module HmisCsvFixtures
         raise "Unsupported CSV version #{version}"
       end
 
+      importer.active_job = active_job
       # puts "Starting import: #{Time.now}"
       importer.import!
     ensure

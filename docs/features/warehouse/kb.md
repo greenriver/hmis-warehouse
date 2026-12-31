@@ -4,9 +4,9 @@ sources:
   - app/controllers/kb/entries_controller.rb
   - app/models/kb/callout.rb
   - app/models/kb/content_validator.rb
+  - app/models/kb/entry_image.rb
   - app/models/kb/entry_link.rb
   - app/models/kb/entry_search.rb
-  - app/models/kb/glossary_report.rb
   - app/models/kb/installation_features.rb
   - app/models/kb/library.rb
   - app/models/kb/visibility.rb
@@ -20,11 +20,13 @@ sources:
 
 Knowledge base (KB) entries are user help, written as markdown files in `kb/` and read through `Kb::Library`. The warehouse shows them at `/kb`, and the HMIS GraphQL API serves them to `hmis-frontend`. The HMIS screens live in that repo and aren't covered here.
 
-Entries live in the repo so that help changes in the same PR as the code it describes. [ADR 0010](../../adr/0010-in-app-knowledge-base.md) records that decision, which is still proposed.
+Entries live in the repo so that help changes in the same PR as the code it describes. [ADR 0010](../../adr/0010-in-app-knowledge-base.md) records that decision.
 
 The repo is public. Entries must not contain confidential or customer-specific information.
 
 ## Writing an entry
+
+This section covers the format. [Writing KB Entries](../writing-kb-entries.md) covers what an entry says: its reader, type, sources and voice.
 
 Start from an existing entry, such as `kb/enrollments/assessments/exit-assessment.md`. An entry's slug is its path inside `kb/` without `.md`, so that one is `enrollments/assessments/exit-assessment`. Folders are categories.
 
@@ -82,15 +84,15 @@ An `index.md` gives its folder a title and summary for the help pages, as in `kb
 | Field | Required | Purpose |
 |---|---|---|
 | `title` | Yes | Heading shown on the page, in lists and in popovers |
-| `summary` | Yes | Plain-text answer to "what is this?", shown under the title, in lists and in popovers. Don't repeat it at the start of the body |
+| `summary` | Yes | Plain text shown under the title, in lists and in popovers. Don't repeat it at the start of the body. [Writing KB Entries](../writing-kb-entries.md#workflow-or-concept) covers what it says |
 | `portals` | Yes | The apps whose readers the entry is for: `warehouse`, `hmis`, or both |
-| `requires_features` | No | Features the installation must have turned on, all of them: `hmis`, `hmis_ce`, `access_controls` (any active user uses access controls), `cas` |
+| `requires_features` | No | Features the installation must have turned on, all of them, by their names in `Kb::InstallationFeatures::CHECKS`. `access_controls` is on when any active user uses access controls |
 | `topics` | No | Help topics the entry covers. See [Topics](#topics) |
 | `sources` | No | Warehouse code files the entry describes, as paths from the repo root |
 
 Quote any value that contains a colon and a space, or a space and a `#`. YAML reads an unquoted `#` after a space as the start of a comment.
 
-`portals` is separate from `requires_features` because an installation can run both apps, and most HMIS users don't use the warehouse. A warehouse article isn't relevant to them even when its features are on. An article about the HMIS admin pages is for `warehouse`, because the warehouse serves those pages.
+`portals` is separate from `requires_features` because an installation can run both apps, and most HMIS users don't use the warehouse. A warehouse article isn't relevant to them even when its features are on. [Writing KB Entries](../writing-kb-entries.md#who-the-reader-is) covers which to choose, including for the HMIS admin pages.
 
 A PR that changes a file in `sources` gets a comment naming the entry, from the same check that covers `sources` in `docs/`. [Writing Feature Docs](../writing-feature-docs.md#sources-frontmatter) explains which files to list.
 
@@ -108,7 +110,7 @@ A slug identifies an entry, and a topic identifies what a page is about. Pages f
 
 - A top-level list needs a blank line before it.
 - A nested list is indented four spaces, with no blank line before it.
-- Code fences, raw HTML and images aren't supported.
+- Code fences and raw HTML aren't supported.
 
 A callout sets a short note apart from the text. It uses [GitHub's syntax](https://docs.github.com/en/get-started/writing-on-github/getting-started-with-writing-and-formatting-on-github/basic-writing-and-formatting-syntax#alerts), so it also shows as a callout when browsing the repo:
 
@@ -125,17 +127,26 @@ Use `[!NOTE]` for something easy to miss, and `[!WARNING]` for something that ca
 |---|---|
 | `../clients/duplicate-clients.md` | Another entry, by its file path relative to this one |
 | `/admin/roles` | A warehouse page, by a plain path with no record ID, query or `#`. Only in entries for `warehouse` alone |
-| `https://…`, `http://…`, `ftp://…`, `mailto:…` | An external address, which isn't checked |
+| `https://…`, `http://…`, `mailto:…` | An external address, which isn't checked |
 
-Not every reader can open every warehouse page, so say what permission is needed. HMIS users may not have a warehouse login, so an entry for both apps gives menu directions instead, or is split into two entries.
+Not every reader can open every warehouse page, so say what permission is needed. HMIS users may not have a warehouse login, so an entry for both apps doesn't link to warehouse pages or describe them. [Writing KB Entries](../writing-kb-entries.md#entries-shared-by-both-apps) covers where that material goes.
 
 #### Glossary links
 
 Link a glossary term at its first helpful use in the body text, once per entry, and only when the definition helps with that page. Don't link it in a heading, a UI label or a routine use of "HMIS", which usually means Open Path HMIS.
 
-A glossary entry defines its term and can link to a task where the reader uses it, such as changing the head of household. How one report calculates the term belongs in that report's entry. A glossary entry listed in HMIS doesn't link to a warehouse-only entry, because most HMIS users don't use the warehouse. CI doesn't check this.
+### Images
 
-`rails kb:glossary_report` suggests where links or definitions may be missing. It matches the wording of glossary titles, not variants such as "chronically homeless". The report is advisory: many of its suggestions need no change, and CI doesn't check them.
+An image is a file in `kb/`, in the same PR as the entry that shows it. The entry refers to it by a path relative to its own file, so it also shows when browsing the repo:
+
+```markdown
+![The exit form with the destination field open](images/exit-form.png)
+```
+
+- Name the file and its folders with only lowercase letters, numbers and hyphens, as for entries. Rename a screenshot such as `Screenshot (1).png`, because spaces and parentheses can break the image's path or put part of it in search.
+- `Kb::EntryImage::CONTENT_TYPES` lists the supported types. Extensions must be lowercase. SVG is left out because it can contain scripts, which run when the file is opened directly.
+- The text in brackets describes the image for readers who can't see it. Search finds it, but not the file's path.
+- The repo is public, so a screenshot must never show real client data or anything customer-specific.
 
 ## Which entries each app lists
 
@@ -149,6 +160,8 @@ These are relevance rules, not access control. Any logged-in user of either app 
 ## How entries are read
 
 The help pages, the Support menu and the HMIS API look up entries only through `Kb::Library`. Going through one layer leaves room to override entries by slug for one installation without changing the callers.
+
+Files are parsed once per process, because `kb/` only changes on deploy. Development reads them again on each request, so edits show without a restart. Whether an entry is listed is still checked on every call.
 
 `Kb::EntrySearch` searches with Postgres full-text search and has no index. Each search sends the entries' text to Postgres, so the files stay the only copy and a deploy has nothing to sync.
 
@@ -175,9 +188,14 @@ end
 
 `spec/controllers/concerns/kb/page_topics_spec.rb` fails when a controller names a topic that no entry for `warehouse` covers. It reads string literals from the source, so a topic worked out at runtime needs its own request spec.
 
-## Turning on the Support menu links
+## Replacing the old Warehouse help
 
-Setting the `AppConfigProperty` key `kb/help_link_enabled` to the JSON boolean `true` switches an installation's Support menu to the KB. The menu then has a Knowledge Base link on every page and a Suggested group for the page's topics, and ignores `helps` records (`GrdaWarehouse::Help`). It is off by default. The `/kb` pages work either way.
+The Support menu shows either the old help or the KB, never both. The `AppConfigProperty` key `kb/help_link_enabled` decides which:
+
+- **Off (the default):** the menu links to `helps` records (`GrdaWarehouse::Help`) and doesn't mention the KB.
+- **On (the JSON boolean `true`):** the menu has a Knowledge Base link on every page and a Suggested group for the page's topics. It ignores `helps` records.
+
+The flag controls only the Support menu. Either way, the `/kb` pages open by direct link, and the "Getting Started" links in the warehouse and HMIS admin "Access" menus open KB entries.
 
 Before turning the flag on for an installation, check each page with a stock `helps` link, listed in `GrdaWarehouse::Help.active_defaults`. Each needs either a topic with an entry, or a decision that it doesn't need one. Otherwise the page loses its link to specific help, and its menu offers only `/kb`.
 
@@ -186,4 +204,5 @@ Before turning the flag on for an installation, check each page with a stock `he
 - [HMIS GraphQL](../hmis/hmis-graphql.md): the API that serves entries to HMIS, and its checked-in schema
 - [ADR 0010](../../adr/0010-in-app-knowledge-base.md): why help lives in the repo, and the alternatives considered
 - [App Config Property](app-config-property.md): the key-value store that holds the Support menu flag
+- [Writing KB Entries](../writing-kb-entries.md): what an entry says and how
 - [Writing Feature Docs](../writing-feature-docs.md): the `sources` rules shared with `docs/`
