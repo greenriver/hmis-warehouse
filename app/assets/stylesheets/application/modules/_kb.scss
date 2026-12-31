@@ -83,6 +83,13 @@
     margin-bottom: 0;
   }
 
+  // Screenshots are often wider than the page, and their white edges need an outline
+  img {
+    max-width: 100%;
+    height: auto;
+    border: 1px solid var(--gray-025);
+  }
+
   code {
     padding: 0.1rem 0.3rem;
     border-radius: 3px;

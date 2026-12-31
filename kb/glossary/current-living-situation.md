@@ -6,11 +6,13 @@ portals:
   - hmis
 ---
 
-A client can have many of these records in one enrollment, each with its own date. Together they show how the client's situation changed. The [prior living situation](prior-living-situation.md) is different: it is recorded once, for the night before the client entered the project.
+A client can have many CLS records. Each one includes a date indicating when it was true, and is connected to one enrollment. An enrollment may have any number of CLS records. Together they show how the client's situation changed over time.
 
-Which projects record it depends on the type of project and its funding. For example:
+CLS records collect similar information to [prior living situation](prior-living-situation.md), but prior living situation is recorded once per enrollment, for the night before the client entered the project.
 
-- **Street outreach** projects record one each time they are in contact with the client. HUD's reports count these records as contacts.
-- **[Coordinated entry](coordinated-entry.md)** projects record one at entry, with each coordinated entry event, when the situation changes, and when there hasn't been one for a while.
+Which projects record CLS depends on the type of project and its funding. For example:
 
-For the steps in HMIS, see [Record a current living situation](../enrollments/current-living-situations.md).
+- **Street outreach** projects are required to record a CLS each time they are in contact with the client.
+- **[Coordinated entry](coordinated-entry.md)** projects record one at entry, with each coordinated entry event, when the client's situation changes, and when none has been recorded for a length of time set by the community.
+
+See [Record a current living situation](../enrollments/current-living-situations.md) for how to collect CLS in HMIS.

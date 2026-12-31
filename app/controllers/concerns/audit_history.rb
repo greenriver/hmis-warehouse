@@ -104,7 +104,7 @@ module AuditHistory
           item.entity_display_name,
           item.event.titleize,
           changes_text,
-        ]
+        ].map { |cell| SpreadsheetSafe.text(cell) }
       end
     end
   end

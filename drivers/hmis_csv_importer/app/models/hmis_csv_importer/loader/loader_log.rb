@@ -12,6 +12,7 @@ module HmisCsvImporter::Loader
     include ActionView::Helpers::DateHelper
 
     self.table_name = 'hmis_csv_loader_logs'
+    belongs_to :importer_log, class_name: 'HmisCsvImporter::Importer::ImporterLog', optional: true
     has_many :load_errors
     has_many :row_processing_notes
 

@@ -34,7 +34,7 @@ module Importers::HmisAutoMigrate
 
     def import!
       pre_process
-      @importer = upload_zip_class.new(
+      uploaded_zip = upload_zip_class.new(
         upload_id: @upload.id,
         data_source_id: @data_source_id,
         deidentified: @deidentified,
@@ -43,7 +43,9 @@ module Importers::HmisAutoMigrate
         project_cleanup: @project_cleanup,
         stop_version: @stop_version,
         dry_run: @dry_run,
-      ).import!
+      )
+      uploaded_zip.active_job = active_job
+      @importer = uploaded_zip.import!
     end
 
     delegate :loader_log, to: :importer

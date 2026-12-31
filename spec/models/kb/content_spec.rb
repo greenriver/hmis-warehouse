@@ -27,7 +27,12 @@ RSpec.describe 'Knowledge base content', type: :model do
     library = Kb::Library.new(portal: 'warehouse')
 
     library.all.each do |entry|
-      html = Kb::EntryMarkdown.render(entry, slugs: library.slugs, portal: 'warehouse')
+      html = Kb::EntryMarkdown.render(
+        entry,
+        slugs: library.slugs,
+        image_paths: library.image_paths,
+        portal: 'warehouse',
+      )
       expect(html).to be_present, entry.slug
     end
   end

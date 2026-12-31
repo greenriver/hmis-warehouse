@@ -11,7 +11,7 @@
 
     = f.hidden_field "safari_username", value: "nil"
 
-    - request.POST[:user].each do | key, value |
+    - request.POST[:user].except('confirmation_password').each do | key, value |
       - if value.is_a? Array
         - value.each do |item|
           = f.hidden_field key, multiple: true, value: item
@@ -22,7 +22,7 @@
       - else
         = f.hidden_field key, value: value
 
-    - if current_user.confirm_password_for_admin_actions?
+    - if true_user.confirm_password_for_admin_actions?
       .form-inputs
         = f.input "confirmation_password", as: :password, label: 'Confirm your password to grant administrative privileges'
 

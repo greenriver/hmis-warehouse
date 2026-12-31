@@ -56,6 +56,8 @@ class AccessControlUpload < ApplicationRecord
         update(status: IMPORT_COMPLETE)
       end
     end
+    # After the commit, so a request running during the import can't cache the old access again
+    User.clear_cached_permissions
   end
 
   def delete_cached_values!
@@ -294,8 +296,10 @@ class AccessControlUpload < ApplicationRecord
   private def import_user_groups!
     user_groups.values.each do |item|
       group = UserGroup.where(name: item[:name]).first_or_create!
-      user_ids = User.where(email: item[:users]).pluck(:id)
-      group.update!(user_ids: user_ids)
+      users = User.where(email: item[:users]).to_a
+      members = group.users.to_a
+      group.add(users - members)
+      group.remove(members - users)
     end
   end
 

@@ -55,7 +55,7 @@ CAS (database writes and `configs.cas_url`), Superset (Doorkeeper and the Supers
 - Soft-deleted rows are scrubbed too, so restoring a deleted row cannot bring back working credentials.
 - After the secrets are blanked, the rows that drive scheduled work are discarded: the credential types in `DISCARDED_CREDENTIAL_TYPES`, every recurring HMIS export, and every LFTP sync are soft-deleted, and `eccovia_fetches` is emptied. TalentLMS courses with no end date or a future one get yesterday's date. A second run leaves the same values: it reports the same counts for the scrubbed tables and 0 for the discard steps.
 - Secrets are written through the `attr_encrypted` writer, so scrubbed values still decrypt and admin pages that render them do not raise.
-- Data sources get `import_paused`. `delayed_jobs` is emptied. External-form settings in `AppConfigProperty` are pointed at `sandbox.invalid` or removed. `GrdaWarehouse::Config.invalidate_cache` runs afterward.
+- Data sources get `import_paused`. `external_id_types.url_template` is cleared. `delayed_jobs` is emptied. External-form settings in `AppConfigProperty` are pointed at `sandbox.invalid` or removed. The version history of every `AppConfigProperty` is deleted, because versions hold copies of the replaced values. `GrdaWarehouse::Config.invalidate_cache` runs afterward.
 - Health tables are reported as `skipped` when no health database is configured or it has no `import_configs` table. When a health database is configured but cannot be reached, the scrub raises `Refused` before changing anything, because a health database attached later would keep its production Medicaid credentials, which scheduled jobs use.
 
 ## Email

@@ -8,9 +8,48 @@
 
 # The one place the Warehouse and HMIS read help entries from.
 #
-# Entries are parsed once per instance, so use a new instance per request.
+# The files in kb/ are parsed once per process, or once per instance when code reloading is on, so use a
+# new instance per request to see edits in development. Callers must not modify entries, because requests
+# share their strings and arrays.
 class Kb::Library
   DEFAULT_ROOT = Rails.root.join('kb')
+
+  # Every parsed file, including each index.md, by its path inside `root`. Kept for the life of the process
+  # when code reloading is off, because kb/ only changes on deploy. Any other root is always read again.
+  def self.files(root)
+    return read_files(root) unless cacheable?(root)
+
+    @files ||= read_files(root)
+  end
+
+  # The path of every image inside `root`. Kept for as long as `files` is.
+  def self.image_paths(root)
+    return find_image_paths(root) unless cacheable?(root)
+
+    @image_paths ||= find_image_paths(root)
+  end
+
+  def self.cacheable?(root)
+    root == DEFAULT_ROOT && !Rails.application.config.reloading_enabled?
+  end
+  private_class_method :cacheable?
+
+  def self.read_files(root)
+    paths = Dir.glob('**/*.md', base: root).sort
+    files_by_path = paths.to_h do |path|
+      [path, Kb::EntryFile.read(root, path)]
+    rescue Kb::EntryFile::ParseError => e
+      raise Kb::EntryFile::ParseError, "#{path}: #{e.message}"
+    end
+    files_by_path.freeze
+  end
+  private_class_method :read_files
+
+  def self.find_image_paths(root)
+    paths = Dir.glob('**/*', base: root).sort
+    paths.select { |path| Kb::EntryImage.image_path?(path) }.to_set.freeze
+  end
+  private_class_method :find_image_paths
 
   # `portal` is the app the reader is in, such as 'warehouse'. Kb::Visibility uses it to decide what to list.
   def initialize(portal:, root: DEFAULT_ROOT)
@@ -21,8 +60,8 @@ class Kb::Library
   # Every entry, sorted by slug, including those the app doesn't list
   def all
     @all ||= begin
-      entry_paths = paths.reject { |path| Kb::EntryFile.index?(path) }
-      entry_paths.map { |path| read(path).to_entry }
+      entry_files = files.reject { |path, _file| Kb::EntryFile.index?(path) }
+      entry_files.values.map(&:to_entry)
     end
   end
 
@@ -46,6 +85,17 @@ class Kb::Library
   # Every entry's slug, including those the app doesn't list
   def slugs
     all.map(&:slug)
+  end
+
+  # The path inside kb/ of every image, for Kb::EntryImage.resolve
+  def image_paths
+    @image_paths ||= self.class.image_paths(@root)
+  end
+
+  # The file to serve for an image's path inside kb/, or nil if there is no such image. Safe to call with
+  # a path from a request, because only the paths of known images match.
+  def find_image(path)
+    Pathname(@root).join(path) if image_paths.include?(path)
   end
 
   # Returns the entry even when the app doesn't list it. Its required features may be off; check `available?`.
@@ -72,21 +122,16 @@ class Kb::Library
 
   private
 
-  def paths
-    @paths ||= Dir.glob('**/*.md', base: @root).sort
-  end
-
-  def read(path)
-    Kb::EntryFile.read(@root, path)
-  rescue Kb::EntryFile::ParseError => e
-    raise Kb::EntryFile::ParseError, "#{path}: #{e.message}"
+  # Kept per instance too, so that a request reads the folder once even when the class doesn't cache it
+  def files
+    @files ||= self.class.files(@root)
   end
 
   # The frontmatter of each index.md, by its folder's path
   def index_fields
     @index_fields ||= begin
-      index_paths = paths.select { |path| Kb::EntryFile.index?(path) }
-      index_paths.to_h { |path| [File.dirname(path), read(path).frontmatter] }
+      index_files = files.select { |path, _file| Kb::EntryFile.index?(path) }
+      index_files.to_h { |path, file| [File.dirname(path), file.frontmatter] }
     end
   end
 end
