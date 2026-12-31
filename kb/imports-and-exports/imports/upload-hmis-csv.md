@@ -14,36 +14,58 @@ sources:
   - app/views/uploads/index.haml
   - drivers/hmis_csv_importer/app/models/hmis_csv_importer/extensions/grda_warehouse/upload_extension.rb
   - drivers/hmis_csv_importer/app/models/hmis_csv_importer/upload_validity_check.rb
+  - drivers/hmis_csv_importer/app/views/hmis_csv_importer/import_logs/_import_log.haml
 ---
 
 ## Before you start
 
-- You need permission to upload HMIS files, and access to the [data source](../../glossary/data-source.md).
+- You need permission to upload HMIS files and to view projects, for the [data source](../../glossary/data-source.md) itself. Access to only some of its projects or organizations isn't enough.
 - The data source must allow imports. Its page shows this next to **HUD CSV imports**.
-- Export the data from your HMIS as a zip in the HUD HMIS CSV format. It must include at least `Export.csv`, `Organization.csv` and `Project.csv`.
+- Export the data from your HMIS as a zip in the HUD HMIS CSV format, without a password. It must include at least `Export.csv`, `Organization.csv` and `Project.csv`.
+- An import can change or remove data already in the warehouse, as well as add to it. For the projects in the file and the dates that the export covers, records that are missing from the file can be removed. This includes enrollments and their related records, and project records such as funding sources and inventory.
 
 ## Upload the file
 
 1. In the menu, go to **Data**, then **Data Sources**, and open the data source.
 2. Select **Upload HUD HMIS CSV**.
+
+   ![Imports card on a data source's page, with HUD CSV imports allowed and the Upload HUD HMIS CSV button](images/upload-hmis-csv-1.png)
+
 3. Choose the zip file.
 4. To check the import before it overwrites existing warehouse data, turn on **Pause for review?**.
+
+   ![Upload form with a file field, the Pause for review option and the Upload Zip button](images/upload-hmis-csv-2.png)
+
 5. Select **Upload Zip**.
+
+With extra permissions, the form also has one or both of these options, to set before you select **Upload Zip**:
+
+- **Are all of the Client Names in Client.csv blank?** replaces every client's first and last name with a placeholder made from their [Personal ID](../../glossary/client-ids.md).
+- **Limit clients to whitelisted projects?** imports only clients who are already in this data source, or who have an enrollment in the file at an allowed project.
 
 If the file's SourceID matches the data source, the import is queued and you return to the list of uploads.
 
 ## If you're asked to confirm the upload
 
-`Export.csv` contains a SourceID that identifies the HMIS the data came from. The warehouse compares it with the Source ID set on the data source, to catch files uploaded to the wrong place. You see a confirmation screen when:
+`Export.csv` contains a SourceID. HUD requires an export from a continuum-operated HMIS to list the [CoC](../../glossary/continuum-of-care.md) codes of that HMIS in it, including every CoC code selected for the export. Exports from other kinds of database can leave it blank, or use it for something else that the sender and receiver agree on.
+
+The warehouse compares the SourceID in the file with the Source ID set on the data source, to catch files uploaded to the wrong place. You see a confirmation screen when:
 
 - the SourceID in the file is blank or doesn't match
 - the data source has no Source ID set
 - the file is a `.7z` archive that couldn't be read during the upload
 
-Compare the file's details with the data source.
+Check that the file belongs in this data source:
+
+- Compare **Expected SourceID (from the data source)** with **Observed SourceID (from Export.csv)**.
+- Check **Filename**, **SourceName (from Export.csv)** and **Export date range**.
+
+![Confirmation screen with the expected and observed SourceIDs, the pause option and the box for the data source's short name](images/upload-hmis-csv-3.png)
 
 > [!WARNING]
 > Data imported into the wrong data source is hard to remove.
+
+Before you confirm, check whether **Pause for review before overwriting the existing warehouse data** is on.
 
 - **If the file is right,** type the data source's short name and select **Confirm and Import**.
 - **If it isn't,** select **Cancel**. The file stays in the list of uploads as **Not confirmed**, and isn't imported.
@@ -58,6 +80,22 @@ The upload stops with an error when the file can't be read as a zip archive, or 
 
 ## Check the import
 
-The **Completed In** column in the list of uploads shows **processing...**, **failed**, **Paused for review**, or how long the import took. If you have permission to view imports, select it to see the import's details once they're available.
+To open the list of uploads, select **View Uploads** on the data source's page. You only see this button if you also have permission to view imports.
 
-To continue a paused import, open its details and select **Resume Import**.
+The **Completed In** column shows **processing...**, **failed**, **Stopped**, **Paused for review**, **Resuming...**, or how long the import took. If you have permission to view imports, select it to see the import's details once they're available.
+
+![List of uploads with different statuses in the Completed In column](images/upload-hmis-csv-4.png)
+
+An import can pause even if you didn't turn on **Pause for review?**, when the data source is set to pause for too many errors or changes. A paused import hasn't changed the warehouse's data. Its details list the validation flags and errors found in each file. To continue the import, open its details and select **Resume Import**.
+
+![Details of a paused import, with the Resume Import button and the Importer Summary table](images/upload-hmis-csv-5.png)
+
+> [!WARNING]
+> If a later import for the same data source has finished, resuming the paused one can delete records that the later import added. This affects projects that are in both imports, for the dates that the paused import's export covers.
+
+## Stop an import
+
+1. In the list of uploads, select the import's status in the **Completed In** column to open its details, once they're available. You need permission to view imports.
+2. Select **Stop Import**, then confirm.
+
+You can stop an import only until it starts writing to the warehouse. A stopped import leaves the warehouse's data unchanged and can't be resumed. To import the data, upload the file again.
