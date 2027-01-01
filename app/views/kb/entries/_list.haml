@@ -1,0 +1,5 @@
+%ul.kb-list
+  - entries.each do |entry|
+    %li.kb-list__item
+      = link_to entry.title, kb_entry_path(entry.slug), class: 'kb-list__title'
+      .kb-list__summary= entry.summary

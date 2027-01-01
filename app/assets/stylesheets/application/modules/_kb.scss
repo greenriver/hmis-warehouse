@@ -1,0 +1,133 @@
+@import '../helpers';
+
+// The frame shared by all knowledge base pages: the index, categories and entries
+.kb-page {
+  max-width: 48rem;
+  font-size: 1.15rem;
+  line-height: 1.6;
+}
+
+.kb-page__summary {
+  margin-bottom: 2rem;
+  padding-bottom: 1.5rem;
+  border-bottom: 1px solid var(--gray-025);
+  color: var(--gray-065);
+  font-size: 1.3rem;
+  line-height: 1.5;
+}
+
+.kb-page__section {
+  margin-top: 2.5rem;
+
+  // Nested subcategories
+  .kb-page__section {
+    margin-top: 1.75rem;
+  }
+}
+
+// Links to entries, each with a summary
+.kb-list {
+  margin-bottom: 0;
+  padding-left: 0;
+  list-style: none;
+}
+
+.kb-list__item {
+  margin-bottom: 1.25rem;
+}
+
+.kb-list__title {
+  font-weight: bold;
+}
+
+.kb-list__summary {
+  color: var(--gray-065);
+}
+
+// An entry's body is rendered from markdown, so elements are styled by tag
+.kb-entry__body {
+  h2 {
+    margin-top: 2.5rem;
+    margin-bottom: 0.75rem;
+  }
+
+  h3 {
+    margin-top: 1.75rem;
+    margin-bottom: 0.5rem;
+  }
+
+  > :first-child {
+    margin-top: 0;
+  }
+
+  p,
+  ul,
+  ol,
+  .table {
+    margin-bottom: 1.25rem;
+  }
+
+  ul,
+  ol {
+    padding-left: 1.75rem;
+  }
+
+  li {
+    margin-bottom: 0.5rem;
+  }
+
+  // Nested lists
+  li > ul,
+  li > ol {
+    margin-top: 0.5rem;
+    margin-bottom: 0;
+  }
+
+  // Screenshots are often wider than the page, and their white edges need an outline
+  img {
+    max-width: 100%;
+    height: auto;
+    border: 1px solid var(--gray-025);
+  }
+
+  code {
+    padding: 0.1rem 0.3rem;
+    border-radius: 3px;
+    background-color: var(--gray-015);
+    color: inherit;
+  }
+
+  .table {
+    font-size: inherit;
+
+    th {
+      background-color: var(--gray-015);
+    }
+
+    th,
+    td {
+      padding: 0.6rem 0.9rem;
+    }
+  }
+}
+
+.kb-callout {
+  margin-bottom: 1.25rem;
+  padding: 1rem 1.25rem;
+  border-left: 4px solid var(--brand-primary);
+  background-color: var(--brand-primary-llll);
+
+  > :last-child {
+    margin-bottom: 0;
+  }
+}
+
+.kb-callout--warning {
+  border-left-color: var(--brand-warning);
+  background-color: var(--brand-warning-l-desaturated);
+}
+
+.kb-entry__body .kb-callout__label {
+  margin-bottom: 0.25rem;
+  font-weight: bold;
+}

@@ -65,53 +65,10 @@ RSpec.feature 'Popovers', type: :rails_system do
     end
   end
 
-  describe 'focus-triggered popover with HTML content', js: true do
-    let!(:role) { create(:role, can_edit_roles: true) }
-
-    before do
-      setup_access_control(user, role, collection)
-      sign_in_user(user)
-    end
-
-    it 'renders the link in the access control popover' do
-      visit admin_access_overviews_path
-
-      click_link 'access control'
-
-      expect(page).to have_css('.popover.access-overview-popover')
-      within('.popover') do
-        expect(page).to have_css('.popover-header', text: 'Access Control')
-        expect(page).to have_link('Manage Access Controls', href: admin_access_controls_path)
-      end
-    end
-  end
-
-  describe 'focus trigger', js: true do
-    let!(:role) { create(:role, can_edit_roles: true) }
-
-    before do
-      setup_access_control(user, role, collection)
-      sign_in_user(user)
-    end
-
-    it 'opens when the element is focused and closes when focus moves away' do
-      visit admin_access_overviews_path
-
-      page.execute_script("document.querySelector('a[data-bs-toggle=\"popover\"]').focus()")
-      expect(page).to have_css('.popover .popover-header', text: 'Access Control')
-
-      page.execute_script('document.activeElement.blur()')
-      expect(page).to have_no_css('.popover')
-    end
-  end
-
   describe 'triggers added after page load', js: true do
-    let!(:role) { create(:role, can_edit_roles: true) }
-
     before do
-      setup_access_control(user, role, collection)
       sign_in_user(user)
-      visit admin_access_overviews_path
+      visit kb_path
     end
 
     # No page renders these attribute combinations, so the triggers are injected into a real page.
@@ -148,6 +105,24 @@ RSpec.feature 'Popovers', type: :rails_system do
       find('#click-trigger').click
 
       expect(page).to have_css('.popover table td', text: 'Zzclickcell')
+    end
+
+    it 'opens a focus trigger on focus, renders its link and closes when focus moves away' do
+      add_trigger(
+        'focus-trigger',
+        'data-bs-trigger' => 'focus',
+        'data-bs-html' => 'true',
+        'data-bs-custom-class' => 'zz-custom-popover',
+        'data-bs-title' => 'Focus title',
+        'data-bs-content' => %(<p>Zzfocusbody</p><a href="#{kb_path}">Zzfocuslink</a>),
+      )
+
+      page.execute_script("document.querySelector('#focus-trigger').focus()")
+      expect(page).to have_css('.popover.zz-custom-popover .popover-header', text: 'Focus title')
+      within('.popover') { expect(page).to have_link('Zzfocuslink', href: kb_path) }
+
+      page.execute_script('document.activeElement.blur()')
+      expect(page).to have_no_css('.popover')
     end
 
     it 'opens a hover trigger on hover and closes it when the pointer leaves' do

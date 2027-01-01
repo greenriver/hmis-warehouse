@@ -77,7 +77,7 @@ OpenPath::Application.routes.draw do
     delete 'hmis/logout', to: 'hmis/idp/sessions#destroy', as: 'destroy_hmis_user_session', defaults: { format: :json } unless AuthMethod.devise?
 
     namespace :hmis_admin do
-      resources :access_overviews, only: [:index]
+      get 'access_overviews', to: redirect('/kb/administration/access/hmis-access-controls') # links to the page this help replaced
       resources :roles do
         resource :audit, only: :show, controller: 'role_audits' do
           get :export, on: :member

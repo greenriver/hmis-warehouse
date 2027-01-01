@@ -199,7 +199,6 @@ HMIS permissions are administered from the warehouse UI under `HmisAdmin::` cont
 | `HmisAdmin::GroupsController` | Collections and their entities |
 | `HmisAdmin::UserGroupsController` | UserGroups and membership |
 | `HmisAdmin::AccessControlsController` | AccessControl records |
-| `HmisAdmin::AccessOverviewsController` | Read-only view of who has access to what |
 | `HmisAdmin::ProjectGroupsController` | HMIS Project Groups |
 
 Roles, Collections, UserGroups, and AccessControls are versioned with `paper_trail` and implement `describe_changes`, which powers the `*_audits_controller` history views.
