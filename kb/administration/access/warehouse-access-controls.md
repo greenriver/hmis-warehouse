@@ -48,9 +48,15 @@ Each collection has one type, which decides what it can hold:
 
 You need permission to edit users, roles and collections. The pages in these steps are also in the menu, under **Warehouse Admin**, then **Access**.
 
-1. In [Roles & Permissions](/admin/roles), create or choose a role with the permissions people need.
+1. In [Roles & Permissions](/admin/roles), choose a role, or select **Add Role** to create one. Under **Show/Hide Roles**, turn on the toggle next to the role to see its permissions. Open a category, such as **Cohorts**, and select the permissions people need, then select **Save Changes**.
+
+   ![Roles page with one role turned on under Show/Hide Roles, its Cohorts category open and the Save Changes button showing](images/warehouse-access-controls-1.png)
+
 2. In [User Groups](/admin/user_groups), create or choose a group and add the users. Manage their accounts in [Users](/admin/users).
-3. In [Collections](/admin/collections), create or choose a collection of the type you need, then add its items.
+3. In [Collections](/admin/collections), open a collection, or select **Add a Collection** to create one of the type you need. On the collection's page, select **Add / Remove** for the kind of item you want to add. Choose the items, then select **Save**.
+
+   ![Page of a Projects collection, with an Add / Remove button for each of data sources, organizations, project groups, CoC codes and projects](images/warehouse-access-controls-2.png)
+
 4. In [Access Controls](/admin/access_controls), select **Create a new Access Control** and choose the role, collection and user group.
 
 To set up many at once, upload an Excel file on the [access control import page](/admin/acl_imports). It has a sample file to start from. You can review the changes before you complete the import.
