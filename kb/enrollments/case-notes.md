@@ -7,6 +7,8 @@ requires_features:
   - hmis
 topics:
   - case-notes
+search_terms:
+  - progress notes
 sources:
   - drivers/hmis/app/models/hmis/auth_policies/hmis_client_policy.rb
   - drivers/hmis/app/models/hmis/hud/custom_case_note.rb

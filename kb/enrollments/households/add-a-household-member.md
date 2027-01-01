@@ -8,6 +8,11 @@ requires_features:
 topics:
   - household-members
   - enrolling-clients
+search_terms:
+  - family
+  - spouse
+  - child
+  - newborn
 sources:
   - drivers/hmis/app/graphql/mutations/join_household.rb
   - drivers/hmis/app/models/hmis/hud/validators/enrollment_validator.rb

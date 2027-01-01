@@ -7,6 +7,8 @@ requires_features:
   - hmis
 topics:
   - client-details
+search_terms:
+  - register
 sources:
   - drivers/hmis/app/models/hmis/hud/processors/client_processor.rb
   - drivers/hmis/app/models/hmis/hud/validators/client_validator.rb

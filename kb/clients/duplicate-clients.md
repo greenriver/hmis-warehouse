@@ -5,6 +5,9 @@ portals:
   - warehouse
 topics:
   - duplicate-clients
+search_terms:
+  - deduplicate
+  - unmerge
 sources:
   - app/controllers/client_matches_controller.rb
   - app/models/grda_warehouse/client_match.rb

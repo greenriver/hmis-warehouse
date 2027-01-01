@@ -8,6 +8,9 @@ requires_features:
 topics:
   - hud-assessments
   - enrolling-clients
+search_terms:
+  - admission
+  - program
 sources:
   - drivers/hmis/app/graphql/mutations/submit_assessment.rb
   - drivers/hmis/app/graphql/mutations/submit_household_assessments.rb

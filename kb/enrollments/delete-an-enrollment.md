@@ -7,6 +7,8 @@ requires_features:
   - hmis
 topics:
   - enrollment-details
+search_terms:
+  - cancel
 sources:
   - drivers/hmis/app/graphql/mutations/delete_assessment.rb
   - drivers/hmis/app/graphql/mutations/delete_enrollment.rb

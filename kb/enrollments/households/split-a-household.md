@@ -7,6 +7,8 @@ requires_features:
   - hmis
 topics:
   - household-members
+search_terms:
+  - remove from household
 sources:
   - drivers/hmis/app/graphql/mutations/split_household.rb
   - drivers/hmis/app/models/hmis/auth_policies/hmis_enrollment_policy.rb

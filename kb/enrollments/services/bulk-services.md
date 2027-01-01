@@ -7,6 +7,9 @@ requires_features:
   - hmis
 topics:
   - recording-services
+search_terms:
+  - multiple clients
+  - attendance
 sources:
   - drivers/hmis/app/graphql/mutations/bulk_assign_service.rb
   - drivers/hmis/app/graphql/mutations/bulk_remove_service.rb

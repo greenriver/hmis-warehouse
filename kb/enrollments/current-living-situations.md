@@ -7,6 +7,9 @@ requires_features:
   - hmis
 topics:
   - current-living-situations
+search_terms:
+  - outreach contact
+  - encounter
 sources:
   - drivers/hmis/app/models/hmis/reminders/reminder_generator.rb
   - drivers/hmis/lib/form_data/default/records/current_living_situation.json

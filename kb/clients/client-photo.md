@@ -7,6 +7,8 @@ requires_features:
   - hmis
 topics:
   - client-details
+search_terms:
+  - picture
 sources:
   - drivers/hmis/app/graphql/mutations/update_client_image.rb
   - drivers/hmis/app/models/hmis/auth_policies/hmis_client_policy.rb

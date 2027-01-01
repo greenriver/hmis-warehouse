@@ -7,6 +7,9 @@ requires_features:
   - hmis
 topics:
   - enrollment-details
+search_terms:
+  - correct
+  - wrong date
 sources:
   - drivers/hmis/app/graphql/types/hmis_schema/enrollment.rb
   - drivers/hmis/app/models/hmis/hud/validators/enrollment_validator.rb

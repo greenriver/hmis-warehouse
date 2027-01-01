@@ -7,6 +7,9 @@ requires_features:
   - hmis
 topics:
   - client-files
+search_terms:
+  - scan
+  - paperwork
 sources:
   - drivers/hmis/app/models/hmis/auth_policies/hmis_file_policy.rb
   - drivers/hmis/app/models/hmis/file.rb

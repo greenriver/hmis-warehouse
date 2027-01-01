@@ -7,6 +7,8 @@ requires_features:
   - hmis
 topics:
   - finding-clients
+search_terms:
+  - look up
 sources:
   - drivers/hmis/app/models/hmis/auth_policies/hmis_client_policy.rb
   - drivers/hmis/app/models/hmis/hud/client.rb

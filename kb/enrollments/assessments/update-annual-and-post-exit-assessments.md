@@ -7,6 +7,8 @@ requires_features:
   - hmis
 topics:
   - hud-assessments
+search_terms:
+  - reassessment
 sources:
   - drivers/hmis/app/models/hmis/enrollment_assessment_eligibility_list.rb
   - drivers/hmis/app/models/hmis/reminders/reminder_generator.rb

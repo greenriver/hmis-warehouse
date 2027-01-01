@@ -7,6 +7,8 @@ requires_features:
   - hmis
 topics:
   - audit-history
+search_terms:
+  - audit log
 sources:
   - drivers/hmis/app/graphql/types/base_audit_event.rb
   - drivers/hmis/app/graphql/types/hmis_schema/client.rb

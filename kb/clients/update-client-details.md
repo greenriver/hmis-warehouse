@@ -7,6 +7,12 @@ requires_features:
   - hmis
 topics:
   - client-details
+search_terms:
+  - address
+  - phone number
+  - email
+  - race
+  - gender
 sources:
   - drivers/hmis/app/models/hmis/auth_policies/hmis_client_policy.rb
   - drivers/hmis/app/models/hmis/hud/validators/client_validator.rb

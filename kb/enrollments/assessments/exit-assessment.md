@@ -8,6 +8,11 @@ requires_features:
 topics:
   - exits
   - hud-assessments
+search_terms:
+  - discharge
+  - unenroll
+  - terminate
+  - program
 sources:
   - drivers/hmis/app/graphql/mutations/submit_assessment.rb
   - drivers/hmis/app/graphql/mutations/submit_household_assessments.rb

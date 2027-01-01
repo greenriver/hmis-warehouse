@@ -7,6 +7,9 @@ requires_features:
   - hmis
 topics:
   - enrolling-clients
+search_terms:
+  - admit
+  - program
 sources:
   - drivers/hmis/app/models/hmis/hud/enrollment.rb
   - drivers/hmis/app/models/hmis/hud/validators/enrollment_validator.rb

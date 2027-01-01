@@ -7,6 +7,9 @@ requires_features:
   - hmis
 topics:
   - client-alerts
+search_terms:
+  - flag
+  - warning
 sources:
   - drivers/hmis/app/graphql/mutations/create_client_alert.rb
   - drivers/hmis/app/models/hmis/auth_policies/hmis_client_policy.rb
