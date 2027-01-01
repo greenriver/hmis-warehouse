@@ -4,6 +4,8 @@ summary: The HMIS ID, Personal ID and Warehouse ID are different identifiers for
 portals:
   - warehouse
   - hmis
+search_terms:
+  - unique identifier
 sources:
   - app/models/concerns/client_search.rb
   - drivers/hmis/app/models/hmis/hud/client_external_identifier_collection.rb

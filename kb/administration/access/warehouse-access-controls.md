@@ -7,6 +7,9 @@ requires_features:
   - access_controls
 topics:
   - warehouse-access-controls
+search_terms:
+  - ACL
+  - privileges
 sources:
   - app/models/access_control.rb
   - app/models/collection.rb

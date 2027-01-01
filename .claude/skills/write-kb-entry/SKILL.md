@@ -66,8 +66,8 @@ them, follow [references/screenshots.md](references/screenshots.md).
 ## 4. Check and report
 
 Reread the draft once as the reader from step 1, against each rule in "How to write it". Look for questions
-the entry leaves that reader with, and answer those that are in scope. Check that it contains the words they
-would search with. Then check each claim against its source again.
+the entry leaves that reader with, and answer those that are in scope. Check that its text or `search_terms`
+contain the words they would search with. Then check each claim against its source again.
 
 Run `rspec spec/models/kb`, which checks format and links. Don't commit.
 
@@ -99,7 +99,8 @@ empty one:
   you left out of the entry because of it
 - places where the app differs from HUD and it looks intended. List the rest as suspected bugs
 - departures from review suggestions
-- questions the reader would still have, and search words the entry doesn't contain
+- questions the reader would still have, search words you added to `search_terms`, and ones the entry still
+  doesn't contain
 - for a workflow, each screen it crosses, with the screenshot added or suggested, or why it has none. For a
   concept, any screenshot added or suggested, and why
 - for an entry with both portals, anything specific to one app, and the entry it should go in

@@ -4,6 +4,8 @@ summary: Where a client was staying just before they entered a project, such as 
 portals:
   - warehouse
   - hmis
+search_terms:
+  - previous residence
 ---
 
 It is recorded at each project entry, for the head of household and other adults. The answer is where they stayed the night before entry, so it doesn't change during the enrollment. For where a client stays later on, see [Current living situation](current-living-situation.md).

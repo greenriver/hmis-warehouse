@@ -4,6 +4,9 @@ summary: Whether a client has ever served in the U.S. Armed Forces, as defined b
 portals:
   - warehouse
   - hmis
+search_terms:
+  - military
+  - vet
 sources:
   - app/models/concerns/veteran_status_calculator.rb
 ---

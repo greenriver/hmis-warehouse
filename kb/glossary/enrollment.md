@@ -4,6 +4,8 @@ summary: The record of one client's time in one project, from the entry date to 
 portals:
   - warehouse
   - hmis
+search_terms:
+  - program enrollment
 ---
 
 Services, assessments and most other information about a client's time in a project are recorded in the enrollment. Until the client exits, it has no exit date and is called open.

@@ -117,8 +117,10 @@ covers the folder, which is also part of the slug.
 - **Named for the task, term or problem, not the screen.** Menus and button labels change. The exception is an entry
   about one report, which uses the report's name.
 - **In words the reader would search for.** If their word isn't the official term, and it's just as accurate, use
-  it in the title. Otherwise use it in the summary or body, next to the official term. Search doesn't know
-  synonyms. It looks for entries that contain every main word typed, in the title, summary or body.
+  it in the title. Otherwise use it in the summary or body, next to the official term, if it reads naturally
+  there. If it doesn't, add it to [`search_terms`](warehouse/kb.md#frontmatter), which readers don't see. Search
+  doesn't know synonyms. It looks for entries that contain every main word typed, in the title, summary, search
+  terms or body. It does match other forms of a word, such as "exits" and "exiting", so list only one.
 - **Distinct from other entries.** Read the titles and slugs near it. If both apps have the same task, name the
   app: "Search for a client in HMIS".
 - **Likely to last.** Leave out years, versions and words such as "new", unless they are what the entry is about.

@@ -3,6 +3,8 @@ title: Point-in-Time count (PIT)
 summary: A count of the people experiencing homelessness in a CoC's area on a single night, usually in the last 10 days of January, that the CoC reports to HUD.
 portals:
   - warehouse
+search_terms:
+  - street count
 ---
 
 HUD requires each [Continuum of Care](continuum-of-care.md) to do a count at least every two years. It covers two groups:
