@@ -86,6 +86,7 @@ An `index.md` gives its folder a title and summary for the help pages, as in `kb
 | `portals` | Yes | The apps whose readers the entry is for: `warehouse`, `hmis`, or both |
 | `requires_features` | No | Features the installation must have turned on, all of them, by their names in `Kb::InstallationFeatures::CHECKS`. `access_controls` is on when any active user uses access controls |
 | `topics` | No | Help topics the entry covers. See [Topics](#topics) |
+| `search_terms` | No | Words readers search for that don't fit in the entry's text, such as `discharge` for an entry about exits. Search ranks them like the summary. Readers don't see them |
 | `sources` | No | Warehouse code files the entry describes, as paths from the repo root |
 
 Quote any value that contains a colon and a space, or a space and a `#`. YAML reads an unquoted `#` after a space as the start of a comment.

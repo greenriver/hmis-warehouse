@@ -37,17 +37,24 @@ RSpec.describe Kb::Library, type: :model do
   let(:library) { Kb::Library.new(portal: 'warehouse', root: @root) }
 
   it 'reads an entry' do
-    write_entry('enrollments/exits/enrollment-exit', title: 'Exits', summary: 'Leaving', topics: ['exit'])
+    write_entry('enrollments/exits/enrollment-exit', title: 'Exits', summary: 'Leaving', topics: ['exit'], search_terms: ['discharge'])
 
     expect(library.find_by_slug('enrollments/exits/enrollment-exit')).to have_attributes(
       title: 'Exits',
       summary: 'Leaving',
       body: 'The body.',
       topics: ['exit'],
+      search_terms: ['discharge'],
       portals: ['warehouse'],
       folders: ['enrollments', 'exits'],
       available?: true,
     )
+  end
+
+  it 'reads an entry without the optional lists' do
+    write_entry('a/b')
+
+    expect(library.find_by_slug('a/b')).to have_attributes(requires_features: [], topics: [], search_terms: [])
   end
 
   describe 'images' do
@@ -270,6 +277,24 @@ RSpec.describe Kb::Library, type: :model do
       expect(results.last).to eq('a/body')
     end
 
+    it 'finds a search term, ranking it above a match in the body alone' do
+      write_entry('a/body', body: 'You can discharge a client. ' * 10)
+      write_entry('a/other')
+      write_entry('a/term', title: 'Exit a client', search_terms: ['discharge', 'move out'])
+
+      expect(search('discharge')).to eq(['a/term', 'a/body'])
+      expect(search('discharge client')).to eq(['a/term', 'a/body'])
+      expect(search('moving out')).to eq(['a/term'])
+    end
+
+    it 'finds a search term with or without its hyphen' do
+      write_entry('a/hyphen', search_terms: ['check-out'])
+      write_entry('a/space', search_terms: ['check out'])
+
+      expect(search('check-out')).to contain_exactly('a/hyphen', 'a/space')
+      expect(search('check out')).to contain_exactly('a/hyphen', 'a/space')
+    end
+
     it 'finds each word of a pair joined by a slash' do
       write_entry('a/body', body: 'Exit data appears on the CAPER.')
       write_entry('a/title', title: 'APR/CAPER')
@@ -308,6 +333,12 @@ RSpec.describe Kb::Library, type: :model do
       write_entry('a/title', title: 'Duplicate clients')
 
       expect(search('duplciate')).to eq(['a/title'])
+    end
+
+    it 'does not look for similar spellings in search terms' do
+      write_entry('a/term', search_terms: ['discharge'])
+
+      expect(search('dischrage')).to eq([])
     end
 
     it 'does not look for similar spellings of a short query, but still finds exact matches' do

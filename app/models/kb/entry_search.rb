@@ -30,11 +30,11 @@ class Kb::EntrySearch
   # Raw SQL because the entries aren't in a table, so there is no model or Arel table to query.
   ENTRIES_SQL = <<~SQL
     jsonb_to_recordset(:entries::jsonb)
-      AS entries(slug text, title text, summary text, body text)
+      AS entries(slug text, title text, summary text, search_terms text, body text)
   SQL
 
-  # Entries with every word in the title come first, then those with every word in the title and summary
-  # together. The rank only orders entries within those groups, because ts_rank adds up repeated matches,
+  # Entries with every word in the title come first, then those with every word in the title, summary and
+  # search terms together. The rank only orders entries within those groups, because ts_rank adds up repeated matches,
   # so a body that repeats the words can outrank a title.
   #
   # plainto_tsquery requires every word and has no operators, so nothing a user types leaves entries out.
@@ -44,17 +44,21 @@ class Kb::EntrySearch
         entries.slug,
         setweight(to_tsvector('english', entries.title), 'A') AS title,
         setweight(to_tsvector('english', entries.summary), 'B') AS summary,
+        setweight(to_tsvector('english', entries.search_terms), 'B') AS search_terms,
         setweight(to_tsvector('english', entries.body), 'C') AS body
       FROM #{ENTRIES_SQL}
     )
     SELECT documents.slug
     FROM documents
     CROSS JOIN plainto_tsquery('english', :query) AS search_query
-    WHERE (documents.title || documents.summary || documents.body) @@ search_query
+    WHERE (documents.title || documents.summary || documents.search_terms || documents.body) @@ search_query
     ORDER BY
       documents.title @@ search_query DESC,
-      (documents.title || documents.summary) @@ search_query DESC,
-      ts_rank(documents.title || documents.summary || documents.body, search_query) DESC,
+      (documents.title || documents.summary || documents.search_terms) @@ search_query DESC,
+      ts_rank(
+        documents.title || documents.summary || documents.search_terms || documents.body,
+        search_query
+      ) DESC,
       documents.slug
   SQL
 
@@ -104,6 +108,7 @@ class Kb::EntrySearch
         slug: entry.slug,
         title: separate_words(entry.title),
         summary: separate_words(entry.summary),
+        search_terms: separate_words(entry.search_terms.join(' ')),
         body: searchable_body(entry.body),
       }
     end.to_json

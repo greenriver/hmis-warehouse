@@ -13,9 +13,19 @@ class Kb::Entry
   # The apps an entry can be for
   PORTALS = [WAREHOUSE_PORTAL, HMIS_PORTAL].freeze
 
-  attr_reader :slug, :title, :summary, :body, :portals, :requires_features, :topics
+  attr_reader :slug, :title, :summary, :body, :portals, :requires_features, :topics, :search_terms
 
-  def initialize(slug:, title:, summary:, body:, portals: [], requires_features: [], topics: [])
+  # `search_terms` are words for search to match that the entry's text doesn't use. Readers don't see them.
+  def initialize(
+    slug:,
+    title:,
+    summary:,
+    body:,
+    portals: [],
+    requires_features: [],
+    topics: [],
+    search_terms: []
+  )
     @slug = slug
     @title = title
     @summary = summary
@@ -23,6 +33,7 @@ class Kb::Entry
     @portals = portals
     @requires_features = requires_features
     @topics = topics
+    @search_terms = search_terms
   end
 
   # Folder names from the top of kb/ down, e.g. ['enrollments', 'exits']
