@@ -26,6 +26,8 @@ The repo is public. Entries must not contain confidential or customer-specific i
 
 ## Writing an entry
 
+This section covers the format. [Writing KB Entries](../writing-kb-entries.md) covers what an entry says: its reader, type, sources and voice.
+
 Start from an existing entry, such as `kb/enrollments/assessments/exit-assessment.md`. An entry's slug is its path inside `kb/` without `.md`, so that one is `enrollments/assessments/exit-assessment`. Folders are categories.
 
 `spec/models/kb/content_spec.rb` runs `Kb::ContentValidator` on every file in `kb/` and lists each problem with its file.
@@ -82,7 +84,7 @@ An `index.md` gives its folder a title and summary for the help pages, as in `kb
 | Field | Required | Purpose |
 |---|---|---|
 | `title` | Yes | Heading shown on the page, in lists and in popovers |
-| `summary` | Yes | Plain-text answer to "what is this?", shown under the title, in lists and in popovers. Don't repeat it at the start of the body |
+| `summary` | Yes | Plain text shown under the title, in lists and in popovers. Don't repeat it at the start of the body. [Writing KB Entries](../writing-kb-entries.md#workflow-or-concept) covers what it says |
 | `portals` | Yes | The apps whose readers the entry is for: `warehouse`, `hmis`, or both |
 | `requires_features` | No | Features the installation must have turned on, all of them, by their names in `Kb::InstallationFeatures::CHECKS`. `access_controls` is on when any active user uses access controls |
 | `topics` | No | Help topics the entry covers. See [Topics](#topics) |
@@ -91,7 +93,7 @@ An `index.md` gives its folder a title and summary for the help pages, as in `kb
 
 Quote any value that contains a colon and a space, or a space and a `#`. YAML reads an unquoted `#` after a space as the start of a comment.
 
-`portals` is separate from `requires_features` because an installation can run both apps, and most HMIS users don't use the warehouse. A warehouse article isn't relevant to them even when its features are on. An article about the HMIS admin pages is for `warehouse`, because the warehouse serves those pages.
+`portals` is separate from `requires_features` because an installation can run both apps, and most HMIS users don't use the warehouse. A warehouse article isn't relevant to them even when its features are on. [Writing KB Entries](../writing-kb-entries.md#who-the-reader-is) covers which to choose, including for the HMIS admin pages.
 
 A PR that changes a file in `sources` gets a comment naming the entry, from the same check that covers `sources` in `docs/`. [Writing Feature Docs](../writing-feature-docs.md#sources-frontmatter) explains which files to list.
 
@@ -128,7 +130,7 @@ Use `[!NOTE]` for something easy to miss, and `[!WARNING]` for something that ca
 | `/admin/roles` | A warehouse page, by a plain path with no record ID, query or `#`. Only in entries for `warehouse` alone |
 | `https://…`, `http://…`, `mailto:…` | An external address, which isn't checked |
 
-Not every reader can open every warehouse page, so say what permission is needed. HMIS users may not have a warehouse login, so an entry for both apps gives menu directions instead, or is split into two entries.
+Not every reader can open every warehouse page, so say what permission is needed. HMIS users may not have a warehouse login, so an entry for both apps doesn't link to warehouse pages or describe them. [Writing KB Entries](../writing-kb-entries.md#entries-shared-by-both-apps) covers where that material goes.
 
 #### Glossary links
 
@@ -146,8 +148,6 @@ An image is a file in `kb/`, in the same PR as the entry that shows it. The entr
 - `Kb::EntryImage::CONTENT_TYPES` lists the supported types. Extensions must be lowercase. SVG is left out because it can contain scripts, which run when the file is opened directly.
 - The text in brackets describes the image for readers who can't see it. Search finds it, but not the file's path.
 - The repo is public, so a screenshot must never show real client data or anything customer-specific.
-
-`Kb::EntryImage` and `Kb::Library#find_image` only locate images. Neither app displays them yet, and `Kb::ContentValidator` doesn't accept them.
 
 ## Which entries each app lists
 
@@ -205,4 +205,5 @@ Before turning the flag on for an installation, check each page with a stock `he
 - [HMIS GraphQL](../hmis/hmis-graphql.md): the API that serves entries to HMIS, and its checked-in schema
 - [ADR 0010](../../adr/0010-in-app-knowledge-base.md): why help lives in the repo, and the alternatives considered
 - [App Config Property](app-config-property.md): the key-value store that holds the Support menu flag
+- [Writing KB Entries](../writing-kb-entries.md): what an entry says and how
 - [Writing Feature Docs](../writing-feature-docs.md): the `sources` rules shared with `docs/`
