@@ -51,6 +51,11 @@ and keep it to what changes how they act or read the screen. If other entries ne
 make it its own entry. An entry can also be all concept, such as how a report counts clients. Don't
 invent steps for it.
 
+An entry about a problem is a workflow. Usually the problem is a section of the entry for the task it
+interrupts, such as "If the exit date isn't accepted" in `kb/enrollments/assessments/exit-assessment.md`. Give
+it its own entry only when it comes up in several tasks, or has several causes to work through. Name it for what
+the reader sees, then give each cause with its fix, and how to tell that it worked.
+
 ## Entries shared by both apps
 
 An entry that lists both portals says only what is true for every reader, whichever app they use. An
@@ -87,6 +92,10 @@ merge or drop steps to be short, or pad to be long. Name what varies with a sett
 form, without walking through each variation. Explain a field's responses only where choosing wrongly is
 easy, and link to the concept for the rest.
 
+Also cover what commonly stops the reader or goes wrong: a value the app rejects, a button that isn't there, a
+mistake to undo. Say what causes it and how to recover. Take these from the validations and permissions in the
+code, and from support questions. Leave out unlikely ones, and [bugs](#where-each-claim-comes-from).
+
 **A concept** covers the definition, its criteria and exceptions, and what readers are likely to confuse it
 with. A glossary entry is short: if a section answers a different question from "what is this?", it
 probably belongs in another entry.
@@ -105,8 +114,11 @@ covers the folder, which is also part of the slug.
 - **Covers what the entry covers.** Not narrower or broader than its contents.
 - **Slug and title agree.** Use the title's main words in the slug, so that either one suggests the other. The
   slug can drop small words.
-- **Named for the task or term, not the screen.** Menus and button labels change. The exception is an entry
+- **Named for the task, term or problem, not the screen.** Menus and button labels change. The exception is an entry
   about one report, which uses the report's name.
+- **In words the reader would search for.** If their word isn't the official term, and it's just as accurate, use
+  it in the title. Otherwise use it in the summary or body, next to the official term. Search doesn't know
+  synonyms. It looks for entries that contain every main word typed, in the title, summary or body.
 - **Distinct from other entries.** Read the titles and slugs near it. If both apps have the same task, name the
   app: "Search for a client in HMIS".
 - **Likely to last.** Leave out years, versions and words such as "new", unless they are what the entry is about.
@@ -158,8 +170,10 @@ responsible for the entry so they can file an issue. If you can't tell whether s
 - **Use one name for one thing**, and the full name before the acronym. Don't vary it for style.
 - **Match the permission to the task**, in the reader's words, not its code name. If one permission covers more than its name says, give both: "You need permission to edit clients, which also lets you add them."
 - **Describe what the reader sees**, not how it's built. No class, table or GraphQL names.
+- **Put the condition or place before the action**, so that nobody acts before reading it: "If the client is already enrolled, select …", "On the **Complete Exit** tab, choose …".
+- **Be specific about time and amount.** Replace "shortly", "regularly" or "as needed" with the time, number or condition. If it varies, say what it depends on. Keep HUD's wording in a HUD rule, even when it's vague.
 - **Say what happens next** when a step's result isn't obvious, and what a delete leaves behind.
-- **Copy UI labels exactly**, in bold. Steps start with a verb, and use "select", not "click": "Select **Create Client**."
+- **Copy UI labels exactly**, in bold. Steps start with a verb, after any condition or place, and use "select", not "click": "Select **Create Client**."
 - **Use the same shape for the same content.** If one example is a table, so are its siblings.
 - **List the choices** in a concept entry, or where the reader sets something up, when the list is short and fixed. "Such as" hides the one the reader needs.
 - **Plain, present tense, "you" for the reader.** Short sentences are good until they drop a condition. Skip "please" and words such as easily, simply, seamless, powerful and robust.
