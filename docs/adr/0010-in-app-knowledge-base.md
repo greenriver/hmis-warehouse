@@ -140,5 +140,7 @@ form fields to entries is outside this decision.
 
 ## Additional Info
 
-- [Knowledge Base](../features/warehouse/kb.md): the entry format, authoring rules, and
-  how entries are looked up
+- [Knowledge Base](../features/warehouse/kb.md): the entry format, and how entries are
+  looked up
+- [Writing KB Entries](../features/writing-kb-entries.md): where an entry goes, what it
+  says and how

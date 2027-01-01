@@ -24,71 +24,33 @@ Entries live in the repo so that help changes in the same PR as the code it desc
 
 The repo is public. Entries must not contain confidential or customer-specific information.
 
-## Writing an entry
+## Entry format
 
-This section covers the format. [Writing KB Entries](../writing-kb-entries.md) covers what an entry says: its reader, type, sources and voice.
+This section covers what the code reads. [Writing KB Entries](../writing-kb-entries.md) covers what an author decides: where an entry goes, its name and topics, what it says, and when to use links, callouts and screenshots.
 
-Start from an existing entry, such as `kb/enrollments/assessments/exit-assessment.md`. An entry's slug is its path inside `kb/` without `.md`, so that one is `enrollments/assessments/exit-assessment`. Folders are categories.
+An entry's slug is its path inside `kb/` without `.md`, so `kb/enrollments/assessments/exit-assessment.md` is `enrollments/assessments/exit-assessment`. There are no aliases, so moving or renaming a published entry breaks links to it.
+
+Folders are categories, and group entries by subject. The app, the installation's features and the pages that suggest an entry are recorded in its frontmatter instead, because one subject often spans both apps and menus get rearranged.
 
 `spec/models/kb/content_spec.rb` runs `Kb::ContentValidator` on every file in `kb/` and lists each problem with its file.
 
-### Where an entry goes
+### Category index files
 
-Entries are filed by subject. The app, the installation's features and the pages that suggest an entry are recorded in its frontmatter instead, because one subject often spans both apps and menus get rearranged.
+An `index.md` gives its folder a title and summary for the help pages, as in `kb/imports-and-exports/index.md`. It isn't an entry, so it has no body, and search and topics don't find it.
 
-| Folder | Holds | Subfolders |
-|---|---|---|
-| `getting-started` | Signing in, two-factor, your account, finding your way around, downloads | |
-| `clients` | Search, records, photos, files, alerts, duplicates and merging, consent, restricted records, chronic status | `privacy-and-consent` |
-| `enrollments` | Intake to exit, current living situations, case notes, bed nights | `households`, `assessments`, `services` |
-| `coordinated-entry` | Referrals, eligibility, available units, CE assessments and events in HMIS | `referrals`, `setup` |
-| `cohorts` | Using, building and maintaining cohorts | |
-| `projects` | Organizations, projects, funders, inventory, units, participation, project groups | |
-| `imports-and-exports` | Data sources, CSV uploads, overrides, HMIS CSV exports, APIs | `imports`, `exports` |
-| `reports` | Running and reading reports | See below |
-| `administration` | Setup that cuts across features | `access`, `forms`, `site-settings`, `monitoring` |
-| `glossary` | One short entry per term, such as chronic homelessness or head of household | |
-
-| Subfolder of `reports` | Holds |
-|---|---|
-| `using-reports` | Filters, favorites, sharing |
-| `hud` | APR, CAPER, SPM, LSA, PIT, HIC and the other HUD reports |
-| `performance` | Performance reports, population dashboards and Nightly Census |
-| `data-quality` | Data quality reports |
-| `client-lists-and-demographics` | Client lists and demographic reports, including most of the report catalog's "Operational" group |
-| `program-reports` | Rapid rehousing, permanent supportive housing, shelter, youth |
-| `audit` | User access and activity |
-| `public` | Public reports and publishing them |
-
-A folder is created with its first entry, so not all of these exist.
-
-1. File an entry by what the reader is working on, not by the screen or app.
-2. Setup lives with its feature. CE eligibility rules go in `coordinated-entry/setup`. Only setup that cuts across features goes in `administration`.
-3. An article about a specific report goes in `reports`, whatever its subject. Files meant for another system go in `imports-and-exports`.
-4. If an entry still fits two places, pick one and link to it from an entry in the other.
-5. Use two folder levels at most. An entry that covers the whole category, or fits none of its subfolders, goes directly in the category.
-6. Consider a subfolder that isn't listed at about eight related entries.
-7. A new top-level folder needs team agreement, which the PR reviewer checks.
-
-Choose the folder with care, because it is part of the slug. Moving a published entry breaks links to it, and there are no aliases to keep an old slug working.
-
-### Describing a category
-
-An `index.md` gives its folder a title and summary for the help pages, as in `kb/imports-and-exports/index.md`. It isn't an entry, so overview text goes in an ordinary entry, which search and topics can find.
-
-- Every top-level folder needs one. Its `position` sets the order of categories on `/kb`. Use the folder's row number in the table above, so `getting-started` is 1 and `glossary` is 10. Gaps are fine.
-- A subfolder needs one only when the name made from its folder is wrong. `data-quality` becomes "Data quality" by itself, but `hud` needs a title to show as "HUD".
+- Every top-level folder needs one. Its `position` sets the order of categories on `/kb`. Gaps are fine.
+- A subfolder without one is named from its folder, so `data-quality` becomes "Data quality".
 
 ### Frontmatter
 
 | Field | Required | Purpose |
 |---|---|---|
 | `title` | Yes | Heading shown on the page, in lists and in popovers |
-| `summary` | Yes | Plain text shown under the title, in lists and in popovers. Don't repeat it at the start of the body. [Writing KB Entries](../writing-kb-entries.md#workflow-or-concept) covers what it says |
+| `summary` | Yes | Plain text shown under the title, in lists and in popovers |
 | `portals` | Yes | The apps whose readers the entry is for: `warehouse`, `hmis`, or both |
 | `requires_features` | No | Features the installation must have turned on, all of them, by their names in `Kb::InstallationFeatures::CHECKS`. `access_controls` is on when any active user uses access controls |
 | `topics` | No | Help topics the entry covers. See [Topics](#topics) |
-| `search_terms` | No | Words readers search for that don't fit in the entry's text, such as `discharge` for an entry about exits. Search ranks them like the summary. Readers don't see them |
+| `search_terms` | No | Extra words that search matches, such as `discharge` for an entry about exits. Search ranks them like the summary. Readers don't see them |
 | `sources` | No | Warehouse code files the entry describes, as paths from the repo root |
 
 Quote any value that contains a colon and a space, or a space and a `#`. YAML reads an unquoted `#` after a space as the start of a comment.
@@ -101,11 +63,7 @@ A PR that changes a file in `sources` gets a comment naming the entry, from the 
 
 A slug identifies an entry, and a topic identifies what a page is about. Pages find entries by topic, so moving an entry doesn't change which pages find it.
 
-- A topic names the subject or task a user needs help with, such as `duplicate-clients`, not a screen, controller or folder.
-- A category name is too broad for a topic. A `clients` topic would fill the Support menu, which shows every matching entry.
-- Aim for five entries or fewer on a topic.
-- The warehouse and HMIS share one set of topic names. Add an app prefix only when the apps really differ, as with `hmis-access-controls`.
-- An entry reached only by browsing or links needs no topic.
+The warehouse and HMIS share one set of topic names. An entry without a topic is reached only by browsing, searching or links.
 
 ### Markdown
 
@@ -120,7 +78,7 @@ A callout sets a short note apart from the text. It uses [GitHub's syntax](https
 > Data imported into the wrong data source is hard to remove.
 ```
 
-Use `[!NOTE]` for something easy to miss, and `[!WARNING]` for something that causes harm or is hard to undo. GitHub's other types aren't supported.
+Only `[!NOTE]` and `[!WARNING]` are supported, not GitHub's other types.
 
 ### Links
 
@@ -129,12 +87,6 @@ Use `[!NOTE]` for something easy to miss, and `[!WARNING]` for something that ca
 | `../clients/duplicate-clients.md` | Another entry, by its file path relative to this one |
 | `/admin/roles` | A warehouse page, by a plain path with no record ID, query or `#`. Only in entries for `warehouse` alone |
 | `https://…`, `http://…`, `mailto:…` | An external address, which isn't checked |
-
-Not every reader can open every warehouse page, so say what permission is needed. HMIS users may not have a warehouse login, so an entry for both apps doesn't link to warehouse pages or describe them. [Writing KB Entries](../writing-kb-entries.md#entries-shared-by-both-apps) covers where that material goes.
-
-#### Glossary links
-
-Link a glossary term at its first helpful use in the body text, once per entry, and only when the definition helps with that page. Don't link it in a heading, a UI label or a routine use of "HMIS", which usually means Open Path HMIS.
 
 ### Images
 
@@ -147,7 +99,6 @@ An image is a file in `kb/`, in the same PR as the entry that shows it. The entr
 - Name the file and its folders with only lowercase letters, numbers and hyphens, as for entries. Rename a screenshot such as `Screenshot (1).png`, because spaces and parentheses can break the image's path or put part of it in search.
 - `Kb::EntryImage::CONTENT_TYPES` lists the supported types. Extensions must be lowercase. SVG is left out because it can contain scripts, which run when the file is opened directly.
 - The text in brackets describes the image for readers who can't see it. Search finds it, but not the file's path.
-- The repo is public, so a screenshot must never show real client data or anything customer-specific.
 
 ## Which entries each app lists
 
@@ -205,5 +156,5 @@ Before turning the flag on for an installation, check each page with a stock `he
 - [HMIS GraphQL](../hmis/hmis-graphql.md): the API that serves entries to HMIS, and its checked-in schema
 - [ADR 0010](../../adr/0010-in-app-knowledge-base.md): why help lives in the repo, and the alternatives considered
 - [App Config Property](app-config-property.md): the key-value store that holds the Support menu flag
-- [Writing KB Entries](../writing-kb-entries.md): what an entry says and how
+- [Writing KB Entries](../writing-kb-entries.md): where an entry goes, what it says and how
 - [Writing Feature Docs](../writing-feature-docs.md): the `sources` rules shared with `docs/`
