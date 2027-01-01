@@ -23,6 +23,7 @@ module ProjectPassFail::WarehouseReports
     include ArelHelper
 
     before_action :require_can_view_clients!
+    before_action -> { add_kb_page_topics('project-pass-fail-report') }
 
     def show
       @report = report_scope.find(params[:project_pass_fail_id].to_i)

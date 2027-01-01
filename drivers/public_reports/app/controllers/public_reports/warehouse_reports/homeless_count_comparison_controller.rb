@@ -12,6 +12,8 @@ module PublicReports::WarehouseReports
     include ArelHelper
     include PublicReports::WarehouseReports::PublicReportsControllerConcern
 
+    before_action -> { add_kb_page_topics('public-report-counts', 'publishing-public-reports') }
+
     private def path_to_report_index
       public_reports_warehouse_reports_homeless_count_comparison_index_path
     end

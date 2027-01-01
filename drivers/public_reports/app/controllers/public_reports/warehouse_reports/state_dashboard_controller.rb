@@ -12,6 +12,7 @@ module PublicReports::WarehouseReports
     include ArelHelper
     include PublicReports::WarehouseReports::PublicReportsControllerConcern
 
+    before_action -> { add_kb_page_topics('state-dashboard-report', 'publishing-public-reports') }
     before_action :ignore_mini_profiler, only: [:pit, :summary, :entering_exiting, :map, :who, :race]
 
     def pit

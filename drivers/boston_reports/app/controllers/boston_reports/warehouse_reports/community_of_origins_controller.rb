@@ -15,6 +15,7 @@ module BostonReports::WarehouseReports
 
     before_action :set_report
     before_action :set_pdf_export
+    before_action -> { add_kb_page_topics('community-of-origin-report', 'report-filters') }
 
     background_render_action(:render_section, ::BackgroundRender::CommunityOfOriginReportJob) do
       {

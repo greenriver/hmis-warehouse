@@ -7,6 +7,8 @@
 # frozen_string_literal: true
 
 class UploadsController < ApplicationController
+  before_action -> { add_kb_page_topics('hmis-csv-upload') }
+
   before_action :require_can_upload_hud_zips!
   before_action :set_data_source
   before_action :set_upload, only: [:show, :edit, :confirm]

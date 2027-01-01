@@ -8,6 +8,7 @@
 
 module HudSpmReport
   class MeasuresController < BaseController
+    before_action -> { add_kb_page_topics('hud-spm-report', 'report-filters') }
     before_action :set_report, only: [:show, :destroy, :running, :result]
     before_action :set_question
     before_action :set_reports

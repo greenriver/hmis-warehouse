@@ -17,6 +17,8 @@ class Admin::AccessControlsController < ApplicationController
 
   AUDIT_ACTIONS = [:audits, :render_audits].freeze
 
+  before_action -> { add_kb_page_topics('warehouse-access-controls') }
+
   before_action :require_can_edit_users!, except: AUDIT_ACTIONS
   before_action :require_can_audit_users!, only: AUDIT_ACTIONS
   around_action :with_admin_role_grant_lock, only: [:create, :update]

@@ -11,6 +11,9 @@ module PerformanceDashboards
     before_action :set_report
     before_action :set_key, only: [:details]
     before_action :set_pdf_export
+    before_action -> { add_kb_page_topics('report-filters') }
+    # Household and Project Type Performance inherit from this controller
+    before_action -> { add_kb_page_topics('client-performance-report') }, if: -> { controller_name == 'overview' }
 
     def index
     end

@@ -12,6 +12,7 @@ module PerformanceMeasurement::WarehouseReports
     include AjaxModalRails::Controller
     include ArelHelper
     before_action :set_goal, only: [:edit, :update, :destroy, :duplicate]
+    before_action -> { add_kb_page_topics('coc-performance-measurement') }
 
     def index
       @default_goal = goal_source.ensure_default

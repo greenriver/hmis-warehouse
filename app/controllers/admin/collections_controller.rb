@@ -9,6 +9,8 @@
 module Admin
   class CollectionsController < ApplicationController
     include AjaxModalRails::Controller
+    before_action -> { add_kb_page_topics('warehouse-access-controls') }
+
     before_action :require_can_edit_collections!
     before_action :set_collection, only: [:show, :edit, :update, :destroy, :entities, :bulk_entities]
     before_action :set_entities, only: [:new, :edit, :create, :update, :entities]

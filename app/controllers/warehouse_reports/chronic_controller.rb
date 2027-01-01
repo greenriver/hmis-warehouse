@@ -12,6 +12,8 @@ module WarehouseReports
     include Chronic
     include WarehouseReportAuthorization
     include WarehouseReports::QueuedReportJobs
+
+    before_action -> { add_kb_page_topics('potentially-chronic-report') }
     before_action :load_filter
     before_action :set_sort, except: [:index, :show, :running]
 

@@ -13,6 +13,7 @@ module WarehouseReports
     include WarehouseReportAuthorization
     include WarehouseReports::QueuedReportJobs
 
+    before_action -> { add_kb_page_topics('hud-chronic-report') }
     before_action :load_filter
     before_action :set_sort, except: [:index, :show, :running]
     before_action :set_report, only: [:show, :destroy]

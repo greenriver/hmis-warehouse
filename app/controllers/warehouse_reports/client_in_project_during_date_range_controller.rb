@@ -10,6 +10,9 @@ module WarehouseReports
   class ClientInProjectDuringDateRangeController < ApplicationController
     include WarehouseReportAuthorization
     include ArelHelper
+
+    before_action -> { add_kb_page_topics('clients-in-project-report') }
+
     def index
       @start = (params.try(:[], :project).try(:[], :start) || oct_1).to_date
       @end   = (params.try(:[], :project).try(:[], :end) || nov_30).to_date
