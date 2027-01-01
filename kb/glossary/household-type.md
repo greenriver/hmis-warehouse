@@ -3,6 +3,9 @@ title: Household type
 summary: A way to group households by the ages of the people enrolled together, such as adults only, or adults with children.
 portals:
   - warehouse
+search_terms:
+  - household composition
+  - singles
 ---
 
 HUD's reports use four types. An adult is 18 or older.

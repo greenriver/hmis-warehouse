@@ -4,6 +4,8 @@ summary: A Continuum of Care's process for how people experiencing or at risk of
 portals:
   - warehouse
   - hmis
+search_terms:
+  - CES
 ---
 
 Coordinated entry is meant to give everyone experiencing a housing crisis fair and equal access to the community's housing and homeless assistance. HUD also calls it a centralized or coordinated assessment system. Each [Continuum of Care](continuum-of-care.md) (CoC) designs its own.

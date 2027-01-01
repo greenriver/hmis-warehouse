@@ -78,6 +78,7 @@ class Kb::EntryFile
       portals: Array(frontmatter['portals']),
       requires_features: Array(frontmatter['requires_features']),
       topics: Array(frontmatter['topics']),
+      search_terms: Array(frontmatter['search_terms']),
     )
   end
 end

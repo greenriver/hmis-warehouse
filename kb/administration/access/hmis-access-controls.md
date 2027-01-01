@@ -7,6 +7,9 @@ requires_features:
   - hmis
 topics:
   - hmis-access-controls
+search_terms:
+  - ACL
+  - privileges
 sources:
   - app/models/menu/menu.rb
   - drivers/hmis/app/models/hmis/access_control.rb
