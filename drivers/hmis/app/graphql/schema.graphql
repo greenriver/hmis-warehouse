@@ -6735,6 +6735,46 @@ Arbitrary JSON Type
 """
 scalar JsonObject
 
+"""
+Knowledge base folder that leads to at least one listed entry
+"""
+type KbCategory {
+  """
+  Listed entries directly in this folder
+  """
+  entries: [KbEntry!]!
+
+  """
+  The folder path
+  """
+  id: ID!
+  name: String!
+  subcategories: [KbCategory!]!
+  summary: String
+}
+
+"""
+Knowledge base entry: user help, readable by any signed-in user
+"""
+type KbEntry {
+  """
+  False when this installation does not have a feature that the entry requires
+  """
+  available: Boolean!
+
+  """
+  The entry as sanitized HTML. Links to other entries go to /kb/<slug>
+  """
+  bodyHtml: String!
+
+  """
+  The slug, which is also the path of the entry under /kb
+  """
+  id: ID!
+  summary: String!
+  title: String!
+}
+
 type KeyValue {
   key: String!
   value: String
@@ -10567,6 +10607,31 @@ type Query {
   Inventory lookup
   """
   inventory(id: ID!): Inventory
+
+  """
+  Top-level knowledge base categories, in display order
+  """
+  kbCategories: [KbCategory!]!
+
+  """
+  Top-level knowledge base category. Null if it is unknown or has no listed entries
+  """
+  kbCategory(path: String!): KbCategory
+
+  """
+  Knowledge base entry by slug, including entries that are not listed. Null if unknown
+  """
+  kbEntry(slug: String!): KbEntry
+
+  """
+  Listed knowledge base entries that match the text, best match first
+  """
+  kbSearch(query: String!): [KbEntry!]!
+
+  """
+  Listed knowledge base entries for the topics, in topic order. Unknown topics match nothing
+  """
+  kbTopic(topics: [String!]!): [KbEntry!]!
   mergeAuditHistory(filters: MergeAuditEventFilterOptions, limit: Int, offset: Int): MergeAuditEventsPaginated!
   mergeCandidates(limit: Int, offset: Int): ClientMergeCandidatesPaginated!
 

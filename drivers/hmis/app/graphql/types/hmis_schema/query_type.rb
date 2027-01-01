@@ -22,6 +22,7 @@ module Types
     include Types::HmisSchema::HasCeOpportunities
     include Types::HmisSchema::HasCeReferrals
     include Types::HmisSchema::HasCeDefaultContacts
+    include Types::HmisSchema::HasKbEntries
     include Types::Admin::HasFormRules
     include ::Hmis::Concerns::HmisArelHelper
 

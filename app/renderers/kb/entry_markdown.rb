@@ -12,11 +12,12 @@
 # warehouse pages work only in the Warehouse, from warehouse-only entries. Elsewhere they show as their text.
 class Kb::EntryMarkdown
   class Renderer < Redcarpet::Render::HTML
-    def initialize(from_slug:, slugs:, image_paths:, allow_warehouse_pages:)
+    def initialize(from_slug:, slugs:, image_paths:, portal:, allow_warehouse_pages:)
       super(SafeUserMarkdown::ESCAPE_RENDER_OPTIONS)
       @from_slug = from_slug
       @slugs = slugs
       @image_paths = image_paths
+      @portal = portal
       @allow_warehouse_pages = allow_warehouse_pages
     end
 
@@ -41,7 +42,7 @@ class Kb::EntryMarkdown
 
       # Redcarpet doesn't escape the alt text or title, but the tag helper does
       ActionController::Base.helpers.tag.img(
-        src: Rails.application.routes.url_helpers.kb_image_path(image_path),
+        src: url_for_image(image_path),
         alt: alt_text.to_s,
         title: title.presence,
       )
@@ -67,6 +68,14 @@ class Kb::EntryMarkdown
 
     private
 
+    # Each app serves images itself, because HMIS users may not have a warehouse login
+    def url_for_image(image_path)
+      url_helpers = Rails.application.routes.url_helpers
+      return url_helpers.hmis_kb_image_path(image_path) if @portal == Kb::Entry::HMIS_PORTAL
+
+      url_helpers.kb_image_path(image_path)
+    end
+
     def url_for_target(target)
       return target if Kb::EntryLink.external?(target)
       return target if Kb::EntryLink.warehouse_page_path?(target)
@@ -86,6 +95,7 @@ class Kb::EntryMarkdown
       from_slug: entry.slug,
       slugs: slugs,
       image_paths: image_paths,
+      portal: portal,
       allow_warehouse_pages: in_warehouse && entry.warehouse_only?,
     )
     markdown = Redcarpet::Markdown.new(renderer, SafeUserMarkdown::MARKDOWN_EXTENSIONS)

@@ -12,6 +12,7 @@ sources:
   - app/models/kb/visibility.rb
   - app/models/menu/menu.rb
   - app/renderers/kb/entry_markdown.rb
+  - drivers/hmis/app/controllers/hmis/kb_images_controller.rb
   - drivers/hmis/app/graphql/types/hmis_schema/has_kb_entries.rb
   - drivers/hmis/app/graphql/types/hmis_schema/kb_entry.rb
 ---
@@ -146,8 +147,10 @@ An image is a file in `kb/`, in the same PR as the entry that shows it. The entr
 
 - Name the file and its folders with only lowercase letters, numbers and hyphens, as for entries. Rename a screenshot such as `Screenshot (1).png`, because spaces and parentheses can break the image's path or put part of it in search.
 - `Kb::EntryImage::CONTENT_TYPES` lists the supported types. Extensions must be lowercase. SVG is left out because it can contain scripts, which run when the file is opened directly.
-- The text in brackets describes the image for readers who can't see it. Search finds it, but not the file's path.
+- The text in brackets is required. It describes the image for readers who can't see it. Search finds it, but not the file's path.
 - The repo is public, so a screenshot must never show real client data or anything customer-specific.
+
+Any logged-in user can open an image, as with entries. Each app serves images from its own URL, because HMIS users may not have a warehouse login. The warehouse uses the image's path under `/kb`. HMIS uses `/hmis/kb_images/`, because `hmis-frontend` serves `/kb` itself and proxies only `/hmis/*` to the backend. `Kb::EntryMarkdown` writes the URL for the app the reader is in.
 
 ## Which entries each app lists
 
@@ -172,7 +175,8 @@ Files are parsed once per process, because `kb/` only changes on deploy. Develop
 
 - **Serving entries at `/kb/<slug>`.** Links between entries use that path in both apps.
 - **Showing that a feature isn't available.** `kbEntry` returns an entry whose `requires_features` are not met, with `available` false.
-- **Styling `bodyHtml`.** It is the same markup the warehouse uses, including the `table` and `kb-callout` CSS classes, without the warehouse's styles.
+- **Styling `bodyHtml`.** It is the same markup the warehouse uses, including the `table` and `kb-callout` CSS classes, without the warehouse's styles. Images have no size set, so a wide screenshot overflows the page unless the frontend limits its width.
+- **Identifying the HMIS in development.** The browser requests images itself, without the headers that the frontend's code adds to its own requests. The dev proxy has to add `X-Hmis-Dev-Host`, or [the request fails](../hmis/multi-hmis-support.md).
 - **Naming topics that exist.** Topics are strings and not an enum, so a new topic doesn't change the schema. An unknown topic returns an empty list and no error.
 
 ## Linking a page to its help
