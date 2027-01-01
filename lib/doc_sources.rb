@@ -11,12 +11,15 @@ require 'yaml'
 
 # Docs list the code files they describe in `sources:` frontmatter. `check` validates the
 # frontmatter; `affected` and `missing_sources` feed the PR comment naming docs to re-read.
+# KB entries in kb/ can list sources too; Kb::ContentValidator checks the rest of their format.
 # Stdlib only so bin/doc_sources and CI run it without booting Rails.
 module DocSources
-  DOC_GLOBS = ['docs/*.md', 'docs/features/**/*.md'].freeze
+  DOC_GLOBS = ['docs/*.md', 'docs/features/**/*.md', 'kb/**/*.md'].freeze
   COMMENT_MARKER = '<!-- doc-sources -->'
   REQUIRED_KEYS = ['sources'].freeze
-  FRONTMATTER = /\A---\n(.*?)\n---\n/m
+  # KB entries are written for users, so `sources` is optional and line citations are not checked.
+  KB_PREFIX = 'kb/'
+  FRONTMATTER = /\A---\n(.*?)\n---(?:\n|\z)/m
   # `path.rb:12`, `path.rb:12-20`, or a bare `:40` continuing a citation. Line numbers drift
   # as code moves, so docs name methods and constants instead.
   # ponytail: backtick spans only; a bare path:NNN in prose is not caught.
@@ -35,6 +38,7 @@ module DocSources
   end
 
   def parse_doc(path, text)
+    kb_entry = path.start_with?(KB_PREFIX)
     match = text.match(FRONTMATTER)
     frontmatter = {}
     errors = []
@@ -50,12 +54,14 @@ module DocSources
 
       return Doc.new(path: path, frontmatter: {}, errors: ["#{path}: frontmatter must be a mapping"]) unless frontmatter.is_a?(Hash)
 
-      errors = REQUIRED_KEYS.reject { |key| frontmatter.key?(key) }.map { |key| "#{path}: frontmatter missing `#{key}`" }
+      required_keys = kb_entry ? [] : REQUIRED_KEYS
+      errors = required_keys.reject { |key| frontmatter.key?(key) }.map { |key| "#{path}: frontmatter missing `#{key}`" }
       invalid_sources = frontmatter.key?('sources') && !valid_sources?(frontmatter['sources'])
       return Doc.new(path: path, frontmatter: {}, errors: ["#{path}: `sources` must be a non-empty list of file paths"]) if invalid_sources
     end
 
-    body.scan(LINE_CITATION).flatten.uniq.each do |citation|
+    citations = kb_entry ? [] : body.scan(LINE_CITATION).flatten.uniq
+    citations.each do |citation|
       errors << "#{path}: cites line number `#{citation}`; name the method or constant instead"
     end
     Doc.new(path: path, frontmatter: frontmatter, errors: errors)
