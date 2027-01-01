@@ -1,5 +1,5 @@
 ---
-title: Open Path HMIS Warehouse
+title: Open Path Warehouse
 summary: The Open Path system that communities use to report on their homeless services data. It can combine data from several HMISs, including ones made by other companies.
 portals:
   - warehouse
@@ -8,8 +8,10 @@ search_terms:
   - data warehouse
 ---
 
-In these help articles, "the warehouse" means the Open Path HMIS Warehouse, not any other data warehouse your community uses. Your community may have its own name for it, shown at the top of its pages.
+Staff enter client information in an [HMIS](homeless-management-information-system.md), and the Open Path Warehouse is where that information is brought together for reports. Your community's HMIS may be Open Path HMIS or one made by another company. You may have access to the HMIS, the Open Path Warehouse or both.
 
-Staff enter client information in an HMIS, and the warehouse is where that information is brought together for reports. Your community's HMIS may be Open Path HMIS or one made by another company. You may have access to the HMIS, the warehouse or both.
+Your community may have its own name for the Open Path Warehouse. Otherwise, its pages call it "Open Path HMIS Warehouse".
 
-When more than one HMIS has a record for the same person, the warehouse can match the records, so that reports can count the person once.
+The Open Path Warehouse also has cohorts, which are shared lists of clients that staff can work from together, such as a by-name list.
+
+When a person has more than one client record, in the same HMIS or in different ones, the Open Path Warehouse can match the records, so that reports can count the person once.

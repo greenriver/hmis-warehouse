@@ -1,6 +1,6 @@
 ---
 title: Chronic homelessness calculations
-summary: The warehouse works out chronic homelessness in more than one way, so the same client can count as chronically homeless in one place and not in another.
+summary: The Open Path Warehouse works out chronic homelessness in more than one way, so the same client can count as chronically homeless in one place and not in another.
 portals:
   - warehouse
 topics:

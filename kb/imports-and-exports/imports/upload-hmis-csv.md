@@ -1,6 +1,6 @@
 ---
 title: Upload a HUD HMIS CSV file
-summary: Add data from an HMIS to the warehouse by hand, by uploading its HUD HMIS CSV export to a data source.
+summary: Add data from an HMIS to the Open Path Warehouse by hand, by uploading its HUD HMIS CSV export to a data source.
 portals:
   - warehouse
 topics:
@@ -22,26 +22,25 @@ sources:
 - You need permission to upload HMIS files and to view projects, for the [data source](../../glossary/data-source.md) itself. Access to only some of its projects or organizations isn't enough.
 - The data source must allow imports. Its page shows this next to **HUD CSV imports**.
 - Export the data from your HMIS as a zip in the HUD HMIS CSV format, without a password. It must include at least `Export.csv`, `Organization.csv` and `Project.csv`.
-- An import can change or remove data already in the warehouse, as well as add to it. For the projects in the file and the dates that the export covers, records that are missing from the file can be removed. This includes enrollments and their related records, and project records such as funding sources and inventory.
+- An import can change or remove data already in the Open Path Warehouse, as well as add to it. For the projects in the file and the dates that the export covers, records that are missing from the file can be removed. This includes enrollments and their related records, and project records such as funding sources and inventory.
 
 ## Upload the file
 
-1. In the menu, go to **Data**, then **Data Sources**, and open the data source.
-2. Select **Upload HUD HMIS CSV**.
+1. In the menu, go to **Data**, then **Data Sources**.
+2. Open the data source.
+3. Select **Upload HUD HMIS CSV**.
 
    ![A data source's page, with the Upload HUD HMIS CSV button outlined in the Imports card](images/upload-hmis-csv-1.png)
 
-3. Choose the zip file.
-4. To check the import before it overwrites existing warehouse data, turn on **Pause for review?**.
+4. Choose the zip file.
+5. To check the import before it overwrites existing data in the Open Path Warehouse, turn on **Pause for review?**.
 
    ![Upload form with a file field, the Pause for review option and the Upload Zip button](images/upload-hmis-csv-2.png)
 
-5. Select **Upload Zip**.
-
-With extra permissions, the form also has one or both of these options, to set before you select **Upload Zip**:
-
-- **Are all of the Client Names in Client.csv blank?** replaces every client's first and last name with a placeholder made from their [Personal ID](../../glossary/client-ids.md).
-- **Limit clients to whitelisted projects?** imports only clients who are already in this data source, or who have an enrollment in the file at an allowed project.
+6. If the form shows either of these options, turn on any that you need. Each one has its own permission, so you may not see them.
+    - **Are all of the Client Names in Client.csv blank?** replaces every client's first and last name with a placeholder made from their [Personal ID](../../glossary/client-ids.md).
+    - **Limit clients to whitelisted projects?** imports only clients who are already in this data source, or who have an enrollment in the file at an allowed project.
+7. Select **Upload Zip**.
 
 If the file's SourceID matches the data source, the import is queued and you return to the list of uploads.
 
@@ -49,7 +48,7 @@ If the file's SourceID matches the data source, the import is queued and you ret
 
 `Export.csv` contains a SourceID. HUD requires an export from a continuum-operated HMIS to list the [CoC](../../glossary/continuum-of-care.md) codes of that HMIS in it, including every CoC code selected for the export. Exports from other kinds of database can leave it blank, or use it for something else that the sender and receiver agree on.
 
-The warehouse compares the SourceID in the file with the Source ID set on the data source, to catch files uploaded to the wrong place. You see a confirmation screen when:
+The Open Path Warehouse compares the SourceID in the file with the Source ID set on the data source, to catch files uploaded to the wrong place. You see a confirmation screen when:
 
 - the SourceID in the file is blank or doesn't match
 - the data source has no Source ID set
@@ -86,7 +85,7 @@ The **Completed In** column shows **processing...**, **failed**, **Stopped**, **
 
 ![List of uploads with different statuses in the Completed In column](images/upload-hmis-csv-4.png)
 
-An import can pause even if you didn't turn on **Pause for review?**, when the data source is set to pause for too many errors or changes. A paused import hasn't changed the warehouse's data. In its details, the **Importer Summary** table, below **Loader Summary**, lists the validation flags and errors found in each file. While an import is paused, its **Imported** row still shows **processing...**. To continue the import, open its details and select **Resume Import**.
+An import can pause even if you didn't turn on **Pause for review?**, when the data source is set to pause for too many errors or changes. A paused import hasn't changed the Open Path Warehouse's data. In its details, the **Importer Summary** table, below **Loader Summary**, lists the validation flags and errors found in each file. While an import is paused, its **Imported** row still shows **processing...**. To continue the import, open its details and select **Resume Import**.
 
 ![Top of a paused import's details, with the Resume Import button next to Paused for review](images/upload-hmis-csv-5.png)
 
@@ -95,7 +94,10 @@ An import can pause even if you didn't turn on **Pause for review?**, when the d
 
 ## Stop an import
 
-1. In the list of uploads, select the import's status in the **Completed In** column to open its details, once they're available. You need permission to view imports.
-2. Select **Stop Import**, then confirm.
+You need permission to view imports, as well as to upload files.
 
-You can stop an import only until it starts writing to the warehouse. A stopped import leaves the warehouse's data unchanged and can't be resumed. To import the data, upload the file again.
+1. In the list of uploads, select the import's status in the **Completed In** column to open its details, once they're available.
+2. Select **Stop Import**.
+3. Confirm that you want to stop the import.
+
+You can stop an import only until it starts writing to the Open Path Warehouse. A stopped import leaves existing data unchanged and can't be resumed. To import the data, upload the file again.

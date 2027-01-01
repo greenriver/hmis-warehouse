@@ -1,6 +1,6 @@
 ---
-title: Getting started with HMIS access controls
-summary: An HMIS access control gives a group of users a set of permissions for a set of projects. It is separate from access to the warehouse.
+title: Getting started with Open Path HMIS access controls
+summary: An Open Path HMIS access control gives a group of users a set of permissions for a set of projects.
 portals:
   - warehouse
 requires_features:
@@ -23,18 +23,18 @@ Each access control joins three parts:
 
 | Part | What it sets |
 |---|---|
-| **Role** | The permissions: what people can do in HMIS |
+| **Role** | The permissions: what people can do in Open Path HMIS |
 | **User group** | The people who get those permissions |
 | **Collection** | The projects the permissions apply to |
 
 Someone in several user groups gets the access from all of their access controls.
 
 > [!NOTE]
-> Roles, user groups and collections in HMIS are separate from the ones in the warehouse, even when they have the same name.
+> Roles, user groups and collections in Open Path HMIS are separate from the ones in the Open Path Warehouse, even when they have the same name.
 
 ## Set up access
 
-You need permission to administer HMIS. The pages in these steps are also in the menu, under **HMIS Admin**, then **Access**.
+You need permission to administer Open Path HMIS. The pages in these steps are also in the menu, under **HMIS Admin**, then **Access**.
 
 1. In [Roles & Permissions](/hmis_admin/roles), choose a role, or select **Add Role** to create one. Under **Show/Hide Roles**, make sure the toggle next to the role is on, so that you can see its permissions. Open a category, such as **Client Access**, and select the permissions people need, then select **Save Changes**.
 

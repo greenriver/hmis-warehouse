@@ -1,6 +1,6 @@
 ---
 title: HUD Chronic status
-summary: Whether a client currently counts as chronically homeless in HMIS, based on their open enrollments.
+summary: Whether a client currently counts as chronically homeless in Open Path HMIS, based on their open enrollments.
 portals:
   - hmis
 requires_features:

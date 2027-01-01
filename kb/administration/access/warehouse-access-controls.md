@@ -1,5 +1,5 @@
 ---
-title: Getting started with warehouse access controls
+title: Getting started with Open Path Warehouse access controls
 summary: An access control gives a group of users a set of permissions for a set of data. It joins one role, one user group and one collection.
 portals:
   - warehouse
@@ -19,7 +19,7 @@ sources:
   - app/views/admin/acl_imports/index.haml
 ---
 
-Access controls decide what each person can see and do in the warehouse. Each one joins three parts:
+Access controls decide what each person can see and do in the Open Path Warehouse. Each one joins three parts:
 
 | Part | What it sets |
 |---|---|
@@ -30,7 +30,7 @@ Access controls decide what each person can see and do in the warehouse. Each on
 Someone in several user groups gets the access from all of their access controls.
 
 > [!NOTE]
-> Roles, user groups and collections in the warehouse are separate from the ones in HMIS, even when they have the same name.
+> Roles, user groups and collections in the Open Path Warehouse are separate from the ones in Open Path HMIS, even when they have the same name.
 
 ## Collection types
 
@@ -42,7 +42,7 @@ Each collection has one type, which decides what it can hold:
 | **Project Groups** | [Project groups](../../glossary/project-group.md) that people can see and choose, such as in a report filter. This type doesn't give access to the projects in the group |
 | **Reports** | Reports |
 | **Cohorts** | Cohorts |
-| **Supplemental Data Sets** | Extra client or enrollment data added to the warehouse alongside HMIS data |
+| **Supplemental Data Sets** | Extra client or enrollment data added to the Open Path Warehouse alongside HMIS data |
 
 ## Set up access
 
