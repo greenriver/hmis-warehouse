@@ -29,7 +29,7 @@ sources:
 1. In the menu, go to **Data**, then **Data Sources**, and open the data source.
 2. Select **Upload HUD HMIS CSV**.
 
-   ![Imports card on a data source's page, with HUD CSV imports allowed and the Upload HUD HMIS CSV button](images/upload-hmis-csv-1.png)
+   ![A data source's page, with the Upload HUD HMIS CSV button outlined in the Imports card](images/upload-hmis-csv-1.png)
 
 3. Choose the zip file.
 4. To check the import before it overwrites existing warehouse data, turn on **Pause for review?**.
@@ -86,9 +86,9 @@ The **Completed In** column shows **processing...**, **failed**, **Stopped**, **
 
 ![List of uploads with different statuses in the Completed In column](images/upload-hmis-csv-4.png)
 
-An import can pause even if you didn't turn on **Pause for review?**, when the data source is set to pause for too many errors or changes. A paused import hasn't changed the warehouse's data. Its details list the validation flags and errors found in each file. To continue the import, open its details and select **Resume Import**.
+An import can pause even if you didn't turn on **Pause for review?**, when the data source is set to pause for too many errors or changes. A paused import hasn't changed the warehouse's data. In its details, the **Importer Summary** table, below **Loader Summary**, lists the validation flags and errors found in each file. While an import is paused, its **Imported** row still shows **processing...**. To continue the import, open its details and select **Resume Import**.
 
-![Details of a paused import, with the Resume Import button and the Importer Summary table](images/upload-hmis-csv-5.png)
+![Top of a paused import's details, with the Resume Import button next to Paused for review](images/upload-hmis-csv-5.png)
 
 > [!WARNING]
 > If a later import for the same data source has finished, resuming the paused one can delete records that the later import added. This affects projects that are in both imports, for the dates that the paused import's export covers.
