@@ -1,0 +1,11 @@
+- content_for :title, @category.name
+- content_for :crumbs do
+  = link_to kb_path do
+    &laquo; #{Translation.translate('Knowledge Base')}
+
+.kb-page
+  %h1= content_for :title
+  %p.kb-page__summary= @category.summary
+  - if @category.entries.any?
+    = render 'kb/entries/list', entries: @category.entries
+  = render partial: 'kb/entries/subcategory', collection: @category.subcategories, locals: { heading_level: 2 }

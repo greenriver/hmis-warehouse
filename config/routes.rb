@@ -77,6 +77,17 @@ Rails.application.routes.draw do
     end
   end
   resources :help
+
+  # Slugs contain slashes and have no format, so /kb/a/b.json is an unknown slug.
+  get 'kb', to: 'kb/entries#index', as: :kb
+  # An image's URL is its path in kb/. This comes first because the entry route matches any path.
+  get 'kb/*path',
+      to: 'kb/entries#image',
+      as: :kb_image,
+      format: false,
+      constraints: ->(request) { Kb::EntryImage.image_path?(request.path) }
+  get 'kb/*slug', to: 'kb/entries#show', as: :kb_entry, format: false
+
   resources :maintenance, only: [:index]
   resources :maintenance_saver, only: [:index], controller: 'maintenance'
 
@@ -676,7 +687,7 @@ Rails.application.routes.draw do
       get :audits, on: :collection, to: 'access_controls#audits', as: :audits
       post :render_audits, on: :collection, to: 'access_controls#render_audits', as: :render_audits
     end
-    resources :access_overviews, only: [:index]
+    get 'access_overviews', to: redirect('/kb/administration/access/warehouse-access-controls') # links to the page this help replaced
     resources :user_groups do
       resource :audit, only: :show, controller: 'user_group_audits' do
         get :export, on: :member
