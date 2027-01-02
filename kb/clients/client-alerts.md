@@ -20,7 +20,19 @@ sources:
   - drivers/hmis/lib/form_data/static/client_alert.json
 ---
 
-To create or delete an alert, you need permission to manage client alerts. If you don't see **Create Alert** or the trash icon, you don't have that permission for the client.
+You need permission to manage client alerts to create or delete one. With it, you can also delete alerts that other staff created. If you don't see **Create Alert** or the trash icon, you don't have that permission for the client.
+
+## Where alerts appear
+
+Staff see a client's alerts if they have permission to view client alerts in any project where the client has an enrollment, including a past one. If the client has no enrollments, having the permission in any project is enough.
+
+Alerts appear:
+
+- on the client's profile, in the **Client Alerts** card
+- on the **Enrollment Overview** page, in the **Household Alerts** card, along with alerts for other household members
+- when someone enrolls the client
+- when someone splits or joins households, at the step to choose who moves
+- when someone selects **Assign** or **Enroll + Assign** next to the client in **Bulk Services** or **Bed Nights**. Recording a service for several selected clients at once doesn't show their alerts.
 
 ## Create an alert
 
@@ -38,22 +50,8 @@ The alert shows your name, and the dates it was created and expires. It stops ap
 
 ## Delete an alert
 
-You can delete any alert on the client, including ones that other staff created.
-
 On the client's profile or the **Enrollment Overview** page, select the trash icon on the alert, then **Yes, delete Alert**. This can't be undone.
 
 ![Client Alerts card with one high priority alert, and the trash icon at its top right outlined](images/client-alerts-2.png)
 
 To change an alert, delete it and create a new one.
-
-## Where alerts appear
-
-Staff see a client's alerts if they have permission to view client alerts in any project where the client has an enrollment, including a past one. If the client has no enrollments, having the permission in any project is enough.
-
-Alerts appear:
-
-- on the client's profile, in the **Client Alerts** card
-- on the **Enrollment Overview** page, in the **Household Alerts** card, along with alerts for other household members
-- when someone enrolls the client
-- when someone splits or joins households, at the step to choose who moves
-- when someone selects **Assign** or **Enroll + Assign** next to the client in **Bulk Services** or **Bed Nights**. Recording a service for several selected clients at once doesn't show their alerts.
