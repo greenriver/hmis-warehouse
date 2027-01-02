@@ -22,4 +22,18 @@ RSpec.describe 'Knowledge base content', type: :model do
     expect { library.all }.not_to raise_error
     expect { library.categories }.not_to raise_error
   end
+
+  it 'can be rendered' do
+    library = Kb::Library.new(portal: 'warehouse')
+
+    library.all.each do |entry|
+      html = Kb::EntryMarkdown.render(
+        entry,
+        slugs: library.slugs,
+        image_paths: library.image_paths,
+        portal: 'warehouse',
+      )
+      expect(html).to be_present, entry.slug
+    end
+  end
 end

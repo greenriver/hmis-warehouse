@@ -11,6 +11,8 @@ module Admin
     include Admin::Concerns::AdminPasswordConfirmation
     include Admin::Concerns::AdminRoleGrantLock
 
+    before_action -> { add_kb_page_topics('warehouse-access-controls') }
+
     before_action :require_can_edit_users!
     around_action :with_admin_role_grant_lock, only: [:update, :destroy]
     before_action :set_group, only: [:edit, :update, :destroy]

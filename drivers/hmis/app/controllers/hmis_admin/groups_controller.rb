@@ -12,6 +12,7 @@ class HmisAdmin::GroupsController < ApplicationController
   include AjaxModalRails::Controller
 
   before_action :require_hmis_admin_access!
+  before_action -> { add_kb_page_topics('hmis-access-controls') }
   before_action :set_group, only: [:show, :edit, :update, :destroy, :entities, :bulk_entities]
   before_action :set_entities, only: [:new, :edit, :create, :update, :entities]
 

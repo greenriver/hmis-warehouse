@@ -11,6 +11,7 @@ class HmisAdmin::RolesController < ApplicationController
   include EnforceHmisEnabled
 
   before_action :require_hmis_admin_access!
+  before_action -> { add_kb_page_topics('hmis-access-controls') }
   before_action :set_role, only: [:edit, :update, :destroy]
 
   def index

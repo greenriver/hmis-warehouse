@@ -10,6 +10,7 @@ class HmisAdmin::UserGroupsController < ApplicationController
   include EnforceHmisEnabled
 
   before_action :require_hmis_admin_access!
+  before_action -> { add_kb_page_topics('hmis-access-controls') }
   before_action :set_user_group, only: [:edit, :update, :destroy]
 
   def index

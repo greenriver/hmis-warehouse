@@ -17,6 +17,7 @@ class DataQualityReportsController < ApplicationController
   before_action :set_report, except: [:index]
   before_action :set_support_path, only: [:show]
   before_action :set_report_keys, only: [:show]
+  before_action -> { add_kb_page_topics('project-data-quality-report') }
 
   def show
     @modal_size = :xl

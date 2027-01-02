@@ -14,6 +14,7 @@ module WarehouseReports
     include ClientDetailReports
     include Filter::FilterScopes
 
+    before_action -> { add_kb_page_topics('first-time-homeless-report', 'report-filters') }
     before_action :set_limited, only: [:index]
     before_action :set_filter
 

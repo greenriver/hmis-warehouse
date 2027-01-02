@@ -10,6 +10,8 @@ class WarehouseReportsController < ApplicationController
   include WarehouseReportAuthorization
   # This page just lists the available reports, each report is responsible for access
   skip_before_action :report_visible?
+  before_action -> { add_kb_page_topics('running-reports', 'report-filters') }
+
   def index
     @per_page_js = ['favorites', 'list_search']
     report_definitions = GrdaWarehouse::WarehouseReports::ReportDefinition.viewable_by(current_user).order(name: :asc)

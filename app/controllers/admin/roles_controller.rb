@@ -8,6 +8,8 @@
 
 module Admin
   class RolesController < ApplicationController
+    before_action -> { add_kb_page_topics('warehouse-access-controls') }
+
     before_action :require_can_edit_roles!
     before_action :set_role, only: [:edit, :update, :destroy]
 

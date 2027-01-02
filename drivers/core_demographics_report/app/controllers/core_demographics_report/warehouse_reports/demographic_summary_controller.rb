@@ -17,6 +17,7 @@ module CoreDemographicsReport::WarehouseReports
     before_action :require_can_access_some_version_of_clients!, only: [:details]
     before_action :set_report
     before_action :set_pdf_export
+    before_action -> { add_kb_page_topics('demographic-summary-report', 'report-filters') }
 
     background_render_action(:render_section, ::BackgroundRender::DemographicSummaryReportJob) do
       {

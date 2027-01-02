@@ -17,6 +17,7 @@ module SystemPathways::WarehouseReports
     before_action :set_report, only: [:show, :destroy, :details, :chart_data, :reload_from_csv]
     before_action :show_filter, only: [:show, :details, :chart_data]
     before_action :set_pdf_export, only: [:show]
+    before_action -> { add_kb_page_topics('system-pathways', 'report-filters') }
 
     def index
       @pagy, @reports = pagy(report_scope.diet.ordered)

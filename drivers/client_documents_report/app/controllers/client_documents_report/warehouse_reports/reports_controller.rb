@@ -14,6 +14,7 @@ module ClientDocumentsReport::WarehouseReports
     include BaseFilters
 
     before_action :set_report
+    before_action -> { add_kb_page_topics('client-documents-report', 'report-filters') }
 
     def index
       @excel_export = ::ClientDocumentsReport::DocumentExports::ReportExcelExport.new

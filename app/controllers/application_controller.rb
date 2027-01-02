@@ -28,6 +28,7 @@ class ApplicationController < ActionController::Base
   include LogRagePayloadBehavior
   include Pagy::Backend
   include ControllerCacheBehavior
+  include Kb::PageTopics
 
   # conditional includes support the migration away from deprecated authorization methods.
   # New controllers should inherit from ApplicationControllerV2 which replaces older auth

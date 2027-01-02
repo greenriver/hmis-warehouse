@@ -12,6 +12,8 @@ module PublicReports::WarehouseReports
     include ArelHelper
     include PublicReports::WarehouseReports::PublicReportsControllerConcern
 
+    before_action -> { add_kb_page_topics('publishing-public-reports', 'state-dashboard-report') }
+
     def pit
       render(layout: 'raw_public_report')
     end

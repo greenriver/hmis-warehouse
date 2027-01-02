@@ -14,6 +14,8 @@ module Dashboards
 
     CACHE_EXPIRY = Rails.env.production? ? 8.hours : 20.seconds
 
+    before_action -> { add_kb_page_topics('population-dashboards') }
+
     def index
       @report = active_report_class.new(
         user: current_user,

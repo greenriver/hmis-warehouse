@@ -16,6 +16,7 @@ module HomelessSummaryReport::WarehouseReports
     before_action :require_can_access_some_version_of_clients!, only: [:details]
     before_action :set_report, only: [:show, :destroy, :details, :reload_from_csv]
     before_action :set_pdf_export, only: [:show]
+    before_action -> { add_kb_page_topics('spms-by-sub-population', 'report-filters') }
 
     def index
       @filter.default_project_type_codes = report_class.default_project_type_codes

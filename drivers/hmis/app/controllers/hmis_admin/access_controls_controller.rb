@@ -14,6 +14,7 @@ class HmisAdmin::AccessControlsController < ApplicationController
   extend BackgroundRenderAction
 
   before_action :require_hmis_admin_access!
+  before_action -> { add_kb_page_topics('hmis-access-controls') }
   before_action :set_access_control, only: [:edit, :update, :destroy]
 
   background_render_action(:render_audits, ::BackgroundRender::HmisAccessControlsAuditsJob) do

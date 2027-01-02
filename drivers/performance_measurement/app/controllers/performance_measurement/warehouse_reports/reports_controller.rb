@@ -20,6 +20,7 @@ module PerformanceMeasurement::WarehouseReports
     before_action :require_can_publish_reports!, only: [:raw, :update]
     before_action :set_report, except: [:index, :create, :details, :clients]
     before_action :set_pdf_export, only: [:show]
+    before_action -> { add_kb_page_topics('coc-performance-measurement', 'report-filters') }
 
     def index
       @filter.default_project_type_codes = report_class.default_project_type_codes

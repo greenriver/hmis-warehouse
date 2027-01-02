@@ -13,6 +13,7 @@ module WarehouseReports::Project
     before_action :set_filter, only: [:show, :create]
     before_action :set_projects, :set_current_reports, only: [:show]
     before_action :set_history_filter, only: [:history]
+    before_action -> { add_kb_page_topics('project-data-quality-report') }
 
     def show
       @project_report_shells = report_base_class.where.not(project_id: nil).

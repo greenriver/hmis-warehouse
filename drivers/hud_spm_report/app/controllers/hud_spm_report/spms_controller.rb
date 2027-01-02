@@ -8,6 +8,7 @@
 
 module HudSpmReport
   class SpmsController < BaseController
+    before_action -> { add_kb_page_topics('hud-spm-report', 'report-filters') }
     before_action :set_report, only: [:show, :destroy, :running, :download, :restore]
     before_action :set_reports, except: [:index, :running_all_questions]
     before_action :set_pdf_export, only: [:show, :download]
