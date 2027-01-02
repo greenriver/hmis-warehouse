@@ -6,13 +6,16 @@ portals:
   - hmis
 ---
 
-A client can have many CLS records. Each one includes a date indicating when it was true, and is connected to one enrollment. An enrollment may have any number of CLS records. Together they show how the client's situation changed over time.
+A client can have many CLS records. Each one includes the date of the contact with the client, and is connected to one enrollment. An enrollment may have any number of CLS records. Together they show how the client's situation changed over time.
 
 CLS records collect similar information to [prior living situation](prior-living-situation.md), but prior living situation is recorded once per enrollment, for the night before the client entered the project.
 
-Which projects record CLS depends on the type of project and its funding. For example:
+CLS is recorded for the head of household and other adults. Which projects record it depends on the type of project and its funding. Projects that are required to record it include:
 
-- **Street outreach** projects are required to record a CLS each time they are in contact with the client.
-- **[Coordinated entry](coordinated-entry.md)** projects record one at entry, with each coordinated entry event, when the client's situation changes, and when none has been recorded for a length of time set by the community.
+- **Street outreach** projects with CoC, ESG, ESG RUSH, PATH or RHY funding, or funding from HUD's Unsheltered or Rural Special NOFO. They record a CLS each time they are in contact with the client, including on the entry date.
+- **Night-by-night shelters** with ESG or ESG RUSH funding. They record one only if the interaction with the client goes beyond a basic provision of shelter services. Bed registration, meals and requests for personal care items don't count.
+- **[Coordinated entry](coordinated-entry.md)** projects with CoC or ESG RUSH funding, or funding from HUD's Unsheltered or Rural Special NOFO. They record one at entry, with each coordinated entry event, when the client's situation changes, and when none has been recorded for longer than a length of time defined by the community. HUD describes that length as "longer than 90 days", and the CoC must be involved in setting it.
+- **Services only** projects with PATH funding. They record one at entry and at every contact.
+- **Projects of any type** with YHDP funding, if they serve clients who meet Category 2 or 3 of HUD's homeless definition.
 
-See [Record a current living situation](../enrollments/current-living-situations.md) for how to collect CLS in HMIS.
+HUD's examples of a contact are a conversation about the client's well-being or needs, an office visit to discuss their housing plan, and a referral to another community service that includes a conversation with the client.

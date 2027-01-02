@@ -1,8 +1,7 @@
 // Helpers for help-page screenshots in the local dev app.
 //
-// Pass this whole file to the browser's javascript tool once per page load. It installs
-// `window.docShot`; later calls on the same page only need `docShot.<fn>(...)`.
-// Navigating or reloading clears it. It changes only the DOM in this tab; reload to undo.
+// capture.js loads this into the page before each screenshot. It installs `window.docShot`.
+// It changes only the DOM of the open page.
 //
 //   docShot.prepare({ rename, hide, css, outline })
 //     Removes trailing "_" from names, then applies `rename`, hides `hide`, injects `css`,
@@ -13,13 +12,6 @@
 //       css:     extra CSS, e.g. to drop the left margin a hidden side nav leaves behind.
 //       outline: selector of one element to outline in red, when the image exists to
 //                show where a small control is.
-//
-//   docShot.scrollTo(selector, top = 24)
-//     Scrolls the first match to `top` px from the viewport top without smooth scrolling,
-//     padding the page bottom if it's too short to scroll that far. Returns the region.
-//
-//   docShot.regionFor(selector, padding = 16)
-//     [x0, y0, x1, y1] around all matches, clipped to the viewport, for the zoom action.
 
 (() => {
   const trailingUnderscore = /([A-Za-z0-9])_(?=$|[\s,.;:)\]'"/-])/g;
@@ -96,31 +88,6 @@
     return summary;
   }
 
-  function regionFor(selector, padding = 16) {
-    const els = [...document.querySelectorAll(selector)];
-    if (!els.length) return null;
-    const rects = els.map((el) => el.getBoundingClientRect());
-    const x0 = Math.max(0, Math.min(...rects.map((r) => r.left)) - padding);
-    const y0 = Math.max(0, Math.min(...rects.map((r) => r.top)) - padding);
-    const x1 = Math.min(window.innerWidth, Math.max(...rects.map((r) => r.right)) + padding);
-    const y1 = Math.min(window.innerHeight, Math.max(...rects.map((r) => r.bottom)) + padding);
-    return [Math.round(x0), Math.round(y0), Math.round(x1), Math.round(y1)];
-  }
-
-  function scrollTo(selector, top = 24) {
-    const el = document.querySelector(selector);
-    if (!el) return null;
-    document.documentElement.style.setProperty('scroll-behavior', 'auto', 'important');
-    const target = el.getBoundingClientRect().top + window.scrollY - top;
-    const shortBy = target + window.innerHeight - document.documentElement.scrollHeight;
-    if (shortBy > 0) {
-      const current = parseFloat(getComputedStyle(document.body).paddingBottom) || 0;
-      document.body.style.setProperty('padding-bottom', `${current + shortBy}px`, 'important');
-    }
-    window.scrollTo({ top: target, behavior: 'instant' });
-    return regionFor(selector);
-  }
-
-  window.docShot = { prepare, regionFor, scrollTo };
+  window.docShot = { prepare };
   return 'docShot installed';
 })();

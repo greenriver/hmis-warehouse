@@ -6,20 +6,19 @@ portals:
   - hmis
 search_terms:
   - program enrollment
+  - project start date
 ---
 
-Services, assessments and most other information about a client's time in a project are recorded in the enrollment. Until the client exits, it has no exit date and is called open.
+Services, assessments and most other information about a client's time in a project are recorded in the enrollment. An enrollment is open until the client's exit is recorded.
 
 An enrollment isn't the same as a client:
 
-- A client can have many enrollments. Each time they enter a project, they get a new one.
+- A client can have many enrollments. If they exit a project and later return, they get a new one. Under HUD's rules, a client who comes and goes at a night-by-night shelter stays in the same enrollment until they are exited.
 - A client can be enrolled in more than one project at a time.
 - In a household, each member has their own enrollment. Members can enter or exit on different dates.
 
 So a report that counts enrollments can show a higher number than one that counts each client once.
 
-Being enrolled doesn't always mean that the client is staying at the project or in contact with it. Someone who stops coming stays enrolled until they are exited.
+Being enrolled doesn't always mean that the client is staying at the project or in contact with it. Someone who stops coming stays enrolled until they are exited. The exit date is when their time in the project ended, which can be earlier than the day staff record it.
 
-HUD's report rules call an enrollment a "project stay".
-
-In HMIS, you can [enroll a client in a project](../enrollments/enroll-a-client.md).
+HUD's report rules also use "project stay" for an enrollment.
